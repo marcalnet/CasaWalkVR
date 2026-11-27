@@ -272,6 +272,7 @@ export class XRInput {
 		for (const e of c ? [c] : this.controllers) {
 			for (const k of BUTTONS) { e.mask[k] = true; e.state[k] = false; e.state.down[k] = e.state.up[k] = false; }
 			e.touch.select.blocked = true;
+			e.gesture?.block(); // (a bare hand's pinch or closed hand: js/gestures.js)
 		}
 	}
 

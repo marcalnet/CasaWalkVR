@@ -186,3 +186,20 @@ test('the pinch gate (the quick pinch and the hover ray): palm not towards you, 
 	assert.ok(!pinchGate(at(0.1, 1.7, -0.4), head, forward), 'above the eyes');
 	assert.ok(!pinchGate(at(0.1, 1.3, 0.4), head, forward), 'behind you');
 });
+
+// The stale-input checks, S6 and S8: a pinch or a closed hand made under Meta's menu (or with the headset off) is no
+// move when the session comes back (XRInput.block()): only letting go and making it again counts.
+test('blocked: a pinch or closed hand held from before gives no event until let go and made again', () => {
+	const g = new HandGestures('right');
+	run(g, 0.1, palmDown(OPENED));
+	g.block();
+	assert.deepEqual(run(g, 0.5, palmDown(PINCHED)), [], 'the pinch held from under the menu never aims');
+	assert.deepEqual(run(g, 0.1, palmDown(OPENED)), [], 'letting it go is no tap and no jump');
+	assert.ok(run(g, 0.3, palmDown(PINCHED)).includes('pinch'), 'a new pinch aims');
+	const f = new HandGestures('right');
+	run(f, 0.1, world(hand({ curled: false })));
+	f.block();
+	assert.deepEqual(run(f, 0.5, world(hand({ thumb: [3, -2, 6], clench: true }))), [], 'the closed hand held from before takes nothing');
+	run(f, 0.1, world(hand({ curled: false })));
+	assert.ok(run(f, 0.3, world(hand({ thumb: [3, -2, 6], clench: true }))).includes('fist'), 'closed again: it holds');
+});

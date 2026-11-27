@@ -74,12 +74,23 @@ export function handShape(j, handedness, out = { normal: new THREE.Vector3(), al
 /**
  * One hand's gesture reader. step() once per frame with the hand's joints (or
  * null when it is not tracked) and the frame time. Returns this frame's
- * events (see the top of the file).
+ * events (see the top of the file). After block() (the session back from
+ * Meta's menu: XRInput.block()), a pinch or a closed hand made then gives no
+ * event until the hand has been seen open: it was made under the menu (the
+ * stale-input checks, S6, S8).
  */
 export class HandGestures {
 	constructor(handedness) {
 		this.handedness = handedness;
 		this.reset();
+		this.blocked = false;
+	}
+
+	/** What the hand holds from now is from before: no event until it is seen open (see above). */
+	block() {
+		this.blocked = true;
+		this.pinchHeld = false; // (an aim from before the menu is over: the modes dropped it)
+		this.smooth = null; // (the joints smoothed before the menu are old: start from the next frame's)
 	}
 
 	reset() {
@@ -123,6 +134,13 @@ export class HandGestures {
 
 		// A closed hand (holding the model).
 		const closed = clenched >= 3;
+		if (this.blocked) {
+			// Held from before: taken as already made, so only letting go and making it again counts.
+			this.fist = closed;
+			if (s.pinch < G.PINCH_ON) { this.pinch = true; this.pinchSpent = true; this.tapStart = -Infinity; }
+			if (!closed && s.pinch > G.PINCH_OFF) this.blocked = false; // (seen open: what it does next counts)
+			return out;
+		}
 		if (!this.fist) {
 			this.fistTime = closed ? this.fistTime + dt : 0;
 			if (this.fistTime >= G.FIST_HOLD) { this.fist = true; out.push({ type: 'fist' }); }

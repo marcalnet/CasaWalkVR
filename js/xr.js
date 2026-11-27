@@ -308,7 +308,10 @@ export class XRExperience {
 	 * vibration stop, and nothing of yours stays drawn frozen in the world:
 	 * hands, controllers and what they carry (a held tool), the main hand's
 	 * keys and the tool fan (a store check, Input.4). Shown again, the
-	 * controllers come back here and the rest with the next frame's update.
+	 * controllers come back here and the rest with the next frame's update,
+	 * and a button or pinch still held from under the menu counts only once
+	 * let go (the stale-input checks, S6 and S8: the headset taken off and put
+	 * back hides the session too).
 	 */
 	setHidden(hidden) {
 		if (hidden === this.hidden) return;
@@ -317,6 +320,7 @@ export class XRExperience {
 			this.sound.suspend();
 			this.haptics.stop();
 			for (const m of Object.values(this.modes)) m.drop?.();
+			this.tools.drop(); // (a stroke in progress ends)
 			this.ui.wrist.group.visible = false;
 			this.input.setVisible(false);
 			for (const c of this.input.controllers) c.wrist.visible = false; // (a bare hand's held tool)
@@ -324,6 +328,7 @@ export class XRExperience {
 			if (this.fan) this.fan.group.visible = false;
 		} else {
 			this.sound.wake();
+			this.input.block(); // (what is held now was pressed under the menu: never a press here)
 			this.input.setVisible(true);
 			for (const c of this.input.controllers) c.wrist.visible = true;
 		}

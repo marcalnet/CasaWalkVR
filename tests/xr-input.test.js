@@ -126,6 +126,19 @@ test('S5: a controller out of sight is lost after LOST.AFTER; its press ends wit
 	assert.ok(c.state.trigger && c.state.down.trigger, 'a new press counts');
 });
 
+test('S6: block() (back from Meta\'s menu): buttons held from before read as let go, no edges, until released', async () => {
+	const { input, c, press } = await rig();
+	press('a', true); input.update();
+	assert.ok(c.state.a && c.state.down.a);
+	press('a', false); press('trigger', true); // (under the menu: let go of A, pressed the trigger)
+	input.block();
+	input.update();
+	assert.ok(!c.state.trigger && !c.state.down.trigger && !c.state.up.a, 'the trigger pressed under the menu is not a press; A let go meanwhile is no release');
+	assert.ok(!c.touch.select.held && !c.touch.select.down, 'the controller tip\'s press (the trigger) is no press either');
+	press('trigger', false); input.update(); press('trigger', true); input.update();
+	assert.ok(c.state.down.trigger, 'pressed again: a press');
+});
+
 test('S3: a controller put down wakes when a button changes, not only when it moves', async () => {
 	const { buttonChanged } = await import('../js/xr-input.js');
 	const st = (down = {}, up = {}) => ({ down, up });

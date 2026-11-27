@@ -177,6 +177,12 @@ export class ToolSystem {
 		}
 	}
 
+	/** A press in progress ends (Meta's menu over the app: the stale-input checks, S6): a stroke stops, nothing is made. */
+	drop() {
+		const h = this.held;
+		if (h?.pressed) { h.pressed = false; h.tool.trigger?.(h.c, 'up'); }
+	}
+
 	/** Forgets everything the tools made. */
 	clear() {
 		for (const tool of this.tools) tool.clear?.();
