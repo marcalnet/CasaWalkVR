@@ -102,8 +102,10 @@ export class TipDemo {
 	 * Puts it in front of you (world-locked from here) and starts the loop:
 	 * kind 'hands' | 'controllers'; target, the floor point its arc lands on
 	 * (world); door: a small door at the end of the arc instead of the ring.
+	 * at: where the hand goes (world; the move card's side, build 247's C4)
+	 * instead of in front of you; scale: its size, times the pause's.
 	 */
-	play(kind, target, { demo = 'pinch' } = {}) {
+	play(kind, target, { demo = 'pinch', at = null, scale = 1 } = {}) {
 		const xr = this.xr, head = xr.headWorld(), { forward, right } = xr.viewAxes();
 		this.kind = kind;
 		this.demo = demo;
@@ -114,6 +116,8 @@ export class TipDemo {
 		// (The group sits at the world's origin and never moves: everything in it is placed in world space.)
 		this.spot = head.clone().addScaledVector(flatDir, Math.cos(below) * DEMO.AHEAD);
 		this.spot.y -= Math.sin(below) * DEMO.AHEAD;
+		if (at) this.spot.copy(at);
+		if (this.hands) for (const d of Object.values(this.hands)) d.scale.setScalar(DEMO.SCALE * scale);
 		this.target = target.clone();
 		this.ring.position.copy(this.target);
 		this.ripple.position.copy(this.target);

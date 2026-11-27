@@ -1671,6 +1671,12 @@ check('back from walking: eyes at 1.89 m again, gallery shown, lasers on', Math.
 	await settled(); await frames(4);
 	const after = await page.evaluate(() => { const x = window.__casawalk.xr; return { fx: !!x.layerFx, dark: x.veil.amount('layer'), learnt: x.pause.record.tips.learnt.has('teleport:controllers'), seen: x.pause.record.tips.seen.has('teleport:controllers'), target: x.pause.target.visible }; });
 	check('a pull skips it (seen, not learnt); the room fades in, the first-target ring ahead', !after.fx && after.dark === 0 && !after.learnt && after.seen && after.target, JSON.stringify(after));
+	// Build 247's C4: the tip not done comes into the room as a move card, 1.4 m ahead, 15° below the eyes; the Skip key over the main hand.
+	await frames(6);
+	const mc = await page.evaluate(() => { const x = window.__casawalk.xr, c = x.moveCard, V = x.rig.position.constructor, head = x.headWorld(), at = c.group.getWorldPosition(new V()), to = at.clone().sub(head);
+		return { waiting: c.waiting, tip: c.card?.tip.id ?? null, place: c.card?.place ?? null, dist: +to.length().toFixed(2), below: +(Math.atan2(-to.y, Math.hypot(to.x, to.z)) * 180 / Math.PI).toFixed(1), skip: x.ui.wrist.keys.skip.group.visible, photo: x.photoHidden.has(c.group) }; });
+	check('the teleport tip not done waits inside as a move card (1.4 m ahead, 15° below the eyes), with Skip over the main hand (build 247, C4)', mc.waiting && mc.tip === 'teleport' && mc.place === 'inside' && Math.abs(mc.dist - 1.4) < 0.02 && Math.abs(mc.below - 15) < 1 && mc.skip && mc.photo, JSON.stringify(mc));
+	await shot('move-card');
 	await page.evaluate(() => { const x = window.__casawalk.xr; x.pause.tipsOn = false; x.menuAction('back'); }); await settled(); await frames(6);
 	await restRight(); await restLeft(); await lookDown(); await frames(4);
 }

@@ -295,8 +295,8 @@ export class HoldRing {
 		this.fill.material.opacity = this.flashT > 0 ? (Math.sin(this.flashT / 0.1 * Math.PI) > 0 ? 1 : 0.5) : 0.9;
 	}
 
-	/** Full: one flash (0.1 s). */
-	flash() { this.flashT = 0.1; }
+	/** Full: one flash (0.1 s; t for a longer one, e.g. the Skip key appearing: 0.3 s). */
+	flash(t = 0.1) { this.flashT = t; }
 }
 
 /** A key: a thin base and a raised face, w x h metres (round: a disc w across). */

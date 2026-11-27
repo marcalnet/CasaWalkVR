@@ -66,6 +66,7 @@ import { Dollhouse, roundScaleUp } from './xr-dollhouse.js';
 import { Walk } from './xr-walk.js';
 import { ToolSystem } from './xr-tools.js';
 import { HandSwitch } from './hand-switch.js';
+import { MoveCard } from './move-card.js';
 import { ToolFan } from './tool-fan.js';
 import { Tweens } from './tween.js';
 import { Haptics } from './haptics.js';
@@ -151,6 +152,7 @@ export class XRExperience {
 		this.fan = new ToolFan(this); // the tool fan over the left hand (milestone C)
 		this.glow = new ToolGlow(this); // a held tool glows while in use mode (js/tool-glow.js)
 		this.handSwitch = new HandSwitch(this); // the slow main-hand switch at the scale model (build 247's B10)
+		this.moveCard = new MoveCard(this); // a tip not done in the pause waits in the place (build 247's C4)
 		this.tweens = new Tweens();
 		this.pause = new Pause(this); // every move between places, and the tips on the way (js/pause.js)
 		this.haptics = new Haptics();
@@ -369,7 +371,7 @@ export class XRExperience {
 	 * was one more line here by hand: the audits' S5, C1, C2.)
 	 */
 	endingParts() {
-		return [this.depth, this.ui, this.pause, this.veil, ...this.handViews, this.readout, this.frameStats, this.handSwitch, this.tools, this.fan, this.glow, this.tweens, this.haptics, this.sound, this.input];
+		return [this.depth, this.ui, this.pause, this.veil, ...this.handViews, this.readout, this.frameStats, this.handSwitch, this.moveCard, this.tools, this.fan, this.glow, this.tweens, this.haptics, this.sound, this.input];
 	}
 
 	/**
@@ -732,6 +734,7 @@ export class XRExperience {
 		this.claims = this.claimSnapshot(); // (what can claim a hand, read once this frame: js/hand-owner.js)
 		const moving = !!this.layerFx;
 		this.pause.update(dt); // a move between places (the modes wait), the room's name, the first-target ring
+		this.moveCard.update(dt); // (a tip waiting for its move in the place)
 		if (!moving) this.modes[this.mode]?.update(dt);
 		this.portals.update(this, dt); // the wall portal: after the mode, so a jump this frame shuts it
 		for (const v of this.handViews) v.update(dt, { passthrough: !this.vrView });

@@ -182,6 +182,7 @@ test('the main hand\'s keys (build 215, C8): ← Back (round, held 1 s) and Sett
 	const doll = keysFor('dollhouse'), inside = keysFor('walk');
 	assert.deepEqual(Object.fromEntries(Object.entries(doll).map(([k, v]) => [k, [v.id, v.look, v.label, v.caption ?? '', v.hold ?? 0]])), {
 		back: ['back', 'outline', '\u2190 Back', 'Leave VR', BACK_HOLD], settings: ['settings', 'plain', 'Settings', 'and help', 0],
+		skip: ['skipTip', 'plain', 'Skip', '', 0.5], // (only while a move card waits: build 247's C4)
 	});
 	assert.equal(BACK_HOLD, 1);
 	assert.deepEqual([inside.back.id, inside.back.caption, inside.settings.id], ['back', 'Scale model', 'settings'], 'inside: the same two keys');
@@ -2162,46 +2163,55 @@ test('the main hand\'s keys never freeze on the way (the Tester\'s C8 finding): 
 	assert.ok(keys.yieldK < 0.05 && keys.keys.back.group.scale.x > 0.98, `the tip gone: full size again (${JSON.stringify({ k: keys.yieldK, to: keys.yieldTo, reach: keys.reach, s: keys.keys.back.group.scale.x, row: keys.rowYield, sight: keys.sightYield })})`);
 });
 
-test('a tip\'s time from its words (build 215, C9; 2 s longer, build 247\'s B8): 3.5 s + 0.4 s a word, the room\'s name counted in, never under 6.5 s; with ?tipwait it waits for a press from 1.0 s, and Skip tips turns the tips off for the session', async () => {
+test('a tip\'s time from its words (build 215, C9; 2 s longer, build 247\'s B8): 3.5 s + 0.4 s a word, the room\'s name counted in, never under 6.5 s; a tip not done waits in the place as a move card, quiet after 20 s; Skip over the main hand skips it, and a second Skip turns the tips off (build 247\'s C4)', async () => {
 	const { tipTime, PAUSE } = await import('../js/pause.js');
 	assert.equal(PAUSE.SHOWN_MIN, 6.5, 'one demonstration loop (3 s) + 3.5 s');
 	assert.ok(Math.abs(tipTime('Pinch, aim, let go to jump', 'Living room') - 6.7) < 1e-9, 'Walk in, 8 words: 6.7 s');
 	assert.equal(tipTime('Touch a wall: see through', 'Kitchen'), 6.5, '6 words: 5.9 s, raised to 6.5 s');
 	assert.equal(tipTime('Pinch a room, let go: walk in'), 6.5, 'Enter VR, 7 words: 6.3 s, raised to 6.5 s');
 	assert.ok(Math.abs(tipTime('one two three four five six seven eight nine ten') - 7.5) < 1e-9, '10 words: 7.5 s');
-	// ?tipwait: the tip never ends by itself; a press before 1.0 s does nothing, after it goes on.
+	// Build 247's C4: nothing waits in the dark; the tip not done comes into the place as a move card, and waits there.
+	const { CARD } = await import('../js/move-card.js');
 	const { x, frame, press } = await setup();
-	const P = x.pause;
-	P.tipsOn = true; P.tipWait = true;
+	const P = x.pause, card = x.moveCard, skip = x.ui.wrist.keys.skip;
+	P.tipsOn = true;
 	frame();
+	assert.ok(!P.goOn && !P.skipKey && !skip.group.visible, 'no "go on" line, no Skip key in the dark; the hand\'s Skip key hidden');
 	x.menuAction('in');
 	for (let n = 0; n < 400 && !P.fx?.pause; n++) frame();
-	assert.ok(P.goOn.text === 'Trigger to go on' && P.skipKey.group.visible, 'the line under the tip, in the controllers\' words; the Skip tips key');
-	const g = P.goOn.mesh.geometry.parameters, cap = 0.72 * P.goOn.px * g.height / 112, deg = THREE.MathUtils.radToDeg(Math.atan(cap / PAUSE.AHEAD));
-	assert.ok(deg >= 1.0 && deg < 1.1, `"go on" at 1.0° (${deg.toFixed(2)}°)`);
-	const head = x.headWorld(), key = P.skipKey.group.getWorldPosition(new THREE.Vector3()), to = key.clone().sub(head);
+	assert.equal(P.fx?.pause?.tip?.id, 'teleport');
+	for (let i = 0; i < 72 * 12 && P.fx; i++) frame(); // (its reading time, then the place)
+	assert.ok(!P.fx && x.mode === 'walk', 'the pause ended by itself');
+	assert.ok(card.waiting && card.card.tip.id === 'teleport' && card.card.place === 'inside' && card.group.visible && skip.group.visible, 'not practised: a move card inside, and the Skip key over the main hand');
+	const head = x.headWorld(), at = card.group.getWorldPosition(new THREE.Vector3()), to = at.clone().sub(head);
 	const below = THREE.MathUtils.radToDeg(Math.atan2(-to.y, Math.hypot(to.x, to.z)));
-	assert.ok(Math.abs(to.length() - 0.55) < 0.01 && Math.abs(below - 35) < 1 && to.x > 0, `the key 0.55 m away, 35° down, on the right (${to.length().toFixed(2)} m, ${below.toFixed(0)}°)`);
-	press('right', 'trigger'); frame(); press('right', 'trigger', false); frame();
-	assert.ok(!P.fx.pause.ending, 'a press before 1.0 s: nothing');
-	for (let i = 0; i < 72 * 8; i++) frame();
-	assert.ok(P.fx?.pause && !P.fx.pause.ending, 'eight seconds on: still waiting');
-	press('right', 'trigger'); frame(); press('right', 'trigger', false); frame();
-	assert.ok(P.fx.pause.ending && !P.fx.pause.ending.learnt && !P.skipKey.group.visible, 'the press: it goes on');
-	for (let i = 0; i < 200 && P.fx; i++) frame();
-	// Back to the scale model: the grab tip waits; the Skip tips key ends it and no tip shows again this session.
+	assert.ok(Math.abs(to.length() - CARD.INSIDE.dist) < 0.01 && Math.abs(below - CARD.INSIDE.below) < 0.5, `1.4 m ahead, 15° below the eyes (${to.length().toFixed(2)} m, ${below.toFixed(1)}°)`);
+	assert.ok(x.photoHidden.has(card.group), 'never in photos');
+	for (let i = 0; i < 72 * (CARD.QUIET + 1); i++) frame();
+	assert.ok(card.card.quiet && Math.abs(card.pill.mesh.material.opacity - CARD.QUIET_OPACITY) < 1e-6 && card.waiting, 'after 20 s: quiet at 60%, still waiting');
+	P.note('teleport'); // (a teleport inside)
+	for (let i = 0; i < 40; i++) frame();
+	assert.ok(!card.card && !card.group.visible && !skip.group.visible, 'the move done: it fades and goes, and so does Skip');
+	// Back to the scale model: the grab tip, not done, waits at the plinth; Skip (held 0.5 s) skips it; a second Skip turns the tips off.
 	x.menuAction('back');
-	for (let i = 0; i < 100 && !P.fx?.pause; i++) frame();
-	assert.equal(P.fx?.pause?.tip?.id, 'grab');
-	for (let i = 0; i < 20; i++) frame();
-	P.skipPad.update = () => ({ action: { id: 'skipTips' }, hot: new Set() }); // (as a fingertip pressing it: js/keys.js has its own tests)
-	frame();
-	delete P.skipPad.update;
-	assert.ok(P.fx.pause.ending && x.store.tipsOff, 'Skip tips: this pause ends, and the tips are off for the session');
-	for (let i = 0; i < 200 && P.fx; i++) frame();
+	for (let i = 0; i < 72 * 12 && x.layerFx; i++) frame();
+	assert.ok(card.waiting && card.card.tip.id === 'grab' && card.card.place === 'plinth', 'the grab tip waits at the plinth');
+	const h2 = x.headWorld(), to2 = card.group.getWorldPosition(new THREE.Vector3()).sub(h2), below2 = THREE.MathUtils.radToDeg(Math.atan2(-to2.y, Math.hypot(to2.x, to2.z)));
+	assert.ok(Math.abs(to2.length() - CARD.PLINTH.dist) < 0.01 && below2 >= CARD.PLINTH.below - 0.5 && below2 <= CARD.PLINTH.lowest + 0.5, `at the plinth: 1.0 m from the eyes, 25-30° below (${below2.toFixed(1)}°)`);
+	x.menuAction('skipTip');
+	for (let i = 0; i < 40; i++) frame();
+	assert.ok(!card.card && x.store.skips === 1 && !x.store.tipsOff, 'the first Skip: this tip only');
+	assert.ok(x.store.tips.seen.has('grab:controllers') && !x.store.tips.learnt.has('grab:controllers'), 'seen, not learnt');
 	x.menuAction('in');
-	for (let i = 0; i < 400 && x.mode !== 'walk'; i++) frame();
-	assert.ok(!P.fx?.pause?.tip, 'the next move: no tip');
+	for (let i = 0; i < 72 * 14 && x.layerFx; i++) frame();
+	assert.ok(card.waiting && card.card.tip.id === 'turn', 'inside again: the turn tip waits');
+	x.menuAction('skipTip'); frame();
+	assert.ok(x.store.tipsOff && card.pill.text === CARD.OFF_LINE, 'a second Skip: the tips off, and the card says so');
+	for (let i = 0; i < 72 * 3; i++) frame();
+	assert.ok(!card.card, 'gone after 2 s');
+	x.menuAction('back');
+	for (let i = 0; i < 400 && x.layerFx; i++) frame();
+	assert.ok(!card.card && !P.fx?.pause?.tip, 'the next move: no tip, no card');
 	x.store.start();
 	assert.equal(x.store.tipsOff, false, 'a new session: tips again');
 });
@@ -2432,4 +2442,22 @@ test('the tools at rest (build 247\'s C5): the free main hand within 12.5 cm of 
 	assert.ok(x.photoHidden.has(fan.group) && ghost.layers.mask === fan.group.layers.mask, 'never in photos');
 	x.tools.putBack(); frame();
 	assert.ok(!ghost.visible, 'back in place: the ghost goes at once');
+});
+
+test('the turn tip can be done in the pause (build 247\'s C4): a flick of the right stick swings the void 45° and the turn is learnt; no card follows', async () => {
+	const { x, frame } = await setup();
+	const P = x.pause;
+	P.tipsOn = true;
+	x.store.tips.seen.add('teleport:controllers'); // (the turn tip next)
+	frame();
+	x.menuAction('in');
+	for (let n = 0; n < 400 && !P.fx?.pause; n++) frame();
+	assert.equal(P.fx?.pause?.tip?.id, 'turn');
+	for (let i = 0; i < 72; i++) frame(); // (past LEARN_AFTER)
+	const yaw0 = P.group.rotation.y;
+	x.input.hands.right.source.gamepad.axes[2] = 0.9; frame(); x.input.hands.right.source.gamepad.axes[2] = 0; frame();
+	assert.ok(x.store.tips.learnt.has('turn:controllers') && P.fx?.pause?.ending?.learnt, 'learnt: the tip ends');
+	assert.ok(Math.abs(Math.abs(P.group.rotation.y - yaw0) - Math.PI / 4) < 1e-6, 'the void swung 45°');
+	for (let i = 0; i < 72 * 5 && x.layerFx; i++) frame();
+	assert.ok(!x.moveCard.card, 'no move card: it was done');
 });

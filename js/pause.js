@@ -32,9 +32,10 @@
 // more"): 3.5 s plus 0.4 s a word, at least 6.5 s: tipTime(). Counted from the moment it is fully shown; it then ends
 // once the place is also ready. Doing the tip's move ends it from 0.8 s (it is
 // learnt); any other press only from 2.0 s, so a hand already moving can't
-// skip it unseen. With ?tipwait (js/dev.js), the draft to try: the tip waits
-// for a press ("Pinch to go on", taken from 1.0 s), and a Skip tips key, low
-// on your right, ends it and turns the tips off for the session.
+// skip it unseen. Nothing waits in the dark (build 247's C4: ?tipwait and its
+// Skip tips key went): a tip whose move wasn't done comes into the place as a
+// move card (js/move-card.js) and waits there. The turn can be done in the
+// pause: a flick swings the void 45°, and it is learnt.
 //
 // A tip is learnt once you have done its action (anywhere: note()); each
 // shows at most once a session, learnt or not; each Enter VR starts fresh
@@ -53,9 +54,6 @@ import { Label } from './panel.js';
 import { VOID } from './theme.js';
 import { TIPS } from './xr-menus.js';
 import { TipDemo, DEMO as TIP_DEMO } from './tip-demo.js';
-import { KeyPad } from './keys.js';
-import { RAMP, pxFor } from './type-ramp.js';
-import { LABEL_H } from './panel.js';
 import { handAimRay } from './gestures.js';
 import { DEV } from './dev.js';
 
@@ -65,9 +63,6 @@ export const PAUSE = {
 	SHOWN_BASE: 3.5, PER_WORD: 0.4, SHOWN_MIN: TIP_DEMO.LENGTH + 3.5, // a tip's time fully shown: 3.5 s + 0.4 s a word, at least a loop + 3.5 s (tipTime; build 247's B8: 2 s longer)
 	LEARN_AFTER: 0.8, // doing the tip's move ends it from then on (learnt)
 	SKIP_AFTER: 2.0, // any other press ends it from then on (build 215's C9: 0.8 s let a moving hand skip it unseen)
-	// ?tipwait (the draft): a press goes on from WAIT_AFTER; the line under the tip at 1.0°; the Skip tips key, 7 cm round,
-	// 0.55 m from the eyes, 35° below them, 25° to the right (beside the floor ring).
-	WAIT_AFTER: 1.0, GO_ON_DEG: 1.0, SKIP_KEY: { size: 0.07, dist: 0.55, below: 35, right: 25 },
 	TIP_OUT: 0.3, REVEAL: 0.2, // the tip fades out, then the place fades in
 	CHOOSE_WAIT: 0.3, // Enter VR: the tip is chosen once the head has a pose and a controller is in, or this long after the pose (bare hands)
 	READY_LIMIT: 3, READY_FRAMES: 10, READY_REFRESHES: 3.5, READY_SPIKE: 0.1, // ready: drawn once and the last 10 frames each at most 3.5 refreshes long, none 100 ms or more; never more than 3 s from the first draw
@@ -164,7 +159,6 @@ export class Pause {
 		this.xr = xr;
 		this.fx = null; // the move between places in progress (was XRExperience.layerFx)
 		this.tipsOn = true; // (the tests switch the tips off, but for their own checks)
-		this.tipWait = false; // (the tests' ?tipwait)
 		this.colour = 0x000000;
 		// The tip and the room's name over it, world-locked (in the rig).
 		this.group = new THREE.Group();
@@ -172,17 +166,7 @@ export class Pause {
 		this.group.visible = false;
 		this.tipLabel = new Label({ height: PAUSE.TIP_H, px: PAUSE.TIP_PX });
 		this.nameLabel = new Label({ height: PAUSE.NAME_H });
-		// ?tipwait: the line under the tip ("Pinch to go on", 1.0°).
-		this.goOn = new Label({ height: PAUSE.TIP_H, px: pxFor(PAUSE.GO_ON_DEG, 'ui', PAUSE.TIP_H / LABEL_H, PAUSE.AHEAD) });
-		this.goOn.mesh.position.y = -PAUSE.TIP_H * 1.15;
-		for (const l of [this.tipLabel, this.nameLabel, this.goOn]) { l.mesh.renderOrder = 1004; l.mesh.material.depthTest = false; this.group.add(l.mesh); } // (over the practice arc and the looping hand: 1003)
-		// ?tipwait: the Skip tips key, over the dark (touched; its ring shows over the dark too).
-		this.skipPad = new KeyPad(xr, 'pause-skip', { readAt: PAUSE.SKIP_KEY.dist, label: [RAMP.kalam, 1.8], fit: 0.8 });
-		this.skipKey = this.skipPad.add('skip', PAUSE.SKIP_KEY.size, PAUSE.SKIP_KEY.size, { round: true });
-		this.skipPad.setSpec('skip', { id: 'skipTips', look: 'plain', label: 'Skip tips' });
-		for (const m of [this.skipKey.face, this.skipKey.base]) { m.renderOrder = 1004; m.material.depthTest = false; m.material.transparent = true; }
-		this.skipKey.group.visible = false;
-		xr.rig.add(this.skipKey.group);
+		for (const l of [this.tipLabel, this.nameLabel]) { l.mesh.renderOrder = 1004; l.mesh.material.depthTest = false; this.group.add(l.mesh); } // (over the practice arc and the looping hand: 1003)
 		// The floor rings: lines, one draw call (opacity per vertex).
 		this.floor = buildRings();
 		xr.rig.add(this.group, this.floor);
@@ -206,7 +190,7 @@ export class Pause {
 		this.target.raycast = () => {};
 		xr.scene.add(this.target);
 		this.demo = new TipDemo(xr);
-		xr.hideFromPhotos(this.group, this.floor, this.arc, this.arrival.mesh, this.target, this.skipKey.group);
+		xr.hideFromPhotos(this.group, this.floor, this.arc, this.arrival.mesh, this.target);
 		this._v = new THREE.Vector3(); this._w = new THREE.Vector3();
 	}
 
@@ -229,6 +213,7 @@ export class Pause {
 	 */
 	note(event) {
 		this.record.tips.learnt.add(tipKey(event, this.kind()));
+		this.xr.moveCard?.done(event); // (a move card waiting for it: done)
 		if (event === 'teleport') this.target.visible = false;
 		const p = this.fx?.pause;
 		if (p?.tip?.id === event && p.t >= PAUSE.LEARN_AFTER && !p.ending) this.endTip(true);
@@ -242,19 +227,7 @@ export class Pause {
 		this.fx = null;
 		this.group.visible = this.floor.visible = this.arc.visible = this.target.visible = false;
 		this.arrival.mesh.visible = false;
-		this.showSkip(false);
 		this.demo.stop();
-	}
-
-	/** ?tipwait's Skip tips key: shown (placed low on your right, facing you) or put away. */
-	showSkip(on) {
-		const k = this.skipKey;
-		if (!on) { k.group.visible = false; this.skipPad.update(0, { active: false }); return; }
-		const head = this.xr.camera.matrix, yaw = yawOf(head) - THREE.MathUtils.degToRad(PAUSE.SKIP_KEY.right), below = THREE.MathUtils.degToRad(PAUSE.SKIP_KEY.below);
-		const p = this._v.setFromMatrixPosition(head), d = PAUSE.SKIP_KEY.dist;
-		k.group.position.set(p.x - Math.sin(yaw) * Math.cos(below) * d, p.y - Math.sin(below) * d, p.z - Math.cos(yaw) * Math.cos(below) * d);
-		k.group.lookAt(this._w.copy(p).applyMatrix4(this.xr.rig.matrixWorld));
-		k.group.visible = true;
 	}
 
 	/**
@@ -279,6 +252,7 @@ export class Pause {
 		const xr = this.xr;
 		if (this.fx || !xr.session) return;
 		xr.ui.closeAll();
+		xr.moveCard?.stop(); // (a waiting move card belongs to the place you leave)
 		if (dir !== 'out' && xr.soundLevel !== 'off') xr.sound.play(dir === 'in' ? 'dive' : 'surface');
 		if (dir === 'in') this.note('walkin');
 		this.fx = { dir, go, t: 0, done: false };
@@ -407,8 +381,6 @@ export class Pause {
 			this.placeTip(name);
 			this.showTip(tip, kind);
 			p.shownFor = tipTime(tip[kind] ?? tip.hands, name); // (its words, the room's name counted in: build 215's C9)
-			this.goOn.set(this.wait ? (kind === 'controllers' ? 'Trigger to go on' : 'Pinch to go on') : '');
-			if (this.wait) this.showSkip(true);
 		}
 		this.floor.visible = !!tip;
 		return !!tip;
@@ -504,26 +476,12 @@ export class Pause {
 		this.follow(dt);
 		this.practise(dt);
 		if (p.ending) return;
-		if (this.wait) { this.runSkip(dt); return; } // (?tipwait: only a press ends it)
 		if (p.shown >= p.shownFor && ready) { this.endTip(false); return; }
-	}
-
-	/** ?tipwait: the tip waits for a press (the draft to try: build 215's C9). */
-	get wait() { return DEV.tipwait || this.tipWait === true; }
-
-	/** ?tipwait's Skip tips key, once a frame: touched, it ends the pause and turns the tips off for this session. */
-	runSkip(dt) {
-		const { action } = this.skipPad.update(dt, { active: true });
-		for (const r of this.skipPad.rings) if (r) r.renderOrder = 1005; // (its ring over the dark)
-		const k = this.skipKey;
-		k.face.material.opacity = k.base.material.opacity = this.tipLabel.mesh.material.opacity;
-		if (action?.id === 'skipTips') { this.record.tipsOff = true; this.endTip(false); }
 	}
 
 	setTipAlpha(a) {
 		this.tipLabel.mesh.material.opacity = a;
 		this.nameLabel.mesh.material.opacity = a;
-		this.goOn.mesh.material.opacity = a;
 		this.floor.material.opacity = a;
 	}
 
@@ -533,7 +491,6 @@ export class Pause {
 		if (!p || p.ending) return;
 		if (learnt && xr.soundLevel !== 'off') xr.sound.play('press');
 		p.ending = { t: 0, learnt };
-		this.showSkip(false);
 		this.demo.fadeOut();
 		this.arc.visible = false;
 	}
@@ -546,8 +503,9 @@ export class Pause {
 		f.pause = null;
 		f.t = 0;
 		this.group.visible = this.floor.visible = this.arc.visible = false;
-		this.showSkip(false);
 		this.demo.stop();
+		// A tip whose move wasn't done waits in the place as a move card (build 247's C4).
+		if (p.tip && !this.record.tips.learnt.has(tipKey(p.tip.id, p.kind)) && !this.record.tipsOff) this.xr.moveCard?.start(p.tip, p.kind);
 		if (f.dir === 'enter') f.dir = 'in'; // (the same fade in as stepping inside)
 		else if (p.transition === 'in' && !p.tip) this.showArrival(this.xr.roomHere() || 'Inside'); // (no tip left: the room's name, 1.5 s)
 	}
@@ -587,7 +545,8 @@ export class Pause {
 	 */
 	practise(dt) {
 		const xr = this.xr, p = this.fx.pause, input = xr.input;
-		const canSkip = p.t >= (this.wait ? PAUSE.WAIT_AFTER : PAUSE.SKIP_AFTER);
+		const canSkip = p.t >= PAUSE.SKIP_AFTER;
+		if (p.tip?.id === 'turn' && !p.ending && this.practiseTurn()) return; // (the turn: a flick swings the void)
 		for (const c of input.active()) {
 			c.claim.trigger = 'ui'; // (nothing else acts during the pause)
 			if (c.state.down.trigger) p.aim = { c, age: 0 };
@@ -618,6 +577,26 @@ export class Pause {
 		p.aim.land = land;
 		this.arc.geometry.setFromPoints(points);
 		this.arc.visible = !!land;
+	}
+
+	/**
+	 * The turn tip in the pause (build 247's C4): a flick of the right stick,
+	 * or a bare hand's wrist flick, swings the void 45° (the tip, the hand and
+	 * the rings with it) and the turn is learnt. Returns true if it did.
+	 */
+	practiseTurn() {
+		const xr = this.xr, input = xr.input;
+		let dir = 0;
+		for (const c of input.active()) { const k = c.state.stick; if (k && Math.abs(k.x) > 0.7 && Math.abs(k.x) > Math.abs(k.y)) dir = -Math.sign(k.x); }
+		for (const c of input.gestureHands?.() ?? []) for (const e of c.gestures ?? []) if (e.type === 'turn') dir = e.dir;
+		if (!dir) return false;
+		// The void swings: the tip's group about your head, by 45° the other way (as the world turns in a snap turn).
+		const head = this._v.setFromMatrixPosition(xr.camera.matrix), a = -dir * THREE.MathUtils.degToRad(45);
+		this.group.position.sub(head).applyAxisAngle(_up, a).add(head);
+		this.group.rotation.y += a;
+		this.note('turn');
+		this.endTip(true);
+		return true;
 	}
 
 	/** Letting go in the pause: a practice jump (learnt), else a skip once allowed. */
@@ -715,7 +694,7 @@ function findTarget(xr) {
 }
 
 /** The heading of a camera matrix (radians about the vertical; 0 looks along -Z), as XRExperience's yawOfMatrix. */
-const _f = new THREE.Vector3();
+const _f = new THREE.Vector3(), _up = new THREE.Vector3(0, 1, 0);
 function yawOf(m) {
 	_f.set(0, 0, -1).transformDirection(m);
 	return Math.atan2(-_f.x, -_f.z);

@@ -232,6 +232,7 @@ js/hotspots.js    teleport hotspots (room middles, doorways)
 js/guide.js       the guide beside the menu
 js/pause.js       every move between places (Enter VR, Walk in, Back, leaving VR) and the short tips on the way
 js/tip-demo.js    the looping hand of the pause's tips
+js/move-card.js   a tip not done in the pause waits in the place as a move card, with Skip over the main hand
 js/transient-pointer.js Apple Vision Pro's look-and-pinch (untested on a headset)
 js/hand-model.js  the hand model (the WebXR generic hand, restyled)
 js/hand-poses.js  preset hand poses for the pause's looping hand
