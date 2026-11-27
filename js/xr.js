@@ -734,6 +734,8 @@ export class XRExperience {
 				this.pendingRecentre = false;
 				this.modes.dollhouse.measureLift(head); // the tall view, from where the head really is
 				this.modes.dollhouse.recentre(head.clone().premultiply(this.rig.matrix));
+				const card = this.ui.menu;
+				if (card?.placed?.plinth && !this.handSwitch.busy) this.ui.placeWing(card, this.ui.wingSide(), head); // (Settings open: back to its place beside the plinth, which moved; the stale-input checks, S7. A switch on its way follows the plinth itself)
 			}
 		}
 		this.claims = this.claimSnapshot(); // (what can claim a hand, read once this frame: js/hand-owner.js)
