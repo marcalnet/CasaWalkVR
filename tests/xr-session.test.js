@@ -1370,6 +1370,25 @@ test('measurements: walls and floors hide the labels; at the scale model a hidde
 	x.tools.putBack();
 });
 
+test('a controller holds the marker by its middle (build 247\'s A3: it hung from its cap); the camera and the meter by their back', async () => {
+	const { x, frame, hands } = await setup();
+	const c = hands.right, fan = x.fan;
+	c.grip.visible = hands.left.grip.visible = true;
+	c.grip.position.set(0.3, 1.2, -0.4); c.ray.position.copy(c.grip.position);
+	frame();
+	const along = (tool, name) => { // (how far ahead of the laser's start a point of the held tool is, along the laser)
+		x.tools.take(tool, c); for (let i = 0; i < 40; i++) frame();
+		c.ray.updateMatrixWorld(true);
+		const p = c.ray.worldToLocal(tool.object.getObjectByName(name).getWorldPosition(new THREE.Vector3()));
+		x.tools.putBack(); frame();
+		return -p.z;
+	};
+	const mid = along(fan.marker, 'grip'), nib = along(fan.marker, 'tip');
+	assert.ok(mid > 0 && mid < 0.01, `the marker's middle just in front of the controller (${(mid * 100).toFixed(1)} cm)`);
+	assert.ok(nib > 0.07, `its nib ahead, along the laser (${(nib * 100).toFixed(1)} cm)`);
+	assert.ok(along(fan.camera, 'grip') > 0.02, 'the camera: its back at the controller, its grip further out');
+});
+
 test('the marker: hold the trigger and move to draw, in its one ink; the stick press does nothing; A undoes', async () => {
 	const { x, press, frame, hands } = await setup();
 	const marker = x.fan.marker, c = hands.right;

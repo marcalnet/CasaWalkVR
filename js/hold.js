@@ -78,10 +78,14 @@ export function holdFrame(wrist, knuckle, normal, aim, out, { out: away = HOLD.O
  * How each tool sits in the holding hand's frame (the Designer's table, C1),
  * for side 'right' or 'left' (mirrored): { out, forward (the hold frame's
  * offsets from the palm's middle, m), position [x, y, z] of the tool's grip
- * point in the frame, rotation [x, y, z] (radians, XYZ) }.
+ * point in the frame, rotation [x, y, z] (radians, XYZ), controller ('back':
+ * a controller holds it with its back just in front of the controller's front
+ * face; 'grip': with its grip point there) }.
  *   camera  level, lens forward; its body runs inwards (it is held at its outer end)
  *   meter   upright, blade forward; its top rolled 15° in, towards the eyes
- *   marker  by its middle, straight along the aim, the nib forward
+ *   marker  by its middle, straight along the aim, the nib forward; a
+ *           controller holds it by its middle too (build 247's A3: its back
+ *           pushed to the controller's front, it hung from its cap)
  * out and forward: per tool, the pair nearest the palm's middle that keeps
  * every part of it at most 5 mm inside the hand's joint spheres, in IWER's
  * open and pinch poses, palm down or turned in, either hand (a sweep of 4-7
@@ -91,9 +95,9 @@ export function holdFrame(wrist, knuckle, normal, aim, out, { out: away = HOLD.O
 export function toolPose(name, side = 'right') {
 	const s = side === 'left' ? -1 : 1, d = THREE.MathUtils.degToRad;
 	switch (name) {
-		case 'meter': return { out: 0.06, forward: 0.07, position: [0, 0, 0], rotation: [0, 0, s * d(15)] };
-		case 'marker': return { out: 0.045, forward: 0.03, position: [0, 0, 0], rotation: [0, 0, 0] };
-		case 'camera': return { out: 0.06, forward: 0.065, position: [side === 'left' ? 0.088 : 0, 0, 0], rotation: [0, 0, 0] }; // (the left hand: as if held at its other end, 8.8 cm along: js/tool-models.js's grip is at its right end)
-		default: return { out: HOLD.OUT, forward: HOLD.FORWARD, position: [0, 0, 0], rotation: [0, 0, 0] };
+		case 'meter': return { out: 0.06, forward: 0.07, position: [0, 0, 0], rotation: [0, 0, s * d(15)], controller: 'back' };
+		case 'marker': return { out: 0.045, forward: 0.03, position: [0, 0, 0], rotation: [0, 0, 0], controller: 'grip' };
+		case 'camera': return { out: 0.06, forward: 0.065, position: [side === 'left' ? 0.088 : 0, 0, 0], rotation: [0, 0, 0], controller: 'back' }; // (the left hand: as if held at its other end, 8.8 cm along: js/tool-models.js's grip is at its right end)
+		default: return { out: HOLD.OUT, forward: HOLD.FORWARD, position: [0, 0, 0], rotation: [0, 0, 0], controller: 'back' };
 	}
 }

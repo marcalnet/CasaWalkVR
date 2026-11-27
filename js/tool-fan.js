@@ -311,7 +311,7 @@ export class ToolFan {
 		o.rotation.set(...pose.rotation);
 		const grip = o.getObjectByName('grip')?.position ?? new THREE.Vector3();
 		o.position.fromArray(pose.position).sub(grip.clone().applyEuler(o.rotation));
-		if (!c.isHand) o.position.z -= FRONT + backOf(o); // (its back just in front of the controller's front face)
+		if (!c.isHand) o.position.z -= FRONT + (pose.controller === 'grip' ? 0 : backOf(o)); // (its back just in front of the controller's front face; the marker, its grip point there: held by its middle, build 247's A3)
 		o.visible = true;
 		const s0 = slot.object.userData.fanScale;
 		slot.spring = xr.tweens.start({ duration: 0.3, ease: ease.spring, step: (k) => o.scale.setScalar(s0 + (1 - s0) * k), done: () => { slot.spring = null; } });
