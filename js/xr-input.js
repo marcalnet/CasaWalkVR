@@ -65,7 +65,8 @@
 // with no up edge (a press ends without acting: a stroke stops, ← Back drains,
 // a teleport is cancelled, never made). What it holds when it is seen again
 // counts only once let go (block()); so does every button and pinch held when
-// the session comes back from Meta's menu (S6).
+// the session comes back from Meta's menu (S6), and when a source connects
+// (the Quest drops and re-adds them round the menu).
 
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -146,6 +147,7 @@ export class XRInput {
 				c.stale = freshStale(); // (a hand just connected counts once seen moving)
 				c.lost = false; c.lostRec = freshLost(); c.mask = {};
 				c.gesture = c.isHand ? new HandGestures(c.handedness) : null;
+				this.block(c); // (a source that comes with a button or pinch already closed (the trigger that pressed Enter VR; back from Meta's menu, which drops and re-adds them): no press until let go)
 				c.gestures = [];
 				if (c.isController) this.hands[c.handedness] = c;
 			});
