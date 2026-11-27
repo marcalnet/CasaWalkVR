@@ -35,7 +35,7 @@ export const SETTINGS = {
 	sound: { key: 'casawalk.sound', options: ['off', 'effects', 'all'], fallback: 'all' }, // all: effects and the ambience (milestone H)
 	// (The guide's 'casawalk.walkGuide' setting went in Nov 2026: nothing read it. A stored value is simply never read.)
 	// (The camera's lens and the marker's colour, 'casawalk.cameraLens' and 'casawalk.markerColour', went on 27 Nov 2026: one lens,
-	// 28 mm, and one ink, the user's simpler tools. A stored value is cleared: RETIRED.)
+	// 24 mm, and one ink, the user's simpler tools. A stored value is cleared: RETIRED.)
 	meterUnits: { key: 'casawalk.meterUnits', options: ['cm', 'ftin'], fallback: null }, // the laser meter's units (null: from the browser's region, js/measure.js defaultUnits)
 	// (The first-time lessons' and the pinch hand's 'casawalk.welcome.*' keys went on 26 Nov 2026: tips are per VR
 	// session and nothing about them is stored, js/pause.js. A stored value is simply never read.)

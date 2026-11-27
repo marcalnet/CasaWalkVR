@@ -156,7 +156,7 @@ test('the settings wing: the same three tabs at both layers (How to move, View, 
 			'depth:switch:Depth shading', 'view:switch:Passthrough', 'seethrough:switch:Transparent walls']);
 		assert.deepEqual(shape(p.tabs[2].rows), ['height:choice:Height:Yours:1.4 m:1.7 m:2.0 m', 'mainHand:choice:Main hand:Right:Left',
 			'units:choice:Units:Metric:Imperial', 'sound:switch:Sound'], 'General: Height, Main hand, Units, Sound (New visitor went: build 215, B4; Units came with the simpler tools, C10)');
-		assert.ok(!p.get('lens'), 'no lens to choose: the camera has one, 28 mm');
+		assert.ok(!p.get('lens'), 'no lens to choose: the camera has one, 24 mm');
 		assert.ok(p.size.h / p.size.w * p.mesh.geometry.parameters.width <= 0.34 + 1e-6, `34 cm tall at most (harmony conflict 13): ${(p.size.h / p.size.w * p.mesh.geometry.parameters.width * 100).toFixed(1)} cm`);
 		assert.equal(p.actions, undefined, 'no action rows on the board: the doors are on the wrist');
 		assert.ok(!p.rects().some((r) => /close/i.test(r.id)) && /outside: close$/.test(p.hint), 'no Close key: the close line says how (build 120, M1)');
@@ -445,7 +445,7 @@ test('the pause: practising the teleport (hold the trigger, an arc onto the floo
 	for (let i = 0; i < 200 && P.fx; i++) frame();
 	assert.ok(!P.fx && x.veil.amount('layer') === 0, 'the room fades in');
 });
-test('the simpler tools (the user\'s decision, 27 Nov 2026; build-215 asks C10): no options row and no stick stepping; one 28 mm lens, one dark grey ink; no ring on a tool: in use mode the tool switches on and glows (the camera\'s screen, the meter\'s beam, the marker\'s aim dot), with a tick', async () => {
+test('the simpler tools (the user\'s decision, 27 Nov 2026; build-215 asks C10): no options row and no stick stepping; one 24 mm lens (build 247\'s B2; 28 mm before), one dark grey ink; no ring on a tool: in use mode the tool switches on and glows (the camera\'s screen, the meter\'s beam, the marker\'s aim dot), with a tick', async () => {
 	const { x, frame, press, hands } = await setup();
 	const cam = x.fan.camera, meter = x.fan.meter, marker = x.fan.marker, fan = x.fan;
 	hands.right.grip.visible = hands.left.grip.visible = true;
@@ -456,7 +456,7 @@ test('the simpler tools (the user\'s decision, 27 Nov 2026; build-215 asks C10):
 	assert.ok(x.tools.tools.every((t) => !t.object.getObjectByName('control-cue')), 'no ring on any tool');
 	// No options: no row, no stick stepping, no lens or colour to choose.
 	const { LENS, lensFov } = await import('../js/street-camera.js');
-	assert.ok(LENS === 28 && Math.abs(cam.view.fov - lensFov(28)) < 1e-9, 'one lens, 28 mm');
+	assert.ok(LENS === 24 && Math.abs(cam.view.fov - lensFov(24)) < 1e-9, 'one lens, 24 mm');
 	assert.ok(!x.dial && !cam.option && !meter.option && !marker.option && x.tools.tools.every((t) => !t.controls && !t.control), 'no tool offers options, nor a stick press');
 	// The camera taken by the fan: dock mode, off: its screen dark, no red frame, no glow.
 	moveTo(fan.restWorld(0).add(new THREE.Vector3(0, 0, 0.05)));
@@ -467,7 +467,7 @@ test('the simpler tools (the user\'s decision, 27 Nov 2026; build-215 asks C10):
 	assert.ok(!x.glow.glows.get(cam).mesh.visible, 'no glow in the dock');
 	assert.deepEqual(x.tools.buttons(), ['trigger', 'a'], 'the held tool\'s buttons: the trigger and A');
 	press('right', 'stick'); frame(); press('right', 'stick', false); frame();
-	assert.ok(Math.abs(cam.view.fov - lensFov(28)) < 1e-9, 'the stick press changes nothing');
+	assert.ok(Math.abs(cam.view.fov - lensFov(LENS)) < 1e-9, 'the stick press changes nothing');
 	// Away from the others: use mode, on: the tick and a haptic tick, the screen shows the view, the frame is out, it glows.
 	const played = [], felt = [];
 	const play = x.sound.play.bind(x.sound), feel = x.haptics.play.bind(x.haptics);
@@ -501,7 +501,7 @@ test('the simpler tools (the user\'s decision, 27 Nov 2026; build-215 asks C10):
 test('the framing guide: while the camera is held, a red frame where the photo\'s edges fall (its depth 0.3-8 m), 3:2 for the lens; hidden while the shutter fires; never in photos', async () => {
 	const { x, frame, hands } = await setup();
 	const { frameAt, GUIDE } = await import('../js/framing-guide.js');
-	const { lensFov } = await import('../js/street-camera.js');
+	const { LENS, lensFov } = await import('../js/street-camera.js');
 	const cam = x.fan.camera, g = cam.guide;
 	hands.right.grip.visible = true;
 	frame();
@@ -515,7 +515,7 @@ test('the framing guide: while the camera is held, a red frame where the photo\'
 	assert.ok(g.dist >= GUIDE.NEAR && g.dist <= GUIDE.FAR, `its depth ${g.dist.toFixed(2)} m`);
 	const pos = g.outline.geometry.attributes.position.array, xs = [], ys = [];
 	for (let i = 0; i < pos.length; i += 3) { xs.push(pos[i]); ys.push(pos[i + 1]); }
-	const { hw, hh } = frameAt(g.dist, lensFov(28));
+	const { hw, hh } = frameAt(g.dist, lensFov(LENS));
 	assert.ok(Math.abs(Math.max(...xs) - hw) < 1e-6 && Math.abs(Math.max(...ys) - hh) < 1e-6 && Math.abs(hw / hh - 1.5) < 1e-9, 'the photo\'s 3:2 frame at that depth');
 	assert.ok(x.photoHidden.has(g.group), 'never in a photo');
 	assert.ok(GUIDE.WIDTH === 0.003 && g.group.children.length === 1 && !g.lines, 'the outline alone, 3 mm at 1 m: no lines from the lens (the UX review\'s C5)');
@@ -1160,11 +1160,11 @@ test('the tool fan: floats over the tracked left hand, wherever it is; the right
 	press('right', 'trigger'); frame(); press('right', 'trigger', false); frame(); // (in dock mode the trigger does nothing)
 	hands.right.grip.position.set(0.35, 1.25, -0.25); hands.right.ray.position.copy(hands.right.grip.position); frame(); frame(); // (away from the fan: use mode)
 	assert.equal(x.tools.held.mode, 'use', 'away from the fan: use mode');
-	x.capturePhoto = (o) => { shots++; assert.ok(o.width / o.height === 1.5 && Math.abs(o.fov - 46.4) < 0.1, '3:2, the 28 mm lens'); };
+	x.capturePhoto = (o) => { shots++; assert.ok(o.width / o.height === 1.5 && Math.abs(o.fov - 53.1) < 0.1, '3:2, the 24 mm lens'); };
 	press('right', 'trigger'); frame(); press('right', 'trigger', false); frame();
 	assert.equal(shots, 1, 'the trigger is the shutter');
 	x.menuAction({ id: 'lens', value: 50 });
-	assert.ok(Math.abs(x.fan.camera.view.fov - 46.4) < 0.1, 'no lens setting: always 28 mm');
+	assert.ok(Math.abs(x.fan.camera.view.fov - 53.1) < 0.1, 'no lens setting: always 24 mm');
 	// A squeeze away from the fan puts the held tool back.
 	hands.right.grip.position.set(0.3, 0.8, 0); frame(); frame();
 	press('right', 'grip'); frame(); press('right', 'grip', false); frame();

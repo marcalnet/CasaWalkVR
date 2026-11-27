@@ -16,8 +16,9 @@
 // clashed with the fan's "Camera" tag; its place is for the final design;
 // 0ea704d has it). Its back holds the screen alone.
 // After a shot a small print pops out of the camera, floats a moment and
-// drifts back into the camera. One lens, 28 mm, fixed: no choice to make (the
-// user's simpler tools, 27 Nov 2026; three lenses and a dial before).
+// drifts back into the camera. One lens, 24 mm, fixed: no choice to make (the
+// user's simpler tools, 27 Nov 2026, three lenses and a dial before; 24 mm
+// from build 247's B2, 28 mm before).
 
 import * as THREE from 'three';
 import { DEVICE } from './device.js';
@@ -39,7 +40,7 @@ const PHOTO = [1920, 1280]; // 3:2
 const FILM_H = 24; // 35 mm film height (mm): vertical field of view from the focal length
 
 /** The lens: its focal length (mm, 35 mm film). */
-export const LENS = 28;
+export const LENS = 24;
 
 /** Vertical field of view (degrees) of a focal length on 35 mm film (36 x 24). */
 export const lensFov = (mm) => THREE.MathUtils.radToDeg(2 * Math.atan(FILM_H / 2 / mm));

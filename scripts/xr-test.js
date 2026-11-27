@@ -1587,7 +1587,7 @@ check('back from walking: eyes at 1.89 m again, gallery shown, lasers on', Math.
 	await click('right', 'squeeze'); await frames(6);
 	await page.evaluate(() => { const d = window.__device.controllers.right; d.position.set(0.05, 1.35, -0.3); d.quaternion.set(0, 0, 0, 1); }); await frames(30);
 	const cam = await page.evaluate(() => { const x = window.__casawalk.xr, c = x.fan.camera; return { tool: x.tools.held?.tool.name, meterBack: !x.fan.slots[1].held, frames: c.frames ?? 0, fov: +c.view.fov.toFixed(1) }; });
-	check('the street camera is taken (the meter goes back); its viewfinder shows the view through the lens', cam.tool === 'camera' && cam.meterBack && cam.frames > 0 && cam.fov === 46.4, JSON.stringify(cam));
+	check('the street camera is taken (the meter goes back); its viewfinder shows the view through the lens', cam.tool === 'camera' && cam.meterBack && cam.frames > 0 && cam.fov === 53.1, JSON.stringify(cam));
 	await shot('camera-held');
 	check('no instruction tag on the camera for now (build 247\'s B1)', await page.evaluate(() => !window.__casawalk.xr.fan.camera.object.getObjectByName('camera-tag')));
 	// Build-215 asks C10 §5: held in use mode the camera switches on and glows: a rim (one mesh, no children: one draw call an eye), never in photos.
