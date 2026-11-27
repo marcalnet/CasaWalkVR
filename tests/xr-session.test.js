@@ -242,6 +242,30 @@ test('the held ← Back key fills from the first contact (the asks 3.2; the UX r
 	assert.ok(n / 72 >= 0.95 && n / 72 <= 1.1, `about 1 s (${(n / 72).toFixed(2)} s)`);
 });
 
+test('Meta\'s menu over a fingertip resting on ← Back (the Tester\'s finding on S6): back from the menu, still resting, the hold starts again; it never finishes the time from before', async () => {
+	const { x, frame, hands, ended } = await setup();
+	const { TOUCH } = await import('../js/touch.js');
+	hands.left.grip.visible = hands.right.grip.visible = true;
+	hands.right.grip.position.set(0.3, 1.1, -0.35);
+	for (let i = 0; i < 20; i++) frame();
+	const k = x.ui.wrist.keys.back;
+	const put = (depth) => {
+		k.group.updateMatrixWorld(true);
+		const at = k.group.localToWorld(new THREE.Vector3(0, 0, 0.006 + TOUCH.RADIUS + depth));
+		const c = hands.left;
+		c.grip.updateMatrixWorld(true);
+		c.grip.position.add(x.rig.worldToLocal(at.clone()).sub(x.rig.worldToLocal(c.touch.tip.clone())));
+	};
+	put(0.03); frame(); put(0.03); frame();
+	for (let d = 0.03; d > 0.002; d -= 0.004) { put(d); frame(); }
+	for (let n = 0; n < 0.8 * 72; n++) { put(-0.002); frame(); } // (0.8 s of the 1 s hold)
+	assert.ok(!x.layerFx && !ended(), 'not yet');
+	x.setHidden(true); frame(); x.setHidden(false);
+	let n = 0;
+	for (; n < 110 && !x.layerFx && !ended(); n++) { put(-0.002); frame(); }
+	assert.ok(n / 72 > 0.5, `back from the menu, still resting: it did not finish the 0.2 s left (pressed after ${(n / 72).toFixed(2)} s)`);
+});
+
 test('the main hand\'s keys float over it (build 215, C8): 15 cm up, ← Back on its axis, Settings to its outer side, facing the eyes; in the centre they wait at the right edge; a reaching left tip never moves them; one touch on Settings opens the wing; the left hand\'s keys mirror', async () => {
 	const { x, frame, hands } = await setup();
 	const w = x.ui.wrist;

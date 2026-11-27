@@ -321,6 +321,7 @@ export class XRExperience {
 			this.haptics.stop();
 			for (const m of Object.values(this.modes)) m.drop?.();
 			this.tools.drop(); // (a stroke in progress ends)
+			this.ui.forgetTouches(); // (a fingertip resting on ← Back: its hold starts again from a fresh contact; the Tester's finding on S6)
 			this.ui.wrist.group.visible = false;
 			this.input.setVisible(false);
 			for (const c of this.input.controllers) c.wrist.visible = false; // (a bare hand's held tool)

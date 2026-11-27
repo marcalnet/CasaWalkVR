@@ -197,7 +197,7 @@ export class Pause {
 	/** The headset's refresh interval (s): from the session's frame rate, 1/72 s if it doesn't say. */
 	interval() { const r = this.xr.session?.frameRate; return r > 0 ? 1 / r : 1 / 72; }
 
-	/** The clock the 3 s cap is counted on: real seconds (the tests drive it). */
+	/** The clock the 3 s cap is counted on: real seconds (the tests drive it). It runs on under Meta's menu: a pause covered by it may end its dark there, and the place shows on the first frames back. */
 	clock() { return performance.now() / 1000; }
 
 	/** This session's record (js/session-store.js): cleared at Enter VR. */

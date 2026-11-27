@@ -312,10 +312,11 @@ export class Dollhouse {
 		this.xr.stage.visible = false;
 	}
 
-	/** Meta's menu covered the app: a held model is let go (it floats, then goes home), an aim is dropped. */
+	/** Meta's menu covered the app: a held model is let go (it floats, then goes home), an aim is dropped, a touch on a door or level forgotten. */
 	drop() {
 		if (this.grab) this.release();
 		this.cancelHandAim();
+		this.doors.reset();
 	}
 
 	/** Where you are looking, as a heading in the model's own frame (it is turned on the plinth). */

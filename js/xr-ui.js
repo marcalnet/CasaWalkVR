@@ -510,6 +510,12 @@ export class XRUI {
 		this.handsNote.mesh.visible = false;
 		this.errorNote.mesh.visible = false;
 		this.wrist.reset();
+		this.forgetTouches();
+	}
+
+	/** Every fingertip's touch on the wing and the main hand's keys forgotten: nothing in progress completes (a hold starts again from a fresh contact). */
+	forgetTouches() {
+		this.wrist.pad.reset();
 		for (const row of this.touches) for (const st of row?.values() ?? []) { resetTouch(st.s); st.ring.visible = false; }
 	}
 }
