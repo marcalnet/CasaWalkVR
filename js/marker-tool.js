@@ -10,7 +10,10 @@
 // touches, comes with item 11 of the Quest 2 fixes).
 //
 // Strokes live in the tools' annotations, in model space: they move with the
-// scale model and stay put while walking. Photos keep them.
+// scale model and stay put while walking. Photos keep them. Each remembers
+// where it was drawn (build 247's A1): strokes drawn at the scale model show
+// there only, never inside (at 1:1 they floated over the house like a cloud);
+// strokes drawn inside show in both places.
 
 import * as THREE from 'three';
 import { HOLD } from './hold.js';
@@ -38,7 +41,18 @@ export class MarkerTool {
 		this.held = null;
 		this.material = new THREE.MeshLambertMaterial({ color: MARKER_INK, name: 'ink' });
 		this._p = new THREE.Vector3(); this._q = new THREE.Vector3(); this._d = new THREE.Vector3(); this._u = new THREE.Vector3(); this._v = new THREE.Vector3(); this._up = new THREE.Vector3();
-		this.merged = null; // the finished strokes, one mesh
+		this.merged = { scale: null, inside: null }; // the finished strokes, one mesh per place they were drawn in
+		this.seq = 0; // (strokes in the order drawn, whatever their place: undo takes the last one you can see)
+	}
+
+	/** Where a stroke drawn now belongs: 'inside' (walk mode) or 'scale' (the scale model). */
+	place() { return this.xr.mode === 'walk' ? 'inside' : 'scale'; }
+
+	/** Each frame (the fan's update): the scale model's strokes show only at the scale model. */
+	fit() {
+		const m = this.merged.scale, show = this.xr.mode !== 'walk';
+		if (m) m.visible = show;
+		if (this.drawing?.place === 'scale') this.drawing.mesh.visible = show;
 	}
 
 	take(c) { this.held = c; }
@@ -103,7 +117,7 @@ export class MarkerTool {
 		mesh.name = 'stroke';
 		mesh.frustumCulled = false;
 		this.xr.tools.annotations.add(mesh);
-		this.drawing = { mesh, geo, n: 0, cap: 0, last: null, r: this.radius(), age: 0 };
+		this.drawing = { mesh, geo, n: 0, cap: 0, last: null, r: this.radius(), age: 0, place: this.place() };
 		this.grow(this.drawing, START_POINTS);
 		if (this.xr.soundLevel !== 'off') this.xr.sound.play('squeak', 0.6);
 	}
@@ -131,17 +145,18 @@ export class MarkerTool {
 		s.mesh.removeFromParent();
 		if (s.n >= 2) {
 			const n = s.n * SIDES * 3;
-			this.strokes.push({ n: s.n, pos: s.geo.attributes.position.array.slice(0, n), nor: s.geo.attributes.normal.array.slice(0, n) });
-			this.rebuild();
+			this.strokes.push({ n: s.n, pos: s.geo.attributes.position.array.slice(0, n), nor: s.geo.attributes.normal.array.slice(0, n), place: s.place, seq: this.seq++ });
+			this.rebuild(s.place);
 		}
 		s.geo.dispose();
 	}
 
-	/** Rebuilds the mesh of finished strokes: one draw call for them all. */
-	rebuild() {
-		const mine = this.strokes;
-		const old = this.merged;
-		if (old) { old.removeFromParent(); old.geometry.dispose(); this.merged = null; }
+	/** Rebuilds the mesh of one place's finished strokes ('scale' | 'inside'; both if none given): one draw call for them all. */
+	rebuild(place) {
+		if (!place) { this.rebuild('scale'); this.rebuild('inside'); return; }
+		const mine = this.strokes.filter((t) => t.place === place);
+		const old = this.merged[place];
+		if (old) { old.removeFromParent(); old.geometry.dispose(); this.merged[place] = null; }
 		if (!mine.length) return;
 		const points = mine.reduce((a, t) => a + t.n, 0);
 		const pos = new Float32Array(points * SIDES * 3), nor = new Float32Array(points * SIDES * 3);
@@ -162,9 +177,10 @@ export class MarkerTool {
 		geo.setIndex(points * SIDES > 65535 ? new THREE.Uint32BufferAttribute(idx, 1) : new THREE.Uint16BufferAttribute(idx, 1));
 		geo.computeBoundingSphere();
 		const mesh = new THREE.Mesh(geo, this.material);
-		mesh.name = 'strokes';
+		mesh.name = place === 'scale' ? 'strokes-scale' : 'strokes';
 		this.xr.tools.annotations.add(mesh);
-		this.merged = mesh;
+		this.merged[place] = mesh;
+		this.fit();
 	}
 
 	/** Adds a ring of the tube at model point p (reused vectors: nothing allocated). */
@@ -194,12 +210,14 @@ export class MarkerTool {
 		}
 	}
 
-	/** Undo: the stroke being drawn, else the last finished one. */
+	/** Undo: the stroke being drawn, else the last finished one you can see (inside, the scale model's are hidden). */
 	undo() {
 		if (this.drawing) { const s = this.drawing; this.drawing = null; s.mesh.removeFromParent(); s.geo.dispose(); return true; }
-		const t = this.strokes.pop();
+		const seen = this.xr.mode === 'walk' ? this.strokes.filter((t) => t.place === 'inside') : this.strokes;
+		const t = seen[seen.length - 1];
 		if (!t) return false;
-		this.rebuild();
+		this.strokes.splice(this.strokes.indexOf(t), 1);
+		this.rebuild(t.place);
 		return true;
 	}
 

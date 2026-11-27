@@ -26,7 +26,7 @@ test('drawing: a stroke grows from the nib; finished strokes merge into one mesh
 	assert.ok(s.n > 40, `points along 50 cm: ${s.n}`);
 	m.trigger(c, 'down'); nib.position.x += 0.1; nib.updateMatrixWorld(true); m.update(1 / 72); nib.position.y += 0.1; nib.updateMatrixWorld(true); m.update(1 / 72); m.trigger(c, 'up');
 	assert.equal(m.strokes.length, 2);
-	assert.ok(m.merged.material === m.material && '#' + m.material.color.getHexString() === MARKER_INK.toLowerCase(), 'both strokes in the one mesh, dark grey');
+	assert.ok(m.merged.scale.material === m.material && '#' + m.material.color.getHexString() === MARKER_INK.toLowerCase(), 'both strokes in the one mesh, dark grey');
 	assert.equal(xr.tools.annotations.children.length, 1);
 	assert.ok(m.undo());
 	assert.equal(m.strokes.length, 1);
@@ -71,4 +71,25 @@ test('20 strokes cost one mesh; the nib jumping ends a stroke', () => {
 	m.object.position.set(0.02, 1, 0); m.object.updateMatrixWorld(true); m.update(1 / 72);
 	m.object.position.set(1, 1, 0); m.object.updateMatrixWorld(true); m.update(1 / 72); // (a jump of a metre)
 	assert.equal(m.drawing, null, 'the jump ended the stroke');
+});
+
+test('strokes drawn at the scale model never show inside; strokes drawn inside show in both places (build 247\'s A1)', () => {
+	const xr = fakeXR(), m = new MarkerTool(xr), c = { isController: true };
+	const draw = (y) => {
+		m.trigger(c, 'down');
+		for (let i = 0; i <= 10; i++) { m.object.position.set(i * 0.01, y, 0); m.object.updateMatrixWorld(true); m.update(1 / 72); }
+		m.trigger(c, 'up');
+	};
+	m.take(c);
+	xr.mode = 'dollhouse'; draw(1);
+	xr.mode = 'walk'; m.fit();
+	assert.equal(m.strokes[0].place, 'scale');
+	assert.equal(m.merged.scale.visible, false, 'inside: the scale model\'s doodle is hidden');
+	draw(1.2);
+	assert.equal(m.strokes[1].place, 'inside');
+	assert.ok(m.merged.inside.visible !== false);
+	assert.ok(m.undo() && m.strokes.length === 1 && m.strokes[0].place === 'scale', 'undo inside takes the inside stroke, never the hidden one');
+	assert.equal(m.undo(), false, 'nothing left to undo inside');
+	xr.mode = 'dollhouse'; m.fit();
+	assert.equal(m.merged.scale.visible, true, 'back at the scale model it shows again');
 });
