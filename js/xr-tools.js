@@ -154,7 +154,8 @@ export class ToolSystem {
 	 */
 	followSwitch(h) {
 		if (h.pressed) { h.pressed = false; h.tool.trigger?.(h.c, 'up'); }
-		const next = this.xr.input.controllers.find((e) => e.source && e.handedness === h.side);
+		const side = this.xr.input.controllers.filter((e) => e.source && e.handedness === h.side);
+		const next = side.find((e) => (e.isController ? !e.resting && !e.lost : e.touch.tracked)) ?? side[0]; // (in use first: with hands and controllers reported together, not a controller lying on the table)
 		if (!next) {
 			if (h.tool.object) h.tool.object.visible = false;
 			return false;
