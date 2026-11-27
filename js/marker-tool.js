@@ -136,6 +136,7 @@ export class MarkerTool {
 
 	startStroke() {
 		this.endStroke();
+		this._nib = null; // (where the last stroke's nib was is no jump: an old one ended every stroke drawn after moving, on its first frame)
 		const geo = new THREE.BufferGeometry();
 		const mesh = new THREE.Mesh(geo, this.material);
 		mesh.name = 'stroke';

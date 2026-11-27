@@ -120,3 +120,18 @@ test('strokes at the scale model fade away about 10 s after they are drawn, olde
 	assert.deepEqual(m.strokes, [inside], 'both gone; the stroke inside stays');
 	assert.ok(!m.merged.scale && m.merged.inside.parent, 'the scale model\'s mesh gone; the inside strokes\' mesh untouched');
 });
+
+// The stale-input checks (S5's emulator run): the nib's place from the last stroke is no jump. A stroke started after the
+// marker was moved elsewhere ended on its first frame (nothing drawn until a second press).
+test('a stroke started after the marker moved elsewhere draws: the last stroke\'s nib is no jump', () => {
+	const xr = fakeXR(), m = new MarkerTool(xr), c = { isController: true };
+	xr.mode = 'walk';
+	m.take(c);
+	m.trigger(c, 'down');
+	for (let i = 0; i <= 5; i++) { m.object.position.set(i * 0.01, 1, 0); m.object.updateMatrixWorld(true); m.update(1 / 72); }
+	m.trigger(c, 'up');
+	m.object.position.set(1, 1.2, 0.5); m.object.updateMatrixWorld(true); m.update(1 / 72); // (moved a metre away, not drawing)
+	m.trigger(c, 'down');
+	for (let i = 0; i <= 5; i++) { m.object.position.set(1 + i * 0.01, 1.2, 0.5); m.object.updateMatrixWorld(true); m.update(1 / 72); }
+	assert.ok(m.drawing && m.drawing.n >= 2, 'the new stroke draws');
+});
