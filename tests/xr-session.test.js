@@ -2484,6 +2484,30 @@ test('the turn tip in the pause (the Tester\'s finding on C4): a stick already h
 	assert.ok(x.store.tips.learnt.has('turn:controllers') && P.fx?.pause?.ending?.learnt, 'a new flick of the right stick: learnt');
 });
 
+test('the fan\'s claim follows the selection (the Tester\'s finding on C5): the tip on a tool not yet selected still owns the grip, so a squeeze never grabs the model', async () => {
+	const { SPIN } = await import('../js/tool-fan.js');
+	const { x, frame, hands } = await setup();
+	const fan = x.fan, L = hands.left, R = hands.right;
+	L.grip.visible = R.grip.visible = true;
+	const slot = (name) => fan.slots.find((s) => s.name === name);
+	const tipAt = (name) => {
+		const at = fan.restWorld(fan.slots.indexOf(slot(name)));
+		R.grip.rotation.set(0, 0, 0); R.grip.updateMatrixWorld(true);
+		R.grip.position.add(x.rig.worldToLocal(at.clone()).sub(x.rig.worldToLocal(R.touch.tip.clone())));
+		R.ray.position.copy(R.grip.position);
+	};
+	L.grip.position.set(-0.45, 1.2, -0.3); R.grip.position.set(0.4, 0.8, 0.1); R.ray.position.copy(R.grip.position);
+	for (let i = 0; i < 60; i++) frame();
+	for (let i = 0; i < 20; i++) { tipAt('camera'); frame(); }
+	assert.equal(fan.selected?.slot.name, 'camera', 'the camera selected');
+	let seen = false;
+	for (let i = 0; i < Math.ceil(SPIN.switchAfter * 72); i++) {
+		tipAt('marker'); frame();
+		if (fan.hot?.name === 'marker' && fan.selected?.slot.name === 'camera') { seen = true; assert.equal(R.claim.grip, 'tool', 'the tip on the marker, the camera still selected: the grip is the fan\'s'); }
+	}
+	assert.ok(seen, 'the moment the selection catches up was seen');
+});
+
 test('the spin\'s rules (build 247\'s C5, the user\'s): at the scale model and inside, only with the tools at rest over the fan hand, only for the free, tracked main hand (never the hand carrying them); the turning tool is always the one a grip takes; it settles within 2 s, never turning back', async () => {
 	const { SPIN } = await import('../js/tool-fan.js');
 	const { x, press, frame, hands, go } = await setup();

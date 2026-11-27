@@ -134,9 +134,12 @@ export class ToolFan {
 	 */
 	claim() {
 		const take = this.hands().take;
-		if (this.wouldTake && take?.isController && take.claim.grip === null) take.claim.grip = 'tool'; // (what a grip would take last frame: the selected tool within reach, C5)
+		// (As of last frame: what a grip or a closed hand would take (the selected tool within reach, C5), or the tip on a tool
+		// while the selection catches up (up to SPIN.switchAfter): never the model too. The Tester's finding on C5.)
+		const at = this.ruleOn ? (this.wouldTake ?? this.hot) : this.target ?? this.hot;
+		if (at && take?.isController && take.claim.grip === null) take.claim.grip = 'tool';
 		// (A bare hand closing on a tool takes the tool, never the model too: the tester's finding.)
-		this.fistTaken = this.target && take?.isHand ? take : null;
+		this.fistTaken = at && take?.isHand ? take : null;
 	}
 
 	/** True if bare hand c's closing fist is the fan's this frame (it takes a tool, never the model). */
@@ -189,6 +192,7 @@ export class ToolFan {
 		this.hot = hot;
 		// The selected tool (build 247's C5): it turns, and a grip takes it and only it.
 		const rule = this.selectRule(take, held);
+		this.ruleOn = rule; // (claim(), next frame: the selection decides what a grip takes)
 		this.select(rule ? take : null, dt);
 		this.turn(dt);
 		// The touched tool lifts and ticks once (A7): with a selection, only the selected one (the cue never differs from the take).
@@ -509,6 +513,7 @@ export class ToolFan {
 		this.alpha = 0;
 		this.group.visible = false;
 		this.hot = this.touched = this.wouldTake = this.selected = null;
+		this.ruleOn = false;
 		this.target = this.mem = null;
 		this.fanBusy = false;
 		this.pos = this.vel = null; this.mode = this.was = null; this.gliding = false; this.reach = false; this.lost = 0;
