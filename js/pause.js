@@ -28,7 +28,8 @@
 // fast to read the tip): from its words, 1.5 s to find it and focus plus 0.4
 // s a word (about 150 a minute: careful reading, for a newcomer in VR), the
 // room's name counted in, and never less than one demonstration loop plus 1.5
-// s (4.5 s): tipTime(). Counted from the moment it is fully shown; it then ends
+// s; and 2 s more (build 247's B8: the intro "could last one or two seconds
+// more"): 3.5 s plus 0.4 s a word, at least 6.5 s: tipTime(). Counted from the moment it is fully shown; it then ends
 // once the place is also ready. Doing the tip's move ends it from 0.8 s (it is
 // learnt); any other press only from 2.0 s, so a hand already moving can't
 // skip it unseen. With ?tipwait (js/dev.js), the draft to try: the tip waits
@@ -61,7 +62,7 @@ import { DEV } from './dev.js';
 /** The pause's timings (seconds) and places (metres, degrees). */
 export const PAUSE = {
 	TIP_IN: 0.3, // the tip fades in, once the view is black
-	SHOWN_BASE: 1.5, PER_WORD: 0.4, SHOWN_MIN: TIP_DEMO.LENGTH + 1.5, // a tip's time fully shown: 1.5 s + 0.4 s a word, at least a loop + 1.5 s (tipTime)
+	SHOWN_BASE: 3.5, PER_WORD: 0.4, SHOWN_MIN: TIP_DEMO.LENGTH + 3.5, // a tip's time fully shown: 3.5 s + 0.4 s a word, at least a loop + 3.5 s (tipTime; build 247's B8: 2 s longer)
 	LEARN_AFTER: 0.8, // doing the tip's move ends it from then on (learnt)
 	SKIP_AFTER: 2.0, // any other press ends it from then on (build 215's C9: 0.8 s let a moving hand skip it unseen)
 	// ?tipwait (the draft): a press goes on from WAIT_AFTER; the line under the tip at 1.0°; the Skip tips key, 7 cm round,

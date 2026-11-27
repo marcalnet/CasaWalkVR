@@ -2141,13 +2141,13 @@ test('the main hand\'s keys never freeze on the way (the Tester\'s C8 finding): 
 	assert.ok(keys.yieldK < 0.05 && keys.keys.back.group.scale.x > 0.98, `the tip gone: full size again (${JSON.stringify({ k: keys.yieldK, to: keys.yieldTo, reach: keys.reach, s: keys.keys.back.group.scale.x, row: keys.rowYield, sight: keys.sightYield })})`);
 });
 
-test('a tip\'s time from its words (build 215, C9): 1.5 s + 0.4 s a word, the room\'s name counted in, never under 4.5 s; with ?tipwait it waits for a press from 1.0 s, and Skip tips turns the tips off for the session', async () => {
+test('a tip\'s time from its words (build 215, C9; 2 s longer, build 247\'s B8): 3.5 s + 0.4 s a word, the room\'s name counted in, never under 6.5 s; with ?tipwait it waits for a press from 1.0 s, and Skip tips turns the tips off for the session', async () => {
 	const { tipTime, PAUSE } = await import('../js/pause.js');
-	assert.equal(PAUSE.SHOWN_MIN, 4.5, 'one demonstration loop (3 s) + 1.5 s');
-	assert.ok(Math.abs(tipTime('Pinch, aim, let go to jump', 'Living room') - 4.7) < 1e-9, 'Walk in, 8 words: 4.7 s');
-	assert.equal(tipTime('Touch a wall: see through', 'Kitchen'), 4.5, '6 words: 3.9 s, raised to 4.5 s');
-	assert.equal(tipTime('Pinch a room, let go: walk in'), 4.5, 'Enter VR, 7 words: 4.3 s, raised to 4.5 s');
-	assert.ok(Math.abs(tipTime('one two three four five six seven eight nine ten') - 5.5) < 1e-9, '10 words: 5.5 s');
+	assert.equal(PAUSE.SHOWN_MIN, 6.5, 'one demonstration loop (3 s) + 3.5 s');
+	assert.ok(Math.abs(tipTime('Pinch, aim, let go to jump', 'Living room') - 6.7) < 1e-9, 'Walk in, 8 words: 6.7 s');
+	assert.equal(tipTime('Touch a wall: see through', 'Kitchen'), 6.5, '6 words: 5.9 s, raised to 6.5 s');
+	assert.equal(tipTime('Pinch a room, let go: walk in'), 6.5, 'Enter VR, 7 words: 6.3 s, raised to 6.5 s');
+	assert.ok(Math.abs(tipTime('one two three four five six seven eight nine ten') - 7.5) < 1e-9, '10 words: 7.5 s');
 	// ?tipwait: the tip never ends by itself; a press before 1.0 s does nothing, after it goes on.
 	const { x, frame, press } = await setup();
 	const P = x.pause;
