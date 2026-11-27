@@ -57,6 +57,15 @@
 // (js/gestures.js: the pinch-and-hold teleport, the wrist flick, the closed hand) and
 // leaves this frame's events on c.gestures (an array) and the reader on
 // c.gesture. Controllers have c.gestures = [].
+//
+// A controller out of sight (the stale-input checks, S5): hidden behind the
+// back or under a table, the Quest goes on reporting it, its position only
+// estimated (the pose's emulatedPosition). Held there LOST.AFTER, it is lost
+// (c.lost): no laser, no keys, not active(), and its buttons read as let go
+// with no up edge (a press ends without acting: a stroke stops, ← Back drains,
+// a teleport is cancelled, never made). What it holds when it is seen again
+// counts only once let go (block()); so does every button and pinch held when
+// the session comes back from Meta's menu (S6).
 
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -78,6 +87,8 @@ const TIP_OFFSET = new THREE.Vector3(0, -0.01, -0.045); // a controller's poke p
 const TIP_RADIUS = TOUCH.RADIUS; // the poke point's size, fingertip and controller tip alike
 /** A frozen hand (see the top of the file): its wrist within MOVE (m) of where it was, in the room or relative to the head, for AFTER s. */
 export const STALE = { MOVE: 1e-5, AFTER: 0.3 };
+/** A controller whose position the headset only estimates (out of its cameras' sight) this long (s) is lost (see the top of the file). */
+export const LOST = { AFTER: 0.25 };
 
 export class XRInput {
 	constructor(renderer, rig) {
@@ -118,7 +129,8 @@ export class XRInput {
 			wrist.name = 'wrist';
 			rig.add(wrist);
 
-			const c = { index: i, ray, grip, hand, wrist, line, dot, body, nubEnd, model: null, tipOffset: TIP_OFFSET.clone(), touch: emptyTouch(), gesture: null, gestures: [], source: null, handedness: null, isController: false, isHand: false, state: emptyState(), claim: { trigger: null, grip: null, a: null, b: null, stickPress: null } };
+			const c = { index: i, ray, grip, hand, wrist, line, dot, body, nubEnd, model: null, tipOffset: TIP_OFFSET.clone(), touch: emptyTouch(), gesture: null, gestures: [], source: null, handedness: null, isController: false, isHand: false, state: emptyState(), claim: { trigger: null, grip: null, a: null, b: null, stickPress: null },
+				lost: false, lostRec: freshLost(), mask: {} }; // (lost, mask: a controller out of sight, a button to be let go first; see the top of the file)
 			ray.addEventListener('connected', (e) => {
 				c.source = e.data;
 				c.handedness = e.data.handedness;
@@ -132,6 +144,7 @@ export class XRInput {
 				c.state = emptyState();
 				c.touch = emptyTouch();
 				c.stale = freshStale(); // (a hand just connected counts once seen moving)
+				c.lost = false; c.lostRec = freshLost(); c.mask = {};
 				c.gesture = c.isHand ? new HandGestures(c.handedness) : null;
 				c.gestures = [];
 				if (c.isController) this.hands[c.handedness] = c;
@@ -155,11 +168,19 @@ export class XRInput {
 	/** Reads gamepads; call once per frame. head: the head pose this frame (rig space: the camera's matrix), for frozen hands. */
 	update(head = null) {
 		this._headInv = head ? (this._headInv ?? new THREE.Matrix4()).copy(head).invert() : null;
+		const xr = this.renderer.xr, frame = xr.getFrame?.() ?? null, ref = frame ? xr.getReferenceSpace?.() : null, now = performance.now() / 1000;
 		for (const c of this.controllers) {
 			const gp = c.isController ? c.source?.gamepad : null; // a hand's pinch is never read
+			if (c.isController) {
+				// Out of sight (S5): lost, its buttons let go without an edge; seen again, what it holds waits to be let go.
+				const was = c.lost;
+				c.lost = lostStep(c.lostRec, poseEstimated(frame, ref, c.source), now);
+				if (c.lost !== was) this.block(c);
+				if (c.lost && !was) { c.line.visible = false; c.dot.visible = false; }
+			}
 			const prev = c.state;
 			const s = emptyState();
-			if (gp) {
+			if (gp && !c.lost) {
 				const pressed = (i) => !!gp.buttons[i]?.pressed;
 				s.trigger = pressed(0);
 				s.grip = pressed(1);
@@ -171,6 +192,8 @@ export class XRInput {
 				s.stick.set(Math.abs(ax) > DEADZONE ? ax : 0, Math.abs(ay) > DEADZONE ? ay : 0);
 			}
 			for (const k of BUTTONS) {
+				if (!s[k]) c.mask[k] = false; // (let go: it counts again)
+				else if (c.mask[k]) s[k] = false; // (held since before: not a press)
 				s.down[k] = s[k] && !prev[k];
 				s.up[k] = !s[k] && prev[k];
 			}
@@ -210,7 +233,7 @@ export class XRInput {
 		} else if (c.isController) {
 			c.grip.updateMatrixWorld(true);
 			this.updateResting(c);
-			t.tracked = c.grip.visible !== false && !c.resting;
+			t.tracked = c.grip.visible !== false && !c.resting && !c.lost;
 			t.tip.copy(c.tipOffset).applyMatrix4(c.grip.matrixWorld);
 			t.radius = TIP_RADIUS;
 			sel.value = c.source?.gamepad?.buttons[0]?.value ?? (c.state.trigger ? 1 : 0);
@@ -238,6 +261,19 @@ export class XRInput {
 
 	/** Entries with a tracked poke point (hands and controllers alike). */
 	touches() { return this.controllers.filter((c) => c.touch.tracked); }
+
+	/**
+	 * What entry c holds now counts only once let go (see the top of the
+	 * file): its buttons read as let go, with no up edge, and each comes back
+	 * once seen released; a bare hand's pinch is no new press until seen open.
+	 * No entry given: all of them (the session back from Meta's menu, S6).
+	 */
+	block(c = null) {
+		for (const e of c ? [c] : this.controllers) {
+			for (const k of BUTTONS) { e.mask[k] = true; e.state[k] = false; e.state.down[k] = e.state.up[k] = false; }
+			e.touch.select.blocked = true;
+		}
+	}
 
 	/** World position of a hand joint (WebXR name), or null if not tracked. */
 	joint(c, name, out = new THREE.Vector3()) {
@@ -272,8 +308,8 @@ export class XRInput {
 	/** Bare hands with gesture readers (tracked or not), as of this frame's readGestures(). */
 	gestureHands() { return this._gh ?? this.controllers.filter((c) => c.gesture); }
 
-	/** Active controllers (connected, with a gamepad, not put down: updateResting). */
-	active() { return this.controllers.filter((c) => c.source && c.isController && !c.resting); }
+	/** Active controllers (connected, with a gamepad, not put down: updateResting; not out of sight: c.lost). */
+	active() { return this.controllers.filter((c) => c.source && c.isController && !c.resting && !c.lost); }
 
 	/**
 	 * A controller put down while a bare hand is tracked (build 120's B3: the
@@ -304,7 +340,7 @@ export class XRInput {
 	}
 
 	/** Entries the main hand's keys may float over: controllers in use, and bare hands with tracked joints. */
-	wearers() { return this.controllers.filter((c) => c.source && ((c.isController && !c.resting) || (c.isHand && c.touch.tracked))); }
+	wearers() { return this.controllers.filter((c) => c.source && ((c.isController && !c.resting && !c.lost) || (c.isHand && c.touch.tracked))); }
 
 	/** An entry's wrist: a controller's grip, or a bare hand's wrist anchor (the tool fan floats over it). */
 	wristOf(c) { return c.isHand ? c.wrist : c.grip; }
@@ -339,7 +375,7 @@ export class XRInput {
 
 	/** Shows or hides one controller's laser (walk mode hides it unless pointing at the menu). */
 	setLaser(c, v) {
-		c.line.visible = v && c.isController && !c.resting;
+		c.line.visible = v && c.isController && !c.resting && !c.lost;
 		if (!v) c.dot.visible = false;
 	}
 
@@ -438,6 +474,30 @@ export function staleStep(s, room, head, now) {
 		s.live = true;
 	}
 	return s.live;
+}
+
+/** A lost-controller record that has seen nothing yet (lostStep). */
+export function freshLost() { return { since: null, seen: false }; }
+
+/**
+ * One frame of a controller's out-of-sight check (see the top of the file).
+ * rec: its record (freshLost()); estimated: its position only estimated this
+ * frame; now: seconds. Returns whether it is lost: estimated for LOST.AFTER
+ * without a break, after it has been seen really tracked (a runtime that
+ * marks every pose estimated, as Meta's emulator does, never loses one on
+ * that word). Seen again: found at once.
+ */
+export function lostStep(rec, estimated, now) {
+	if (!estimated) { rec.seen = true; rec.since = null; return false; }
+	if (!rec.seen) return false;
+	rec.since ??= now;
+	return now - rec.since >= LOST.AFTER;
+}
+
+/** Whether a controller's position is only estimated this frame (WebXR's emulatedPosition: out of the headset's sight). */
+function poseEstimated(frame, ref, source) {
+	if (!frame || !ref || !source?.gripSpace) return false;
+	try { return !!frame.getPose(source.gripSpace, ref)?.emulatedPosition; } catch { return false; }
 }
 
 /** Pinch with hysteresis: held from PINCH_ON, until the tips are more than PINCH_OFF apart. */

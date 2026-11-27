@@ -428,6 +428,7 @@ export class Walk {
 			}
 		}
 		if (this.tele && this.tele.via !== 'hand' && xr.boardOpen) { this.tele = null; this.hideAim(); } // (the wing opened mid-aim: cancelled, as a bare hand's is; A used to do it, opening the arc: build 215's C8)
+		if (this.tele && this.tele.via !== 'hand' && this.tele.c.lost) { this.tele = null; this.hideAim(); } // (the controller out of sight: cancelled, never made; the stale-input checks, S5)
 		if (this.tele && this.tele.via !== 'hand') {
 			const { c, via } = this.tele;
 			if (!c.source || (via === 'stick' ? c.state.stick.length() < 0.3 : !c.state.trigger)) {

@@ -145,7 +145,7 @@ export class ToolFan {
 	/** The fan hand and the taking hand (input entries, or null). */
 	hands() {
 		const xr = this.xr, fanSide = xr.toolFan === 'right' ? 'right' : 'left', takeSide = fanSide === 'left' ? 'right' : 'left';
-		const find = (side) => xr.input.controllers.find((c) => c.handedness === side && ((c.isController && !c.resting) || (c.isHand && c.touch.tracked))) ?? null;
+		const find = (side) => xr.input.controllers.find((c) => c.handedness === side && ((c.isController && !c.resting && !c.lost) || (c.isHand && c.touch.tracked))) ?? null;
 		return { fan: find(fanSide), take: find(takeSide) };
 	}
 

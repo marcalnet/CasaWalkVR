@@ -547,6 +547,7 @@ export class Pause {
 		const xr = this.xr, p = this.fx.pause, input = xr.input;
 		const canSkip = p.t >= PAUSE.SKIP_AFTER;
 		if (p.tip?.id === 'turn' && !p.ending && this.practiseTurn()) return; // (the turn: a flick swings the void)
+		if (p.aim?.c.lost) { p.aim = null; this.arc.visible = false; } // (the controller out of sight: the practice ends without a jump; the stale-input checks, S5)
 		for (const c of input.active()) {
 			c.claim.trigger = 'ui'; // (nothing else acts during the pause)
 			if (c.state.down.trigger) p.aim = { c, age: 0 };

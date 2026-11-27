@@ -132,6 +132,7 @@ export class ToolSystem {
 			return;
 		}
 		if (!c.source) return;
+		if (c.lost) { if (h.pressed) { h.pressed = false; tool.trigger?.(c, 'up'); } tool.update?.(dt, c); return; } // (out of sight: a stroke ends, nothing new starts; the stale-input checks, S5)
 		if (use && s.down.trigger) { h.pressed = true; tool.trigger?.(c, 'down'); }
 		if (h.pressed && s.up.trigger) { h.pressed = false; tool.trigger?.(c, 'up'); }
 		if (s.down[key]) { h.hold = 0; h.fired = false; }
