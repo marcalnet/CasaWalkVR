@@ -74,7 +74,7 @@ const FADE = 0.2; // seconds: the fan appears and goes (tracking found or lost)
 const HOT_CLEAR = 0.02, TICK_GAP = 1;
 const OUTLINE_SHOWN = false; // (build 247's C5: the ghost replaces the outline; its code stays for one build, in case the headset prefers it)
 export const GHOST = { opacity: 0.35, fade: 0.2 }; // the taken tool's place: its shape at 35%, fading in and out in 0.2 s
-export const SPIN = { near: 0.125, switchBy: 0.02, switchAfter: 0.15, speed: Math.PI / 2, easeIn: 0.3, settle: Math.PI }; // (m, m, s, rad/s, s, rad/s)
+export const SPIN = { near: 0.125, clear: 0.02, switchBy: 0.02, switchAfter: 0.15, speed: Math.PI / 2, easeIn: 0.3, settle: Math.PI, settleMax: 2 }; // (m, m, m, s, rad/s, s, rad/s on average, s at most)
 
 export class ToolFan {
 	/** xr: the XRExperience (its ToolSystem gets the tools). */
@@ -134,7 +134,7 @@ export class ToolFan {
 	 */
 	claim() {
 		const take = this.hands().take;
-		if (this.hot && take?.isController && take.claim.grip === null) take.claim.grip = 'tool';
+		if (this.wouldTake && take?.isController && take.claim.grip === null) take.claim.grip = 'tool'; // (what a grip would take last frame: the selected tool within reach, C5)
 		// (A bare hand closing on a tool takes the tool, never the model too: the tester's finding.)
 		this.fistTaken = this.target && take?.isHand ? take : null;
 	}
@@ -186,18 +186,21 @@ export class ToolFan {
 				if (d < (s === this.hot ? reach + HOT_CLEAR : reach) && d < best) { best = d; hot = s; }
 			});
 		}
-		if (hot !== this.hot) {
-			if (hot && (hot.tickAt ?? -Infinity) <= this.t - TICK_GAP) {
-				hot.tickAt = this.t;
-				this.feel(take, 'tick', 'tick');
-			}
-			this.hot = hot;
-		}
-		this.fanBusy = this.alpha > 0.5 && this.reach; // (within reach of the tools, 0.25 m in, 0.35 m out; the next-build asks 5.4. The main hand's keys take a touch whatever it says: build 215's C8)
+		this.hot = hot;
 		// The selected tool (build 247's C5): it turns, and a grip takes it and only it.
 		const rule = this.selectRule(take, held);
 		this.select(rule ? take : null, dt);
 		this.turn(dt);
+		// The touched tool lifts and ticks once (A7): with a selection, only the selected one (the cue never differs from the take).
+		const touched = rule ? (hot && hot === this.selected?.slot ? hot : null) : hot;
+		if (touched !== this.touched) {
+			if (touched && (touched.tickAt ?? -Infinity) <= this.t - TICK_GAP) {
+				touched.tickAt = this.t;
+				this.feel(take, 'tick', 'tick');
+			}
+			this.touched = touched;
+		}
+		this.fanBusy = this.alpha > 0.5 && this.reach; // (within reach of the tools, 0.25 m in, 0.35 m out; the next-build asks 5.4. The main hand's keys take a touch whatever it says: build 215's C8)
 		// A closing bare hand takes the tool it touched (a moment ago: the fingers curl away as the hand closes) or holds in its palm.
 		this.target = this.hot;
 		if (take?.isHand && this.alpha > 0.5 && take.touch.tracked) {
@@ -215,10 +218,12 @@ export class ToolFan {
 			if (this.target) this.fanBusy = true;
 		} else this.mem = null;
 		// Taking: the grip (controller) or a closed hand (bare hand) on the touched tool.
+		this.wouldTake = null;
 		if (take) {
 			const grab = take.isController ? take.state.down.grip : take.gestures?.some((e) => e.type === 'fist');
 			let aim = take.isHand ? this.target : this.hot;
-			if (rule && aim !== this.selected?.slot) aim = null; // (the grip follows the spin: never a different tool; none selected, nothing)
+			if (rule) aim = this.inReach(take, this.selected?.slot) ? this.selected.slot : null; // (the grip follows the spin: the selected tool once within today's reach, never another; none selected, nothing)
+			this.wouldTake = aim; // (the fan owns this hand's grip next frame only if it would take: claim())
 			if (grab && aim && (!held || held.c !== take || held.mode !== 'use')) { // (in use mode the held tool owns its hand: js/hold.js)
 				xr.tools.take(aim.tool, take);
 			} else if (grab && held?.c === take && take.isController) {
@@ -256,20 +261,40 @@ export class ToolFan {
 		return !this.slots.some((s) => s.glide);
 	}
 
-	/** The selected tool: the nearest place within 12.5 cm of the main hand's tip; another takes over only 2 cm nearer for 0.15 s. */
+	/** How near the main hand is to slot s's place: its tip, or for a bare hand the nearer of its tip and its palm (a closing hand). */
+	handTo(take, s) {
+		const at = this.restWorld(this.slots.indexOf(s), this._ht ??= new THREE.Vector3());
+		let d = at.distanceTo(take.touch.tip);
+		if (take.isHand) { const palm = this.xr.modes.dollhouse.holdPoint(take, this._hp ??= new THREE.Vector3()); if (palm) d = Math.min(d, at.distanceTo(palm)); }
+		return d;
+	}
+
+	/** True if the main hand is within today's take reach of slot s: a controller's tip (5 cm); a bare hand's tip (7 cm), palm (9 cm), or a touch a moment ago. */
+	inReach(take, s) {
+		if (!s || s.held || !take) return false;
+		const at = this.restWorld(this.slots.indexOf(s), this._ir ??= new THREE.Vector3());
+		if (take.isController) return at.distanceTo(take.touch.tip) < REACH + (s === this.touched ? HOT_CLEAR : 0);
+		if (at.distanceTo(take.touch.tip) < REACH_HAND + (s === this.touched ? HOT_CLEAR : 0)) return true;
+		const palm = this.xr.modes.dollhouse.holdPoint(take, this._ip ??= new THREE.Vector3());
+		if (palm && at.distanceTo(palm) < PALM_REACH) return true;
+		return this.mem?.slot === s && this.t - this.mem.t < MEMORY;
+	}
+
+	/**
+	 * The selected tool: the nearest place within 12.5 cm of the main hand (handTo), let go only past 14.5 cm; another takes over only
+	 * 2 cm nearer for 0.15 s.
+	 */
 	select(take, dt) {
 		let best = null, bestD = Infinity;
-		const at = this._sel ??= new THREE.Vector3();
-		if (take) this.slots.forEach((s, i) => {
-			if (s.held) return;
-			const d = this.restWorld(i, at).distanceTo(take.touch.tip);
+		if (take) for (const s of this.slots) {
+			if (s.held) continue;
+			const d = this.handTo(take, s);
 			if (d < SPIN.near && d < bestD) { bestD = d; best = s; }
-		});
+		}
 		const cur = this.selected;
-		if (!best) { this.selected = null; return; }
-		if (!cur || cur.slot.held || !take) { this.selected = { slot: best, rival: null, since: 0 }; return; }
-		const curD = this.restWorld(this.slots.indexOf(cur.slot), at).distanceTo(take.touch.tip);
-		if (curD >= SPIN.near) { this.selected = { slot: best, rival: null, since: 0 }; return; }
+		const curD = cur && take && !cur.slot.held ? this.handTo(take, cur.slot) : Infinity;
+		if (curD >= SPIN.near + SPIN.clear) { this.selected = best ? { slot: best, rival: null, since: 0 } : null; return; }
+		if (!best) return; // (still within its let-go margin)
 		if (best !== cur.slot && bestD < curD - SPIN.switchBy) {
 			if (cur.rival === best) cur.since += dt; else { cur.rival = best; cur.since = 0; }
 			if (cur.since >= SPIN.switchAfter) this.selected = { slot: best, rival: null, since: 0 };
@@ -281,17 +306,23 @@ export class ToolFan {
 		const TAU = Math.PI * 2;
 		for (const s of this.slots) {
 			const sp = s.spin;
-			if (s.held) { sp.angle = 0; sp.speed = 0; sp.t = 0; continue; }
+			if (s.held) { sp.angle = 0; sp.speed = 0; sp.t = 0; sp.settle = null; continue; }
 			if (this.selected?.slot === s) {
+				sp.settle = null;
 				sp.t += dt;
 				sp.speed = SPIN.speed * Math.min(1, sp.t / SPIN.easeIn);
 				sp.angle += sp.speed * dt;
 				if (sp.angle >= TAU) sp.angle -= TAU;
 			} else if (sp.angle > 0) {
+				// Finishing its turn: the same way round, to rest, eased out, about 180°/s on average and within 2 s.
 				sp.t = 0;
-				const left = TAU - sp.angle, v = Math.min(SPIN.settle, Math.max(0.3, left * 4)); // (the same way round, easing out to rest)
-				sp.angle = left <= v * dt + 1e-4 ? 0 : sp.angle + v * dt;
-				sp.speed = sp.angle ? v : 0;
+				if (!sp.settle) { const left = TAU - sp.angle; sp.settle = { from: sp.angle, left, T: Math.min(SPIN.settleMax, Math.max(0.3, left / SPIN.settle)), v0: sp.speed, k: 0 }; }
+				const st = sp.settle;
+				st.k = Math.min(1, st.k + dt / st.T);
+				const m0 = Math.min(st.v0 * st.T / Math.max(st.left, 1e-6), 3), k = st.k; // (a cubic from its speed now to rest: never turning back)
+				const h = m0 * (k ** 3 - 2 * k ** 2 + k) + (-2 * k ** 3 + 3 * k ** 2);
+				sp.angle = k >= 1 ? 0 : st.from + st.left * Math.min(1, h);
+				if (k >= 1) { sp.settle = null; sp.speed = 0; }
 			}
 		}
 	}
@@ -384,7 +415,7 @@ export class ToolFan {
 		this.group.lookAt(head);
 		const shown = this.alpha > 0.05;
 		this.slots.forEach((s, i) => {
-			const lift = s === this.hot ? 0.012 : 0;
+			const lift = s === this.touched ? 0.012 : 0;
 			const bob = 0.004 * Math.sin(this.t * 2 + i * 1.7);
 			this.slotAt(i, s.home.position).y += lift + bob;
 			s.pose.rotation.y = this.mirror * (VIEW[s.name] ?? 0) + s.spin.angle; // (mirrored over the right hand: the marker's cap still turns to you; plus its turn while selected, C5)
@@ -474,7 +505,7 @@ export class ToolFan {
 	reset() {
 		this.alpha = 0;
 		this.group.visible = false;
-		this.hot = null;
+		this.hot = this.touched = this.wouldTake = this.selected = null;
 		this.target = this.mem = null;
 		this.fanBusy = false;
 		this.pos = this.vel = null; this.mode = this.was = null; this.gliding = false; this.reach = false; this.lost = 0;

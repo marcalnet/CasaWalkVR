@@ -2461,3 +2461,69 @@ test('the turn tip can be done in the pause (build 247\'s C4): a flick of the ri
 	for (let i = 0; i < 72 * 5 && x.layerFx; i++) frame();
 	assert.ok(!x.moveCard.card, 'no move card: it was done');
 });
+
+test('the spin\'s rules (build 247\'s C5, the user\'s): at the scale model and inside, only with the tools at rest over the fan hand, only for the free, tracked main hand (never the hand carrying them); the turning tool is always the one a grip takes; it settles within 2 s, never turning back', async () => {
+	const { SPIN } = await import('../js/tool-fan.js');
+	const { x, press, frame, hands, go } = await setup();
+	const fan = x.fan, L = hands.left, R = hands.right;
+	L.grip.visible = R.grip.visible = true;
+	const slot = (name) => fan.slots.find((s) => s.name === name);
+	const tipAt = (name, off) => { // (the right tip at a tool's place + off, world)
+		const at = fan.restWorld(fan.slots.indexOf(slot(name))).add(off);
+		R.grip.rotation.set(0, 0, 0); R.grip.updateMatrixWorld(true);
+		R.grip.position.add(x.rig.worldToLocal(at.clone()).sub(x.rig.worldToLocal(R.touch.tip.clone())));
+		R.ray.position.copy(R.grip.position);
+	};
+	const hold = (name, off, n) => { for (let i = 0; i < n; i++) { tipAt(name, off); frame(); } };
+	const leftHome = () => { L.grip.position.set(-0.45, 1.2, -0.3); };
+	const away = () => { R.grip.position.set(0.4, 0.8, 0.1); R.ray.position.copy(R.grip.position); };
+	leftHome(); away();
+	for (let i = 0; i < 60; i++) frame();
+	// The carrying hand alone, always near its tools: nothing turns.
+	assert.ok(!fan.selected && fan.slots.every((s) => s.spin.angle === 0), 'the left hand under its own tools: no spin');
+	// At the scale model, tools at rest on the left, the free right tip near the camera: it turns.
+	hold('camera', new THREE.Vector3(0, 0.08, 0), 20);
+	assert.ok(fan.mode === 'home' && fan.selected?.slot.name === 'camera' && slot('camera').spin.angle > 0, 'the scale model, tools on the left: the camera turns');
+	// A frozen main hand never counts (the still-hand rule): the rule itself.
+	assert.equal(fan.selectRule({ touch: { tracked: false } }, null), false, 'a hand not really tracked: no selection');
+	// The tools waiting at the centre or the right edge: no spin.
+	L.grip.position.set(0.05, 1.2, -0.4); // (the left hand over the middle: the tools wait at the edge)
+	for (let i = 0; i < 80; i++) frame();
+	hold('meter', new THREE.Vector3(0, 0.08, 0), 20);
+	assert.ok(fan.mode === 'edge' && !fan.selected, `the tools at the edge (${fan.mode}): nothing selected, nothing turns`);
+	for (let i = 0; i < 72 * 2.1; i++) frame();
+	assert.ok(fan.slots.every((s) => s.spin.angle === 0), 'and the camera\'s turn finished meanwhile');
+	leftHome(); away();
+	for (let i = 0; i < 80; i++) frame();
+	// The main hand holding a tool: no spin.
+	x.tools.take(fan.marker, R); frame();
+	hold('camera', new THREE.Vector3(0, 0.08, 0), 20);
+	assert.ok(!fan.selected && slot('camera').spin.angle === 0, 'the main hand holding a tool: no spin');
+	x.tools.putBack(); away();
+	for (let i = 0; i < 40; i++) frame();
+	// Settling: deselected just after it starts (almost a whole turn left), back at rest within 2 s, never turning back.
+	hold('camera', new THREE.Vector3(0, 0.08, 0), 6);
+	away();
+	let last = slot('camera').spin.angle, back = false, n = 0;
+	for (; n < 72 * 3 && slot('camera').spin.angle > 0; n++) { frame(); const a = slot('camera').spin.angle; if (a > 0 && a < last - 1e-9) back = true; if (a > 0) last = a; }
+	assert.ok(n / 72 <= SPIN.settleMax + 0.03 && !back, `settled in ${(n / 72).toFixed(2)} s, the same way round`);
+	// A sweep across two tools and a grip at once: the grip takes the turning tool or nothing, never another.
+	hold('camera', new THREE.Vector3(0, 0.08, 0), 20);
+	tipAt('meter', new THREE.Vector3(0, 0.01, 0)); frame();
+	const turning = fan.selected?.slot.name;
+	press('right', 'grip'); frame(); press('right', 'grip', false); frame();
+	assert.ok(!x.tools.held || x.tools.held.tool.name === turning, `swept onto the meter while the ${turning} turns: the grip takes ${x.tools.held?.tool.name ?? 'nothing'}`);
+	if (x.tools.held) x.tools.putBack();
+	hold('meter', new THREE.Vector3(0, 0.01, 0), 16);
+	const pick = fan.selected?.slot.name;
+	press('right', 'grip'); frame(); press('right', 'grip', false); frame();
+	assert.ok(pick === 'meter' && x.tools.held?.tool.name === pick, `the turning tool is the one taken (${pick}, ${x.tools.held?.tool.name})`);
+	x.tools.putBack(); away();
+	for (let i = 0; i < 40; i++) frame();
+	// Inside too.
+	go('in');
+	leftHome(); away();
+	for (let i = 0; i < 80; i++) frame();
+	hold('marker', new THREE.Vector3(0, 0.08, 0), 20);
+	assert.ok(x.mode === 'walk' && fan.mode === 'home' && fan.selected?.slot.name === 'marker' && slot('marker').spin.angle > 0, `inside, tools on the left: the marker turns (${x.mode}, ${fan.mode})`);
+});
