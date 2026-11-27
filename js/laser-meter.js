@@ -61,6 +61,18 @@ export function screenSizes(value, measure) {
 }
 export const LABEL_H = 0.20; // metres, to the eye, at 1:1 (a label's height: 5x, build 215's C4)
 const LABEL_LIFT = 0.10; // metres, to the eye: a label's lower edge over its line's middle, never on it
+// A label off the surface its line was measured on (build 247's A2, the Tester's finding: a label in the plane of a wall's
+// face was half hidden by that wall). Both ends on one surface (their normals within 45°): the label stands out from it,
+// on the side measured from, just far enough that no corner of it enters that surface's plane as you see it now, plus
+// LABEL_CLEAR; it never comes towards you through a wall between. Ends on different surfaces (across a room): it comes
+// LABEL_PULL towards the eyes (at most half way).
+const LABEL_CLEAR = 0.01, LABEL_PULL = 0.05; // metres, to the eye
+// What stands further out than the measured surface (a thicker wall on the storey above, eaves, a cabinet on the wall: the
+// Tester's A2 retest, the top corners behind the upper storey's face) is found by a short probe back along the normal from
+// each corner and the middle, at most LABEL_PROBE (model metres) out; the label clears it too. A new label is probed at once,
+// then one label a frame in turn (at most 5 rays a frame).
+const LABEL_PROBE = 0.5;
+const SAME_SURFACE = 0.7; // the two ends' normals' dot product: one surface
 // A label's text, as seen (the Designer's angular cap, after the Tester's C4 review: at the scale model a 20 cm label covered the
 // floor you measured): the user's 20 cm at 1:1, its capitals never under 0.8° from the eyes, and at the scale model never over
 // 2.0° (about 2.8 cm of capitals at 0.8 m). Inside there is no cap: the user's 5x holds at any distance (about 7 cm of capitals,
@@ -130,24 +142,26 @@ export class LaserMeter {
 	trigger(c, phase) {
 		if (phase !== 'down') return;
 		const xr = this.xr;
-		const was = c?.isHand ? this.hitBefore(HOLD.PINCH_BACK) : { hit: this.hit, storey: this.hitStorey };
+		const was = c?.isHand ? this.hitBefore(HOLD.PINCH_BACK) : { hit: this.hit, storey: this.hitStorey, normal: this.hitNormal };
 		const at = was.hit;
 		if (!at) { if (xr.soundLevel !== 'off') xr.sound.play('deny'); return; }
 		const p = xr.centerer.worldToLocal(at.clone());
+		xr.centerer.updateMatrixWorld(true);
+		const n = was.normal ? was.normal.clone().transformDirection((this._inv ??= new THREE.Matrix4()).copy(xr.centerer.matrixWorld).invert()) : null; // (model space)
 		const r = this.m.point(p);
 		if (xr.soundLevel !== 'off') xr.sound.play('beep');
 		if (c?.isController) xr.haptics.play(c, 'tick');
-		if (r.kind === 'line') { this.pendingMark.visible = false; this.addLine(r.line, Math.max(this.pendingStorey ?? 0, was.storey ?? 0)); }
-		else { this.pendingStorey = was.storey ?? 0; this.showPending(p); }
+		if (r.kind === 'line') { this.pendingMark.visible = false; this.addLine(r.line, Math.max(this.pendingStorey ?? 0, was.storey ?? 0), surfaceOf(this.pendingNormal, n)); }
+		else { this.pendingStorey = was.storey ?? 0; this.pendingNormal = n; this.showPending(p); }
 	}
 
-	/** Where the dot was `back` seconds ago, and the storey it was on: { hit, storey } (its oldest kept, at most 0.15 s; hit null if it had none then). */
+	/** Where the dot was `back` seconds ago, the storey it was on and the surface's normal: { hit, storey, normal } (its oldest kept, at most 0.15 s; hit null if it had none then). */
 	hitBefore(back) {
 		const h = this.history ?? [];
 		let best = null;
 		for (const e of h) if (this.clock - e.t <= back + 1e-6) { best = e; break; }
 		best ??= h[h.length - 1];
-		return best?.hit ? best : { hit: this.hit, storey: this.hitStorey };
+		return best?.hit ? best : { hit: this.hit, storey: this.hitStorey, normal: this.hitNormal };
 	}
 
 	/** Second button: press = undo, hold = clear all. */
@@ -174,9 +188,9 @@ export class LaserMeter {
 		this.pendingMark.visible = true;
 	}
 
-	/** A measured line on `storey`: drawn with the others in one mesh, its label with the others in one mesh. */
-	addLine(line, storey = 0) {
-		this.marks.push({ a: new THREE.Vector3(line.a.x, line.a.y, line.a.z), b: new THREE.Vector3(line.b.x, line.b.y, line.b.z), text: line.label, snap: !!line.snap, storey });
+	/** A measured line on `storey`: drawn with the others in one mesh, its label with the others in one mesh. n: the surface it lies on (its normal, model space), or null. */
+	addLine(line, storey = 0, n = null) {
+		this.marks.push({ a: new THREE.Vector3(line.a.x, line.a.y, line.a.z), b: new THREE.Vector3(line.b.x, line.b.y, line.b.z), text: line.label, snap: !!line.snap, storey, n });
 		this.redraw();
 	}
 
@@ -224,7 +238,7 @@ export class LaserMeter {
 			this.linesMesh.name = 'measurements';
 			a.add(this.linesMesh);
 		}
-		this.labels.set(shown.map((k) => ({ text: k.text, at: k.a.clone().add(k.b).multiplyScalar(0.5) })));
+		this.labels.set(shown.map((k) => ({ text: k.text, at: k.a.clone().add(k.b).multiplyScalar(0.5), n: k.n ?? null })));
 		if (this.labels.mesh.parent !== a) a.add(this.labels.mesh);
 	}
 
@@ -265,10 +279,12 @@ export class LaserMeter {
 		const hit = this._hits[0];
 		this.hit = hit ? (this._hit ??= new THREE.Vector3()).copy(hit.point) : null;
 		this.hitStorey = hit ? storeyOf(hit.object) : null;
+		this.hitNormal = hit?.face ? (this._hn ??= new THREE.Vector3()).copy(hit.face.normal).transformDirection(hit.object.matrixWorld) : null; // (world; the side the beam came from)
+		if (this.hitNormal && this.hitNormal.dot(d) > 0) this.hitNormal.negate();
 		// The last 0.15 s of the dot (oldest first), for a pinch's point (trigger).
 		this.clock = (this.clock ?? 0) + dt;
 		const hist = this.history ??= [];
-		hist.push({ t: this.clock, hit: this.hit?.clone() ?? null, storey: this.hitStorey });
+		hist.push({ t: this.clock, hit: this.hit?.clone() ?? null, storey: this.hitStorey, normal: this.hitNormal?.clone() ?? null });
 		while (hist.length > 1 && this.clock - hist[0].t > 0.15) hist.shift();
 		const dist = hit ? hit.distance / Math.max(1e-6, xr.anchor.scale.x) : null; // (real metres, in the scale model too)
 		this.beam.visible = true;
@@ -328,7 +344,7 @@ class LabelLayer {
 		this._r = new THREE.Vector3(); this._u = new THREE.Vector3(); this._m = new THREE.Matrix4(); this._e = new THREE.Vector3();
 	}
 
-	/** The labels: [{ text, at (model space) }] (the oldest give way past LABEL_SLOTS). */
+	/** The labels: [{ text, at (model space), n (the surface's normal, or null) }] (the oldest give way past LABEL_SLOTS). */
 	set(items) {
 		this.items = items.slice(-LABEL_SLOTS);
 		const ctx = this.canvas?.getContext('2d');
@@ -363,17 +379,66 @@ class LabelLayer {
 		const r = this._r.setFromMatrixColumn(cam, 0).transformDirection(inv), u = this._u.setFromMatrixColumn(cam, 1).transformDirection(inv);
 		const eye = this._eye ??= new THREE.Vector3(), at = this._at ??= new THREE.Vector3();
 		eye.setFromMatrixPosition(cam);
+		const eyeIn = (this._eyeIn ??= new THREE.Vector3()).copy(eye).applyMatrix4(inv), off = this._off ??= new THREE.Vector3();
 		const pos = this.mesh.geometry.attributes.position.array, e = this._e;
+		const targets = xr.targets?.().pointable;
+		this.probeAt = ((this.probeAt ?? -1) + 1) % this.items.length; // (the label probed again this frame)
 		this.items.forEach((it, i) => {
 			const c = it.at, s = labelScale(at.copy(c).applyMatrix4(parent.matrixWorld).distanceTo(eye), xr.mode);
-			const h = LABEL_H * s * k, w = h * SLOT[0] / SLOT[1];
+			const h = LABEL_H * s * k, w = h * SLOT[0] / SLOT[1], lift = LABEL_LIFT * s * k;
+			if (it.n) {
+				off.copy(it.n).multiplyScalar(labelOffset(it.n, r, u, w, h, lift)); // (no corner behind its own surface's plane)
+				if (targets && (it.clear === undefined || i === this.probeAt)) it.clear = this.standOut(it, c, off, w, h, lift, k, parent, targets);
+				off.addScaledVector(it.n, (it.clear ?? 0) + LABEL_CLEAR * s * k); // (and clear of what stands out further: see LABEL_CLEAR, LABEL_PROBE)
+			} else off.subVectors(eyeIn, c).setLength(Math.min(LABEL_PULL * s * k, eyeIn.distanceTo(c) / 2)); // (towards the eyes)
 			for (const [j, sx, sy] of [[0, -1, -1], [1, 1, -1], [2, 1, 1], [3, -1, 1]]) {
-				e.copy(c).addScaledVector(r, sx * w / 2).addScaledVector(u, sy * h / 2 + h / 2 + LABEL_LIFT * s * k); // (its lower edge LABEL_LIFT over the line's middle, scaled with it)
+				e.copy(c).add(off).addScaledVector(r, sx * w / 2).addScaledVector(u, sy * h / 2 + h / 2 + lift); // (its lower edge LABEL_LIFT over the line's middle, scaled with it)
 				pos.set([e.x, e.y, e.z], (i * 4 + j) * 3);
 			}
 		});
 		this.mesh.geometry.attributes.position.needsUpdate = true;
 	}
+
+	/**
+	 * How far (model units) the model stands out in front of a label's corners
+	 * and middle along its surface's normal, placed at `off` from its line's
+	 * middle c (uses this._r / this._u, the view's right and up): 0 when nothing
+	 * does, at most LABEL_PROBE. Only faces turned towards the probe count.
+	 */
+	standOut(it, c, off, w, h, lift, k, parent, targets) {
+		const ray = this._ray ??= new THREE.Raycaster(), p = this._p ??= new THREE.Vector3(), nw = this._nw ??= new THREE.Vector3(), back = this._back ??= new THREE.Vector3(), fn = this._fn ??= new THREE.Vector3();
+		const hits = this._hits ??= [];
+		nw.copy(it.n).transformDirection(parent.matrixWorld);
+		back.copy(nw).negate();
+		const L = LABEL_PROBE / k; // (world metres)
+		let most = 0;
+		for (const [sx, v] of [[0, 0.5], [-1, 0], [1, 0], [1, 1], [-1, 1]]) {
+			p.copy(c).add(off).addScaledVector(this._r, sx * w / 2).addScaledVector(this._u, lift + v * h).applyMatrix4(parent.matrixWorld).addScaledVector(nw, L);
+			ray.set(p, back); ray.far = L;
+			hits.length = 0;
+			ray.intersectObjects(targets, false, hits);
+			const hit = hits.find((x) => !x.face || fn.copy(x.face.normal).transformDirection(x.object.matrixWorld).dot(back) < 0);
+			if (hit) most = Math.max(most, (L - hit.distance) * k);
+		}
+		return most;
+	}
+}
+
+/**
+ * How far a label must stand out from the surface its line lies on (along
+ * the surface's normal n, unit) so that none of its corners goes behind that
+ * surface's plane: its corners reach w/2 along the view's right r and from
+ * lift to lift + h along its up u, from the line's middle (model units).
+ */
+export function labelOffset(n, r, u, w, h, lift) {
+	const rn = r.dot(n), un = u.dot(n);
+	return Math.max(0, (w / 2) * Math.abs(rn) - Math.min(lift * un, (lift + h) * un));
+}
+
+/** The surface a line lies on: the mean of its two ends' normals when they agree (one surface), else null. */
+export function surfaceOf(na, nb) {
+	if (!na || !nb || na.dot(nb) < SAME_SURFACE) return null;
+	return na.clone().add(nb).normalize();
 }
 
 /**

@@ -1575,6 +1575,32 @@ check('back from walking: eyes at 1.89 m again, gallery shown, lasers on', Math.
 			return { fonts: document.fonts.check('700 40px Kalam'), hand: of(x.ui.wrist.pad), doors: of(x.modes.dollhouse.doors), tags: x.fan.slots.map((s) => s.label.px) }; });
 		const keysOk = [...type.hand, ...type.doors].every((k) => k.px >= k.min && k.px <= k.max);
 		check('the keys\' words, drawn: Kalam, each between its smallest and largest size (1.4-1.8° on the hand\'s keys; the doors and levels up to 1.5°, a name past a 14 cm key never under 1.2°) (build 215, C5)', type.fonts && keysOk && type.hand.length === 2, JSON.stringify(type));
+		// Build 247's A2, the Tester's finding: a line measured on a wall's face (the house's front) shows its whole label, seen
+		// head-on and from about 30° to the side: nothing of the model lies between the eyes and its middle or any corner (it sat in
+		// the wall's plane, half hidden by it).
+		await page.evaluate(() => window.__casawalk.xr.fan.meter.clear());
+		const onFront = (fx) => mid(fx, 0.5).map((v, i) => i === 1 ? box[0][1] + (box[1][1] - box[0][1]) * 0.4 : i === 2 ? box[1][2] : v);
+		await aimMeter(onFront(0.3)); await frames(8); await click('right', 'trigger'); await frames(4);
+		await aimMeter(onFront(0.7)); await frames(8); await click('right', 'trigger'); await frames(6);
+		const labelSeen = () => page.evaluate(() => {
+			const x = window.__casawalk.xr, m = x.fan.meter, V = x.rig.position.constructor, L = m.labels, p = L.mesh.geometry.attributes.position;
+			if (!m.m.lines.length) return { lines: 0 };
+			L.mesh.updateMatrixWorld(true);
+			const corners = [0, 1, 2, 3].map((j) => new V().fromBufferAttribute(p, j).applyMatrix4(L.mesh.matrixWorld));
+			const middle = corners.reduce((a, c) => a.add(c), new V()).multiplyScalar(0.25), eye = x.headWorld();
+			const hidden = [middle, ...corners].map((c) => { const d = c.distanceTo(eye), ray = new (x.raycaster.constructor)(eye, c.clone().sub(eye).normalize(), 0, d), h = ray.intersectObjects(x.targets().pointable, false)[0]; return h ? `${h.object.name || h.object.parent?.name || 'mesh'}@${(d - h.distance).toFixed(3)}` : false; });
+			const n = m.marks[0]?.n ? m.marks[0].n.clone().transformDirection(x.centerer.matrixWorld) : null;
+			return { lines: m.m.lines.length, hidden, angle: n ? +(n.angleTo(eye.clone().sub(middle)) * 180 / Math.PI).toFixed(0) : null };
+		});
+		await frames(4);
+		const headOn = await labelSeen();
+		const was = await page.evaluate(() => { const p = window.__device.position; return [p.x, p.y, p.z]; });
+		await page.evaluate(() => { const d = window.__device; d.position.set(d.position.x + 0.6, d.position.y, d.position.z); }); await frames(8);
+		const aside = await labelSeen();
+		await shot('meter-wall-label');
+		await page.evaluate((w) => window.__device.position.set(...w), was); await frames(4);
+		check('a line measured on a wall\'s face shows its whole label, head-on and from about 30° aside: nothing of the model before its middle or corners (build 247, A2: the Tester\'s finding)',
+			headOn.lines === 1 && headOn.hidden.every((h) => !h) && aside.hidden.every((h) => !h) && aside.angle >= 20, JSON.stringify({ headOn, aside }));
 		await restLeft(); await frames(6);
 		await page.evaluate(() => window.__casawalk.xr.fan.meter.clear());
 		// Brought home with the left controller held up beside it (its tip within reach of the meter): the magnet takes it (the
