@@ -106,7 +106,7 @@ export class ToolFan {
 			slot.spin = { angle: 0, speed: 0, t: 0 };
 			this.group.add(slot.home);
 			const own = { take: tool.take?.bind(tool), putBack: tool.putBack?.bind(tool) };
-			tool.take = (c) => { this.attach(slot, c); own.take?.(c); };
+			tool.take = (c, quiet = false) => { this.attach(slot, c, quiet); own.take?.(c); };
 			tool.putBack = () => { this.detach(slot); own.putBack?.(); };
 			slot.tool = tool;
 			xr.tools.add(tool);
@@ -430,9 +430,11 @@ export class ToolFan {
 	 * by the ToolSystem), a controller along its pointing ray (target-ray
 	 * space, not its grip: the lens, the beam and the nib point where you aim),
 	 * just in front of its front face. Each tool sits its own way (toolPose),
-	 * its grip point at the frame's origin.
+	 * its grip point at the frame's origin. quiet: moved to the same hand's
+	 * new input (controllers put down for bare hands, or picked up): no spring,
+	 * no sound.
 	 */
-	attach(slot, c) {
+	attach(slot, c, quiet = false) {
 		const xr = this.xr, o = slot.object;
 		slot.spin.angle = slot.spin.speed = slot.spin.t = 0; // (to the hand at once in its hold pose: the turn's angle never matters, C5)
 		if (this.selected?.slot === slot) this.selected = null;
@@ -447,6 +449,7 @@ export class ToolFan {
 		o.position.fromArray(pose.position).sub(grip.clone().applyEuler(o.rotation));
 		if (!c.isHand) o.position.z -= FRONT + (pose.controller === 'grip' ? 0 : backOf(o)); // (its back just in front of the controller's front face; the marker, its grip point there: held by its middle, build 247's A3)
 		o.visible = true;
+		if (quiet) return;
 		const s0 = slot.object.userData.fanScale;
 		slot.spring = xr.tweens.start({ duration: 0.3, ease: ease.spring, step: (k) => o.scale.setScalar(s0 + (1 - s0) * k), done: () => { slot.spring = null; } });
 		this.feel(c, 'grab', 'click');

@@ -58,8 +58,8 @@ export class ToolSystem {
 	 */
 	take(tool, c) {
 		if (this.held) this.putBack();
-		this.held = { tool, c, hold: 0, fired: true,
-			mode: 'dock', magnet: { armed: false }, pressed: false, lostT: 0 }; // (every take starts in dock mode: js/hold.js)
+		this.held = { tool, c, hold: 0, fired: true, source: c.source, side: c.handedness,
+			mode: 'dock', magnet: { armed: false }, pressed: false, lostT: 0 }; // (every take starts in dock mode: js/hold.js; source, side: whose it is, for a switch of input)
 		this.held.buttons = ['trigger', ToolSystem.secondKey(c)]; // (the controller model lights these: js/controller-model.js)
 		tool.take?.(c);
 	}
@@ -109,6 +109,7 @@ export class ToolSystem {
 	update(dt) {
 		const h = this.held;
 		if (!h) return;
+		if (h.c.source !== h.source && !this.followSwitch(h)) return;
 		const { tool, c } = h, s = c.state, key = ToolSystem.secondKey(c);
 		if (c.isHand) this.placeHold(h, dt);
 		// The mode, from the held tool's distance to the dock's middle.
@@ -142,6 +143,27 @@ export class ToolSystem {
 		}
 		if (s.up[key] && !h.fired) tool.secondary?.(c, 'press');
 		tool.update?.(dt, c);
+	}
+
+	/**
+	 * The holding hand's input changed (the stale-input checks, S4): its
+	 * controller put down for the bare hand, or picked up, or gone. A stroke
+	 * or measurement in progress ends; the tool stays in that hand, moved to
+	 * its new input at once (no spring, no sound), or waits, hidden, until the
+	 * hand comes back. Returns whether the tool has a hand this frame.
+	 */
+	followSwitch(h) {
+		if (h.pressed) { h.pressed = false; h.tool.trigger?.(h.c, 'up'); }
+		const next = this.xr.input.controllers.find((e) => e.source && e.handedness === h.side);
+		if (!next) {
+			if (h.tool.object) h.tool.object.visible = false;
+			return false;
+		}
+		h.c = next; h.source = next.source; h.lostT = 0; h.faded = false;
+		h.fired = true; // (a second button already down is not the tool's)
+		h.buttons = ['trigger', ToolSystem.secondKey(next)];
+		h.tool.take?.(next, true);
+		return true;
 	}
 
 	/**
