@@ -2462,6 +2462,25 @@ test('the turn tip can be done in the pause (build 247\'s C4): a flick of the ri
 	assert.ok(!x.moveCard.card, 'no move card: it was done');
 });
 
+test('the turn tip in the pause (the Tester\'s finding on C4): a stick already held sideways never ends it, before LEARN_AFTER or after; only a new flick of the right stick does', async () => {
+	const { PAUSE } = await import('../js/pause.js');
+	const { x, frame } = await setup();
+	const P = x.pause, axes = x.input.hands.right.source.gamepad.axes, lefts = x.input.hands.left.source.gamepad.axes;
+	P.tipsOn = true;
+	x.store.tips.seen.add('teleport:controllers');
+	frame();
+	axes[2] = 0.9; // (held sideways from before the tip)
+	x.menuAction('in');
+	for (let n = 0; n < 400 && !P.fx?.pause; n++) frame();
+	assert.equal(P.fx?.pause?.tip?.id, 'turn');
+	while (P.fx?.pause && P.fx.pause.t < PAUSE.LEARN_AFTER + 0.3) frame();
+	assert.ok(!P.fx.pause.ending && !x.store.tips.learnt.has('turn:controllers'), 'held from before: the tip stays');
+	lefts[2] = 0.9; frame(); lefts[2] = 0; frame();
+	assert.ok(!P.fx.pause.ending, 'the left stick is not the turn stick');
+	axes[2] = 0; frame(); axes[2] = 0.9; frame(); axes[2] = 0; frame();
+	assert.ok(x.store.tips.learnt.has('turn:controllers') && P.fx?.pause?.ending?.learnt, 'a new flick of the right stick: learnt');
+});
+
 test('the spin\'s rules (build 247\'s C5, the user\'s): at the scale model and inside, only with the tools at rest over the fan hand, only for the free, tracked main hand (never the hand carrying them); the turning tool is always the one a grip takes; it settles within 2 s, never turning back', async () => {
 	const { SPIN } = await import('../js/tool-fan.js');
 	const { x, press, frame, hands, go } = await setup();

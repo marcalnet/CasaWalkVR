@@ -581,14 +581,21 @@ export class Pause {
 	}
 
 	/**
-	 * The turn tip in the pause (build 247's C4): a flick of the right stick,
-	 * or a bare hand's wrist flick, swings the void 45° (the tip, the hand and
-	 * the rings with it) and the turn is learnt. Returns true if it did.
+	 * The turn tip in the pause (build 247's C4): a flick of the turn stick
+	 * (the right one, as walking: pushed past 0.7 from below), or a bare
+	 * hand's wrist flick, swings the void 45° (the tip and the looping hand
+	 * with it; the floor rings, round you, look the same) and the turn is
+	 * learnt. Only from LEARN_AFTER: a stick already held sideways, or a flick
+	 * on the way in, never ends it unseen (the Tester's finding). Returns true
+	 * if it did.
 	 */
 	practiseTurn() {
-		const xr = this.xr, input = xr.input;
-		let dir = 0;
-		for (const c of input.active()) { const k = c.state.stick; if (k && Math.abs(k.x) > 0.7 && Math.abs(k.x) > Math.abs(k.y)) dir = -Math.sign(k.x); }
+		const xr = this.xr, input = xr.input, p = this.fx.pause;
+		const right = input.hands.right, k = right && input.active().includes(right) ? right.state.stick : null;
+		const x = k && Math.abs(k.x) > Math.abs(k.y) ? k.x : 0, was = this.turnX ?? 0;
+		this.turnX = x; // (read every frame of the tip, so a stick held from before is never an edge)
+		if (p.t < PAUSE.LEARN_AFTER) return false;
+		let dir = Math.abs(x) > 0.7 && Math.abs(was) <= 0.7 ? -Math.sign(x) : 0;
 		for (const c of input.gestureHands?.() ?? []) for (const e of c.gestures ?? []) if (e.type === 'turn') dir = e.dir;
 		if (!dir) return false;
 		// The void swings: the tip's group about your head, by 45° the other way (as the world turns in a snap turn).
