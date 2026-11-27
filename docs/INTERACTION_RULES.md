@@ -125,7 +125,7 @@ The handbook's caution about 0.5–0.8 m (too far to touch comfortably, near for
 | **A move between places** (fades, the Walk in zoom) | Nothing | Every input. A press during the move is ignored, and must be let go and pressed again afterwards |
 | **The Settings card open** | Using the card. A pinch or trigger outside it closes it | Teleport, grab, draw, measure (the open card owns both hands) |
 | **The main-hand switch** (4 s) | Everything except the Main hand cell | A second switch. Pressing the card while it travels |
-| **Meta's menu** (the Meta button, or the session covered) | Nothing | Every input. Every timer is paused. On return, anything held must be let go first |
+| **Meta's menu** (the Meta button, or the session covered) | Nothing | Every input. Every timer is paused. On return, anything held must be let go first. Our hands, controllers, lasers, keys and tools are hidden while covered, so nothing frozen stays in view (the user, 27 Nov); the report capture is the way to capture them |
 | **Leaving VR** | Nothing | Every input |
 
 ## 3. One state per hand
@@ -525,6 +525,7 @@ The recording (section 16.3) has the rest.
 | I14 | A button down when a hand becomes Free is Blocked until let go | S5, S6 |
 | I15 | Nothing in the interface layer appears in a photo or the viewfinder | Photos |
 | I16 | One closing hand, one result: a fist or grip starts at most one take or grab per frame, and every rule reads the same distance (measured once, in the rulebook) | The double take |
+| I17 | Under Meta's menu (the session covered), nothing of ours that follows a hand is drawn: hands, controllers, lasers, the main hand's keys, the tools and what a hand holds | Phases; the user, 27 Nov |
 
 ## 15. Numbers
 
