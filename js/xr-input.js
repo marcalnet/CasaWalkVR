@@ -6,6 +6,8 @@
 //   buttons[0] trigger, [1] grip (squeeze), [3] thumbstick press,
 //   [4] A (right) / X (left), [5] B (right) / Y (left)
 //   axes[2], axes[3] thumbstick x / y (y is negative when pushed forward)
+// BUTTONS lists the app's names for them; c.state holds this frame's values
+// and edges.
 // TeleportArc draws the parabolic teleport arc and its landing ring.
 //
 // Claims: each frame, every controller's c.claim says who owns its trigger,
@@ -67,6 +69,8 @@ const DEADZONE = 0.2;
 const REST_MOVE = 0.002, REST_TURN = THREE.MathUtils.degToRad(1.5), REST_AFTER = 1.5; // a controller this still (m, rad) this long (s) while a bare hand is tracked has been put down
 const RAY_LENGTH = 5;
 const NO_EVENTS = Object.freeze([]);
+/** The app's names for a controller's buttons (c.state, c.claim). */
+export const BUTTONS = ['trigger', 'grip', 'stickPress', 'a', 'b'];
 export const PINCH_ON = 0.015; // metres between thumb and index tips: a pinch starts
 export const PINCH_OFF = 0.03; // and ends (more than PINCH_ON: hysteresis)
 const PINCH_OPEN = 0.07; // select.value is 0 from here, 1 at PINCH_ON
@@ -166,7 +170,7 @@ export class XRInput {
 				const ay = gp.axes.length >= 4 ? gp.axes[3] : gp.axes[1] || 0;
 				s.stick.set(Math.abs(ax) > DEADZONE ? ax : 0, Math.abs(ay) > DEADZONE ? ay : 0);
 			}
-			for (const k of ['trigger', 'grip', 'stickPress', 'a', 'b']) {
+			for (const k of BUTTONS) {
 				s.down[k] = s[k] && !prev[k];
 				s.up[k] = !s[k] && prev[k];
 			}
@@ -275,13 +279,13 @@ export class XRInput {
 	 * A controller put down while a bare hand is tracked (build 120's B3: the
 	 * Quest still reports it for a while; its laser pointed at the ceiling and
 	 * the wrist's orb, since gone, floated where it lay): still within 2 mm and 1.5° for 1.5 s (a held one always drifts more), it
-	 * counts as resting (no laser, no keys over it, not active) until it moves.
+	 * counts as resting (no laser, no keys over it, not active) until it moves or a button changes.
 	 */
 	updateResting(c) {
 		const now = performance.now() / 1000, r = c.rest ??= { p: new THREE.Vector3(), q: new THREE.Quaternion(), since: now };
 		const p = _v.setFromMatrixPosition(c.grip.matrixWorld), q = _q.setFromRotationMatrix(c.grip.matrixWorld);
 		const scale = c.grip.matrixWorld.getMaxScaleOnAxis() || 1; // (real metres, whatever the rig's scale)
-		if (p.distanceTo(r.p) / scale > REST_MOVE || r.q.angleTo(q) > REST_TURN || c.state.trigger || c.state.grip || c.state.stick.lengthSq() > 0) {
+		if (p.distanceTo(r.p) / scale > REST_MOVE || r.q.angleTo(q) > REST_TURN || c.state.trigger || c.state.grip || c.state.stick.lengthSq() > 0 || buttonChanged(c.state)) { // (moved, held, or any button pressed or let go: in use; the stale-input checks, S3)
 			r.p.copy(p); r.q.copy(q); r.since = now;
 		}
 		const handIn = this.controllers.some((h) => h.isHand && h.touch.tracked);
@@ -456,6 +460,11 @@ function emptyTouch(lost = false) {
 
 function emptyState() {
 	return { trigger: false, grip: false, stickPress: false, a: false, b: false, stick: new THREE.Vector2(), down: {}, up: {} };
+}
+
+/** Whether any button went down or up this frame (state: c.state). */
+export function buttonChanged(state) {
+	return BUTTONS.some((k) => state.down[k] || state.up[k]);
 }
 
 const _fwd = new THREE.Vector3();

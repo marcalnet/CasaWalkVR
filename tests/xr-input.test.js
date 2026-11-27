@@ -73,3 +73,13 @@ test('a hand the headset froze is not tracked; a real one, trembling, is', async
 	for (let t = 0; t <= STALE.AFTER + 0.05; t += dt) live = staleStep(s, V(0.25 + t, 1.2, -0.4), head, at + 1 + dt + t);
 	assert.equal(live, false, 'held still with the head: frozen');
 });
+
+test('S3: a controller put down wakes when a button changes, not only when it moves', async () => {
+	const { buttonChanged } = await import('../js/xr-input.js');
+	const st = (down = {}, up = {}) => ({ down, up });
+	assert.equal(buttonChanged(st()), false);
+	for (const k of ['trigger', 'grip', 'stickPress', 'a', 'b']) {
+		assert.equal(buttonChanged(st({ [k]: true })), true, `${k} pressed`);
+		assert.equal(buttonChanged(st({}, { [k]: true })), true, `${k} let go`);
+	}
+});
