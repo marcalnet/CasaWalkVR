@@ -18,6 +18,12 @@
 // Lines and labels live in the tools' annotations, in model space: they move
 // with the scale model and stay put while walking; their thickness and the
 // labels' size are kept the same to the eye whatever the zoom. Photos keep them.
+//
+// Build 247's A2 (the user's decision): walls and floors hide the labels, like
+// real objects (depth tested, as the lines always were: living-room labels
+// showed from upstairs, the terrace, the pool). Each line remembers its
+// storey (the higher of its two points'); at the scale model, a line and its
+// label on a storey the level keys hide are hidden with it.
 
 import * as THREE from 'three';
 import { HOLD } from './hold.js';
@@ -28,6 +34,7 @@ import { readSetting, writeSetting } from './settings.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { COLOURS, FONT } from './theme.js';
 import { RAMP, CAP, pxFor } from './type-ramp.js';
+import { storeyOf } from './optimise.js';
 
 const REACH = 20; // metres: the laser's reach (in the world)
 const LINE_R = 0.002; // metres, to the eye: a measuring line's radius
@@ -59,7 +66,7 @@ export class LaserMeter {
 		this.m.units = readSetting('meterUnits') ?? defaultUnits(globalThis.navigator?.languages?.[0] ?? ''); // (remembered; at first from the browser's region)
 		this.held = null;
 		this.hitDistance = null;
-		this.marks = []; // per line: { a, b, text, snap } (model space)
+		this.marks = []; // per line: { a, b, text, snap, storey } (model space)
 		this.lineMat = new THREE.MeshBasicMaterial({ color: LINE });
 		this.labels = new LabelLayer();
 		this._hits = [];
@@ -106,22 +113,24 @@ export class LaserMeter {
 	trigger(c, phase) {
 		if (phase !== 'down') return;
 		const xr = this.xr;
-		const at = c?.isHand ? this.hitBefore(HOLD.PINCH_BACK) : this.hit;
+		const was = c?.isHand ? this.hitBefore(HOLD.PINCH_BACK) : { hit: this.hit, storey: this.hitStorey };
+		const at = was.hit;
 		if (!at) { if (xr.soundLevel !== 'off') xr.sound.play('deny'); return; }
 		const p = xr.centerer.worldToLocal(at.clone());
 		const r = this.m.point(p);
 		if (xr.soundLevel !== 'off') xr.sound.play('beep');
 		if (c?.isController) xr.haptics.play(c, 'tick');
-		if (r.kind === 'line') { this.pendingMark.visible = false; this.addLine(r.line); }
-		else this.showPending(p);
+		if (r.kind === 'line') { this.pendingMark.visible = false; this.addLine(r.line, Math.max(this.pendingStorey ?? 0, was.storey ?? 0)); }
+		else { this.pendingStorey = was.storey ?? 0; this.showPending(p); }
 	}
 
-	/** Where the dot was `back` seconds ago (its oldest kept, at most 0.15 s; null if it had no hit then). */
+	/** Where the dot was `back` seconds ago, and the storey it was on: { hit, storey } (its oldest kept, at most 0.15 s; hit null if it had none then). */
 	hitBefore(back) {
 		const h = this.history ?? [];
 		let best = null;
 		for (const e of h) if (this.clock - e.t <= back + 1e-6) { best = e; break; }
-		return (best ?? h[h.length - 1])?.hit ?? this.hit;
+		best ??= h[h.length - 1];
+		return best?.hit ? best : { hit: this.hit, storey: this.hitStorey };
 	}
 
 	/** Second button: press = undo, hold = clear all. */
@@ -148,10 +157,16 @@ export class LaserMeter {
 		this.pendingMark.visible = true;
 	}
 
-	/** A measured line: drawn with the others in one mesh, its label with the others in one mesh. */
-	addLine(line) {
-		this.marks.push({ a: new THREE.Vector3(line.a.x, line.a.y, line.a.z), b: new THREE.Vector3(line.b.x, line.b.y, line.b.z), text: line.label, snap: !!line.snap });
+	/** A measured line on `storey`: drawn with the others in one mesh, its label with the others in one mesh. */
+	addLine(line, storey = 0) {
+		this.marks.push({ a: new THREE.Vector3(line.a.x, line.a.y, line.a.z), b: new THREE.Vector3(line.b.x, line.b.y, line.b.z), text: line.label, snap: !!line.snap, storey });
 		this.redraw();
+	}
+
+	/** True if a line on `storey` shows: always inside; at the scale model, unless the level keys hide its storey. */
+	storeyShown(storey) {
+		const xr = this.xr, max = xr.maxStorey;
+		return xr.mode !== 'dollhouse' || max === null || max === undefined || storey <= max;
 	}
 
 	removeLast() {
@@ -176,10 +191,12 @@ export class LaserMeter {
 	redraw() {
 		const xr = this.xr, a = xr.tools.annotations, s = 1 / Math.max(1e-6, xr.anchor.scale.x);
 		this.drawnScale = xr.anchor.scale.x;
+		this.drawnStoreys = this.storeysKey();
 		if (this.linesMesh) { this.linesMesh.removeFromParent(); this.linesMesh.geometry.dispose(); this.linesMesh = null; }
-		if (this.marks.length) {
+		const shown = this.marks.filter((k) => this.storeyShown(k.storey ?? 0));
+		if (shown.length) {
 			const parts = [], up = new THREE.Vector3(0, 1, 0), dir = new THREE.Vector3(), m = new THREE.Matrix4(), q = new THREE.Quaternion();
-			for (const k of this.marks) {
+			for (const k of shown) {
 				const len = k.a.distanceTo(k.b);
 				q.setFromUnitVectors(up, dir.subVectors(k.b, k.a).normalize());
 				parts.push(new THREE.CylinderGeometry(LINE_R * s, LINE_R * s, len, 8, 1, true).applyMatrix4(m.compose(k.a.clone().add(k.b).multiplyScalar(0.5), q, new THREE.Vector3(1, 1, 1))));
@@ -190,14 +207,18 @@ export class LaserMeter {
 			this.linesMesh.name = 'measurements';
 			a.add(this.linesMesh);
 		}
-		this.labels.set(this.marks.map((k) => ({ text: k.text, at: k.a.clone().add(k.b).multiplyScalar(0.5) })));
+		this.labels.set(shown.map((k) => ({ text: k.text, at: k.a.clone().add(k.b).multiplyScalar(0.5) })));
 		if (this.labels.mesh.parent !== a) a.add(this.labels.mesh);
 	}
 
-	/** Each frame: rebuilt if the zoom changed; the labels turned to you, the same size to the eye. */
+	/** The place and the levels shown, as a key: a change redraws (lines on a hidden storey go with it). */
+	storeysKey() { return `${this.xr.mode}|${this.xr.maxStorey ?? ''}`; }
+
+	/** Each frame: rebuilt if the zoom or the levels shown changed; the labels turned to you, the same size to the eye. */
 	fit() {
 		const xr = this.xr;
-		if (this.marks.length && Math.abs(xr.anchor.scale.x - this.drawnScale) > this.drawnScale * 0.01) this.redraw();
+		if (this.marks.length && (Math.abs(xr.anchor.scale.x - this.drawnScale) > this.drawnScale * 0.01 || this.storeysKey() !== this.drawnStoreys)) this.redraw();
+		if (this.m.pending && this.pendingMark.visible !== this.storeyShown(this.pendingStorey ?? 0)) this.pendingMark.visible = !this.pendingMark.visible;
 		this.labels.face(xr, 1 / Math.max(1e-6, xr.anchor.scale.x));
 		this.pendingMark.scale.setScalar(LINE_R * 2.5 / Math.max(1e-6, xr.anchor.scale.x));
 	}
@@ -226,10 +247,11 @@ export class LaserMeter {
 		this.ray.intersectObjects(xr.targets().pointable, false, this._hits);
 		const hit = this._hits[0];
 		this.hit = hit ? (this._hit ??= new THREE.Vector3()).copy(hit.point) : null;
+		this.hitStorey = hit ? storeyOf(hit.object) : null;
 		// The last 0.15 s of the dot (oldest first), for a pinch's point (trigger).
 		this.clock = (this.clock ?? 0) + dt;
 		const hist = this.history ??= [];
-		hist.push({ t: this.clock, hit: this.hit?.clone() ?? null });
+		hist.push({ t: this.clock, hit: this.hit?.clone() ?? null, storey: this.hitStorey });
 		while (hist.length > 1 && this.clock - hist[0].t > 0.15) hist.shift();
 		const dist = hit ? hit.distance / Math.max(1e-6, xr.anchor.scale.x) : null; // (real metres, in the scale model too)
 		this.beam.visible = true;
@@ -281,7 +303,7 @@ class LabelLayer {
 		for (let i = 0; i < n; i++) idx.set([i * 4, i * 4 + 1, i * 4 + 2, i * 4, i * 4 + 2, i * 4 + 3], i * 6);
 		geo.setIndex(new THREE.BufferAttribute(idx, 1));
 		geo.setDrawRange(0, 0);
-		this.mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: this.texture, transparent: true, toneMapped: false, depthTest: false }));
+		this.mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: this.texture, transparent: true, toneMapped: false, depthWrite: false })); // (depth tested: walls and floors hide it, build 247's A2)
 		this.mesh.name = 'measurement-labels';
 		this.mesh.renderOrder = 12;
 		this.mesh.frustumCulled = false;

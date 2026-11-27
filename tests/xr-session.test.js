@@ -1347,6 +1347,29 @@ test('the laser meter: two triggers measure a line in model space; A undoes, hol
 	x.tools.putBack();
 });
 
+test('measurements: walls and floors hide the labels; at the scale model a hidden storey hides its lines and labels (build 247\'s A2)', async () => {
+	const { x, frame } = await setup();
+	const meter = x.fan.meter, c = x.input.hands.right;
+	x.tools.take(meter, c);
+	frame();
+	assert.equal(x.mode, 'dollhouse');
+	assert.notEqual(meter.labels.mesh.material.depthTest, false, 'the labels are depth tested: walls and floors hide them');
+	const at = (mx) => x.centerer.localToWorld(new THREE.Vector3(mx, 0.75, 0));
+	meter.hit = at(0); meter.hitStorey = 0; meter.trigger(c, 'down');
+	meter.hit = at(1); meter.hitStorey = 0; meter.trigger(c, 'down');
+	meter.hit = at(2); meter.hitStorey = 0; meter.trigger(c, 'down');
+	meter.hit = at(3); meter.hitStorey = 1; meter.trigger(c, 'down');
+	assert.deepEqual(meter.marks.map((k) => k.storey), [0, 1], 'a line\'s storey: the higher of its two points\'');
+	assert.equal(meter.labels.items.length, 2);
+	x.maxStorey = 0; meter.fit();
+	assert.equal(meter.labels.items.length, 1, 'the upper storey hidden: its label goes');
+	assert.equal(meter.marks.length, 2, '(kept, only hidden)');
+	x.maxStorey = null; meter.fit();
+	assert.equal(meter.labels.items.length, 2, 'shown again');
+	meter.clear();
+	x.tools.putBack();
+});
+
 test('the marker: hold the trigger and move to draw, in its one ink; the stick press does nothing; A undoes', async () => {
 	const { x, press, frame, hands } = await setup();
 	const marker = x.fan.marker, c = hands.right;

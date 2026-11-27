@@ -36,7 +36,7 @@ THREE.Mesh.prototype.raycast = acceleratedRaycast;
 export const LAYERS = ['main', 'walls', 'floors', 'ceilings', 'ground'];
 
 /** The storey (0 = lowest) an object belongs to: set by the SH3D builder on the object or an ancestor. */
-function storeyOf(obj) {
+export function storeyOf(obj) {
 	for (let o = obj; o; o = o.parent) if (o.userData?.storey !== undefined) return o.userData.storey;
 	return 0;
 }
