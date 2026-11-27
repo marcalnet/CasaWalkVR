@@ -60,9 +60,24 @@ await page.addInitScript((name) => {
 	// perfectly still as one the headset froze, not tracked (js/xr-input.js, STALE: build 215's A1 and A2). Done in the
 	// session's own frame loop (the page's timers fire only a few times a second while it renders).
 	const was = { left: 0, right: 0 };
-	window.__frozen = false; // (true: the hands hold perfectly still, as when the headset freezes a hand it has lost)
+	window.__frozen = false; // (true: the hands hold perfectly still, as when the headset freezes a hand it has lost; 'left' or 'right': that hand only)
 	let sign = 1; // (alternating, so every frame moves by at least 0.1 mm: a random step could be smaller than the app's 0.01 mm)
-	const tremble = () => { if (window.__frozen) return; sign = -sign; for (const side of ['left', 'right']) { const n = sign * (0.5 + 0.5 * Math.random()) * 1e-4; d.hands[side].position.x += n - was[side]; was[side] = n; } };
+	const tremble = () => { if (window.__frozen === true) return; sign = -sign; for (const side of ['left', 'right']) { if (window.__frozen === side) continue; const n = sign * (0.5 + 0.5 * Math.random()) * 1e-4; d.hands[side].position.x += n - was[side]; was[side] = n; } };
+	// A controller out of the cameras' sight (window.__lostGrip.add(hand)): the Quest goes on reporting it, its position only
+	// estimated (the pose's emulatedPosition: the stale-input checks, S5). IWER marks every pose estimated, so a controller's is
+	// set here: estimated only while out of sight.
+	window.__lostGrip = new Set();
+	const estimate = (session, frame) => {
+		if (frame.__estimates) return;
+		frame.__estimates = true;
+		const get = frame.getPose.bind(frame);
+		frame.getPose = (space, ref) => {
+			const p = get(space, ref);
+			if (!p) return p;
+			for (const s of session.inputSources) if (!s.hand && (space === s.gripSpace || space === s.targetRaySpace)) return { transform: p.transform, emulatedPosition: window.__lostGrip.has(s.handedness), linearVelocity: p.linearVelocity, angularVelocity: p.angularVelocity };
+			return p;
+		};
+	};
 	// A trigger held exactly one frame (window.__pulse(hand)): pressed at one frame's start, let go at the next. (From
 	// outside, a press and its release are round trips that span several slow frames under load.)
 	let pulsing = null;
@@ -71,7 +86,7 @@ await page.addInitScript((name) => {
 	const request = navigator.xr.requestSession.bind(navigator.xr);
 	navigator.xr.requestSession = async (...args) => {
 		const session = await request(...args), raf = session.requestAnimationFrame.bind(session);
-		session.requestAnimationFrame = (cb) => raf((t, frame) => { tremble(); pulse(); cb(t, frame); });
+		session.requestAnimationFrame = (cb) => raf((t, frame) => { tremble(); pulse(); estimate(session, frame); cb(t, frame); });
 		return session;
 	};
 }, DEVICE);
@@ -2094,6 +2109,138 @@ await enterVR.click(); await waitXR(); await frames(10);
 	await page.evaluate(() => window.__casawalk.xr.menuAction({ id: 'seethrough', value: false }));
 }
 
+// ---------------------------------------------------------------------------
+// Stale input (the stale-input checks, S1-S10): the headset's word is a report,
+// not the truth. A hand or controller it no longer sees, a press from under
+// Meta's menu, an input switched mid-action: nothing acts on what is no longer
+// true. (S1, a frozen bare hand, is checked with the bare hands above; S3, a
+// controller put down, needs a tracked bare hand beside a controller, which
+// IWER cannot do: its rules run in Node, tests/xr-input.test.js. S7 is in the
+// re-centre checks below.)
+// ---------------------------------------------------------------------------
+{
+	const until = (fn, arg, ms = 5000) => page.waitForFunction(fn, arg, { timeout: ms, polling: 'raf' }).then(() => true, () => false);
+	const right = () => page.evaluate(() => { const x = window.__casawalk.xr, c = x.input.hands.right; return { lost: c.lost, active: x.input.active().includes(c), laser: c.line.visible, trigger: c.state.trigger, tracked: c.touch.tracked }; });
+	const takeTool = (name, side, hand = false) => page.evaluate(({ name, side, hand }) => { const x = window.__casawalk.xr, c = x.input.controllers.find((e) => e.handedness === side && (hand ? e.isHand : e.isController)); x.tools.take(x.fan.slots.find((s) => s.name === name).tool, c); }, { name, side, hand });
+	const toUse = async () => { await page.evaluate(() => { window.__device.controllers.right.position.set(0.3, 1.3, -0.35); }); return until(() => window.__casawalk.xr.tools.held?.mode === 'use'); };
+	for (const side of ['left', 'right']) for (const id of ['trigger', 'squeeze', side === 'left' ? 'y-button' : 'b-button']) await button(side, id, 0); // (nothing held from before)
+	await page.evaluate(() => window.__device.quaternion.set(Math.sin(-0.3 / 2), 0, 0, Math.cos(-0.3 / 2)));
+	await page.evaluate(() => { const d = window.__device; d.controllers.left.position.set(-0.45, 1.2, -0.3); d.controllers.left.quaternion.set(Math.sin(0.35), 0, 0, Math.cos(0.35)); d.controllers.right.position.set(0.5, 0.9, 0.1); });
+	await until(() => { const f = window.__casawalk.xr.fan; return f.alpha > 0.5 && f.mode === 'home' && !f.gliding; }, null, 15000); // (the tools at home over the left hand: never waiting by the right, where the marker is used)
+
+	// S5: the right controller, drawing with the marker, goes out of sight (behind the back): the stroke ends, its laser and
+	// keys go; seen again with the trigger still held, nothing new is drawn until it is let go and pressed again.
+	await takeTool('marker', 'right'); const used = await toUse();
+	await button('right', 'trigger', 1); await until(() => !!window.__casawalk.xr.fan.marker.drawing);
+	const drawing = await page.evaluate(() => !!window.__casawalk.xr.fan.marker.drawing);
+	await page.evaluate(() => window.__lostGrip.add('right'));
+	const lostSeen = await until(() => window.__casawalk.xr.input.hands.right.lost);
+	const away = { ...(await right()), drawing: await page.evaluate(() => !!window.__casawalk.xr.fan.marker.drawing), held: await page.evaluate(() => window.__casawalk.xr.tools.held?.tool.name ?? null) };
+	await page.evaluate(() => window.__lostGrip.delete('right')); await until(() => !window.__casawalk.xr.input.hands.right.lost); await frames(6);
+	const back = { ...(await right()), drawing: await page.evaluate(() => !!window.__casawalk.xr.fan.marker.drawing) };
+	await button('right', 'trigger', 0); await frames(4);
+	await button('right', 'trigger', 1); const again = await until(() => !!window.__casawalk.xr.fan.marker.drawing, null, 2000);
+	await button('right', 'trigger', 0); await frames(4);
+	check('stale input S5: a controller out of sight mid-stroke is lost: the stroke ends, no laser, not active, the tool still held; seen again, the held trigger draws nothing until pressed again',
+		used && drawing && lostSeen && away.lost && !away.active && !away.laser && !away.tracked && !away.drawing && away.held === 'marker' && !back.lost && back.active && !back.trigger && !back.drawing && again,
+		JSON.stringify({ drawing, away, back, again, used }));
+	// S5: ← Back held on B, the controller goes out of sight: the hold drains, nothing happens.
+	await button('right', 'b-button', 1); await until(() => !!window.__casawalk.xr.ui.backHold);
+	await page.evaluate(() => window.__lostGrip.add('right')); await until(() => window.__casawalk.xr.input.hands.right.lost);
+	await frames(10);
+	const bk = await page.evaluate(() => { const x = window.__casawalk.xr; return { hold: !!x.ui.backHold, moving: !!x.layerFx, mode: x.mode }; });
+	await page.evaluate(() => window.__lostGrip.delete('right')); await until(() => !window.__casawalk.xr.input.hands.right.lost);
+	await frames(40); // (B still held, seen again: ← Back must not start again)
+	const bk2 = await page.evaluate(() => { const x = window.__casawalk.xr; return { hold: !!x.ui.backHold, moving: !!x.layerFx, mode: x.mode, presenting: !!x.session }; });
+	await button('right', 'b-button', 0); await frames(4);
+	check('stale input S5: ← Back held on a controller that goes out of sight drains; seen again with B still down, it does not start again', !bk.hold && !bk.moving && bk.mode === 'dollhouse' && !bk2.hold && !bk2.moving && bk2.presenting, JSON.stringify({ bk, bk2 }));
+
+	// S6: Meta's menu opens (the session blurred) mid-stroke; the trigger, let go and pressed under it, is held as it comes back: nothing acts.
+	await button('right', 'trigger', 1); await until(() => !!window.__casawalk.xr.fan.marker.drawing);
+	await page.evaluate(() => window.__device.updateVisibilityState('visible-blurred')); await until(() => window.__casawalk.xr.hidden);
+	const under = await page.evaluate(() => { const x = window.__casawalk.xr; return { hidden: x.hidden, drawing: !!x.fan.marker.drawing, fan: x.fan.group.visible, keys: x.ui.wrist.group.visible }; });
+	await button('right', 'trigger', 0); await frames(4); await button('right', 'trigger', 1); await frames(4); // (under the menu: a click there)
+	await page.evaluate(() => window.__device.updateVisibilityState('visible')); await until(() => !window.__casawalk.xr.hidden); await frames(10);
+	const ret = { ...(await right()), drawing: await page.evaluate(() => !!window.__casawalk.xr.fan.marker.drawing), hidden: await page.evaluate(() => window.__casawalk.xr.hidden) };
+	await button('right', 'trigger', 0); await frames(4);
+	check('stale input S6: Meta\'s menu mid-stroke: the stroke ends, nothing of yours is drawn under it; back with the trigger held from a click under the menu, nothing is drawn',
+		!under.drawing && !under.fan && !under.keys && !ret.hidden && !ret.trigger && !ret.drawing, JSON.stringify({ under, ret }));
+
+	// S4: the controllers put down for bare hands mid-stroke: the stroke ends, the marker stays in the right hand (now the bare
+	// hand's), and goes back to the right controller when it is picked up again.
+	await button('right', 'trigger', 1); await until(() => !!window.__casawalk.xr.fan.marker.drawing);
+	await page.evaluate(() => { const d = window.__device; d.hands.right.position.set(0.3, 1.2, -0.35); d.hands.left.position.set(-0.45, 1.2, -0.3); d.hands.left.quaternion.set(Math.sin(0.35), 0, 0, Math.cos(0.35)); d.primaryInputMode = 'hand'; }); // (the left hand in its own area: the tools stay home over it, far from the marker)
+	const toHand = await until(() => { const h = window.__casawalk.xr.tools.held; return h?.c.isHand && h.c.handedness === 'right'; });
+	const sw = await page.evaluate(() => { const x = window.__casawalk.xr, h = x.tools.held, o = h?.tool.object; return { tool: h?.tool.name ?? null, side: h?.c.handedness, hand: h?.c.isHand, inHold: o?.parent === h?.c.hold, drawing: !!x.fan.marker.drawing }; });
+	await button('right', 'trigger', 0);
+	await page.evaluate(() => { window.__device.primaryInputMode = 'controller'; });
+	const toPad = await until(() => { const h = window.__casawalk.xr.tools.held; return h?.c.isController && h.c.handedness === 'right'; });
+	const sw2 = await page.evaluate(() => { const h = window.__casawalk.xr.tools.held, o = h?.tool.object; return { tool: h?.tool.name ?? null, side: h?.c.handedness, onRay: o?.parent === h?.c.ray, visible: !!o?.visible }; });
+	check('stale input S4: controllers put down for hands mid-stroke: the stroke ends, the marker moves to the right bare hand; picked up again, back on the right controller',
+		toHand && sw.tool === 'marker' && sw.side === 'right' && sw.hand && sw.inHold && !sw.drawing && toPad && sw2.tool === 'marker' && sw2.side === 'right' && sw2.onRay && sw2.visible, JSON.stringify({ sw, sw2 }));
+	await page.evaluate(() => window.__casawalk.xr.tools.putBack()); await frames(10);
+
+	// S9: the main-hand switch interrupted. The new fan hand's controller vanishes mid-flight: the switch still lands, the tools
+	// come to that hand when it is back. Then the card closed mid-switch: everything where it ends, at once.
+	await restRight(); await openBoard();
+	await page.evaluate(() => window.__casawalk.xr.handSwitch.start('left'));
+	await until(() => (window.__casawalk.xr.handSwitch.run?.t ?? 0) > 1.5);
+	await page.evaluate(() => { window.__device.controllers.right.connected = false; });
+	const landed = await until(() => !window.__casawalk.xr.handSwitch.busy, null, 15000);
+	const mid = await page.evaluate(() => { const x = window.__casawalk.xr; return { flight: !!x.fan.flight, away: x.ui.wrist.away, main: x.mainHand, dim: !!x.menu?.cells?.get('mainHand')?.dim }; });
+	await page.evaluate(() => { const d = window.__device; d.controllers.right.connected = true; d.controllers.right.position.set(0.08, 1.35, -0.42); d.controllers.right.quaternion.set(Math.sin(0.35), 0, 0, Math.cos(0.35)); });
+	const fanBack = await until(() => { const x = window.__casawalk.xr, f = x.fan; return f.alpha > 0.5 && f.hands().fan?.handedness === 'right'; }, null, 8000);
+	check('stale input S9: the main-hand switch lands although the new fan hand\'s controller vanished mid-flight; nothing stranded; the tools come to it when it is back',
+		landed && !mid.flight && !mid.away && mid.main === 'left' && !mid.dim && fanBack, JSON.stringify({ landed, mid, fanBack }));
+	await page.evaluate(() => window.__casawalk.xr.handSwitch.start('right'));
+	await until(() => (window.__casawalk.xr.handSwitch.run?.t ?? 0) > 1.5);
+	await page.evaluate(() => window.__casawalk.xr.ui.closeMenu()); await frames(4);
+	const cut = await page.evaluate(() => { const x = window.__casawalk.xr; return { busy: x.handSwitch.busy, flight: !!x.fan.flight, away: x.ui.wrist.away, main: x.mainHand, dim: !!x.menus.dollhouse.cells?.get('mainHand')?.dim, keys: x.ui.wrist.holder?.handedness ?? null }; });
+	check('stale input S9: the card closed mid-switch: the switch ends at once, nothing stranded (the tools home, the keys back, the cell live)', !cut.busy && !cut.flight && !cut.away && cut.main === 'right' && !cut.dim, JSON.stringify(cut));
+	await page.evaluate(() => { const d = window.__device; d.controllers.left.position.set(-0.08, 1.35, -0.42); d.controllers.left.quaternion.set(Math.sin(0.35), 0, 0, Math.cos(0.35)); }); await restRight(); await frames(10);
+
+	// Bare hands for S10, S2 and S8: the tools over the left hand.
+	await page.evaluate(() => { const d = window.__device; d.primaryInputMode = 'hand'; d.hands.left.position.set(-0.45, 1.2, -0.3); d.hands.left.quaternion.set(Math.sin(0.35), 0, 0, Math.cos(0.35)); d.hands.right.position.set(0.5, 0.9, 0.1); d.hands.right.quaternion.set(0, 0, 0, 1); }); // (the right hand away at first: tools waiting by it would stay put)
+	const atHome = await until(() => { const f = window.__casawalk.xr.fan; return f.alpha > 0.5 && f.mode === 'home' && !f.gliding && f.hands().take?.isHand; }, null, 15000); // (the left hand in its own area: the tools at home over it, where a tool can be selected)
+	// S10: the right fingertip within 12.5 cm of the camera's place selects it (it turns); the hand frozen there: nothing selected.
+	for (let i = 0; i < 3; i++) {
+		await page.evaluate(() => { const x = window.__casawalk.xr, d = window.__device, V = x.rig.position.constructor, c = x.input.controllers.find((e) => e.isHand && e.handedness === 'right');
+			const at = x.fan.slots.find((s) => s.name === 'camera').home.getWorldPosition(new V()).add(new V(0, 0.03, 0.05)); const p = d.hands.right.position;
+			const off = c.touch.tip.clone().sub(x.rig.localToWorld(new V(p.x, p.y, p.z))); const to = x.rig.worldToLocal(at.sub(off)); p.set(to.x, to.y, to.z); });
+		await frames(5);
+	}
+	const picked = await until(() => window.__casawalk.xr.fan.selected?.slot.name === 'camera', null, 3000);
+	await page.evaluate(() => { window.__frozen = 'right'; });
+	const dropped = await until(() => !window.__casawalk.xr.fan.selected && !window.__casawalk.xr.fan.wouldTake, null, 5000);
+	const sel = await page.evaluate(() => { const x = window.__casawalk.xr, c = x.input.controllers.find((e) => e.isHand && e.handedness === 'right'); return { tracked: c.touch.tracked, selected: x.fan.selected?.slot.name ?? null, fan: +x.fan.alpha.toFixed(2) }; });
+	await page.evaluate(() => { window.__frozen = false; });
+	check('stale input S10: a frozen main hand at a tool selects nothing (no spin, no take): only a really tracked hand selects', atHome && picked && dropped && !sel.tracked && !sel.selected && sel.fan > 0.5, JSON.stringify({ atHome, picked, ...sel }));
+
+	// S2: a tool held in a bare hand that then holds perfectly still (the frozen-hand rule's edge): it never drops; it fades
+	// after a moment and comes back with the hand.
+	await page.evaluate(() => { window.__device.hands.right.position.set(0.3, 1.2, -0.35); }); await until(() => window.__casawalk.xr.input.controllers.find((e) => e.isHand && e.handedness === 'right')?.touch.tracked);
+	await takeTool('camera', 'right', true); await frames(10);
+	await page.evaluate(() => { window.__frozen = 'right'; });
+	const faded = await until(() => !window.__casawalk.xr.tools.held?.tool.object.visible, null, 8000);
+	const still = await page.evaluate(() => window.__casawalk.xr.tools.held?.tool.name ?? null);
+	await page.evaluate(() => { window.__frozen = false; });
+	const shown = await until(() => window.__casawalk.xr.tools.held?.tool.object.visible, null, 5000);
+	check('stale input S2: a held tool in a hand held perfectly still never drops: it fades, and comes back with the hand', faded && still === 'camera' && shown && await page.evaluate(() => window.__casawalk.xr.tools.held?.tool.name === 'camera'), JSON.stringify({ faded, still, shown }));
+	await page.evaluate(() => window.__casawalk.xr.tools.putBack()); await frames(10);
+
+	// S8: the headset taken off (the session hidden) while the right hand pinches; put back on, still pinching: no aim.
+	await page.evaluate(() => window.__device.hands.right.updatePinchValue(1)); await frames(2);
+	await page.evaluate(() => window.__device.updateVisibilityState('hidden')); await until(() => window.__casawalk.xr.hidden);
+	await page.evaluate(() => window.__device.updateVisibilityState('visible')); await until(() => !window.__casawalk.xr.hidden);
+	await frames(30);
+	const on = await page.evaluate(() => { const x = window.__casawalk.xr, c = x.input.controllers.find((e) => e.isHand && e.handedness === 'right'); return { held: c.gesture?.pinchHeld ?? null, spent: c.gesture?.pinchSpent ?? null, mode: x.mode, moving: !!x.layerFx, select: c.touch.select.held }; });
+	await page.evaluate(() => window.__device.hands.right.updatePinchValue(0)); await frames(6);
+	check('stale input S8: the headset off and on again mid-pinch: the pinch held from before neither aims nor presses', !on.held && !on.select && on.mode === 'dollhouse' && !on.moving, JSON.stringify(on));
+
+	await page.evaluate(() => { window.__device.primaryInputMode = 'controller'; }); await until(() => window.__casawalk.xr.input.active().length === 2);
+	await lookDown(); await restRight(); await restLeft(); await frames(10);
+}
+
 // The headset's own re-centre (holding the Meta button): the plinth comes back
 // in front of you in the dollhouse, and stays put while walking. (Last: it
 // moves the emulator's origin.)
@@ -2104,6 +2251,18 @@ await page.evaluate(() => window.__casawalk.xr.modes.dollhouse.recentre()); awai
 	await page.evaluate(() => window.__device.recenter()); await frames(10); // IWER fires 'reset' on the reference space
 	s = await state();
 	check('re-centring the headset brings the plinth back in front', Math.hypot(st0[0], st0[2]) > 0.5 && Math.hypot(s.stage[0], s.stage[2]) < 0.02 && Math.abs(s.stage[3]) < 0.02 && Math.abs(s.head[1] - 1.89) < 0.005, `${st0.map((v) => v.toFixed(2))} → ${s.stage.map((v) => v.toFixed(2))}`);
+	// The stale-input checks, S7: re-centring with Settings open: the card stays in its place beside the plinth (the plinth's frame).
+	{
+		const cardAt = () => page.evaluate(() => { const x = window.__casawalk.xr, m = x.menu?.mesh; return m ? { at: x.stage.worldToLocal(m.getWorldPosition(new (x.rig.position.constructor)())).toArray(), plinth: !!x.menu.placed?.plinth } : null; });
+		await page.evaluate(() => window.__casawalk.xr.menuAction('settings')); await frames(5); // (Settings, as its key does)
+		const c0 = await cardAt();
+		await page.evaluate(() => { const d = window.__device; d.position.set(-0.4, 1.6, 0.3); d.quaternion.set(0, Math.sin(-0.3), 0, Math.cos(-0.3)); }); await frames(3);
+		await page.evaluate(() => window.__device.recenter()); await frames(10);
+		const c1 = await cardAt(), moved = (await state()).stage;
+		check('stale input S7: re-centring with Settings open: the plinth comes in front and the card stays beside it', !!c0 && !!c1 && c1.plinth && Math.hypot(...c1.at.map((v, i) => v - c0.at[i])) < 0.01 && Math.hypot(moved[0], moved[2]) < 0.02,
+			JSON.stringify({ c0, c1, stage: moved.map((v) => +v.toFixed(2)) }));
+		await click('right', 'b-button'); await frames(4);
+	}
 	await page.evaluate(() => window.__casawalk.xr.menuAction('in')); await settled(); await frames(5);
 	const st1 = (await state()).stage;
 	await page.evaluate(() => window.__device.recenter()); await frames(5);
