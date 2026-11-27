@@ -652,7 +652,7 @@ test('settings keep the board open; the doors move one layer at a time', async (
 test('the interface is never in a photo; what the tools make is', async () => {
 	const { x } = await setup();
 	const hidden = x.photoHidden;
-	for (const o of [...Object.values(x.menus).map((p) => p.mesh), x.ui.wrist.group, x.veil.mesh, x.arrival.mesh, x.ui.photoNote.mesh, x.modes.walk.arc.dots, x.modes.walk.arc.ring,
+	for (const o of [...Object.values(x.menus).map((p) => p.mesh), x.ui.wrist.group, x.veil.mesh, x.arrival.mesh, x.modes.walk.arc.dots, x.modes.walk.arc.ring,
 		...x.modes.dollhouse.markers, ...x.input.controllers.flatMap((c) => [c.ray, c.grip])]) assert.ok(hidden.has(o), o.name || o.type);
 	assert.ok(!hidden.has(x.tools.annotations) && x.tools.annotations.parent === x.centerer, 'measurements and drawings live in model space and show in photos');
 });
@@ -696,7 +696,7 @@ test('leaving VR in the middle of a walk leaves nothing behind', async () => {
 	x.tools.annotations.add(new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial()));
 	x.end();
 	assert.deepEqual([x.mode, x.menu, walk.tele, walk.fade, x.modes.dollhouse.grab, x.pendingRecentre, x.photoPending], [null, null, null, null, null, false, false]);
-	const shown = [walk.arc.dots, walk.arc.ring, x.veil.mesh, x.ui.photoNote.mesh, x.walkSky, x.showroom, x.stage, ...x.modes.dollhouse.markers, ...Object.values(x.menus).map((p) => p.mesh)].filter((o) => o.visible);
+	const shown = [walk.arc.dots, walk.arc.ring, x.veil.mesh, x.walkSky, x.showroom, x.stage, ...x.modes.dollhouse.markers, ...Object.values(x.menus).map((p) => p.mesh)].filter((o) => o.visible);
 	assert.deepEqual(shown.map((o) => o.name || o.type), []);
 	assert.ok(!x.ui.wrist.group.visible && !x.ui.wrist.holder);
 	assert.equal(x.rig.position.length() + x.anchor.position.length() + x.lift, 0);
@@ -2210,23 +2210,23 @@ test('a session ended in the middle of everything leaves nothing: each part puts
 	const { x, frame } = await setup();
 	frame();
 	assert.ok(x.endingParts().filter(Boolean).every((p) => typeof p.end === 'function'), 'every part in the list has its own end()');
-	// Everything at once: the wing open, a tool held, a photo note, a measurement, a move between places in its tunnel.
+	// Everything at once: the wing open, a tool held, a photo's flash, a measurement, a move between places in its tunnel.
 	x.menuAction('settings');
 	const c = x.input.hands.right;
 	x.tools.take(x.fan.meter, c);
 	x.fan.meter.hit = x.centerer.localToWorld(new THREE.Vector3(0.5, 1, 0.5)); x.fan.meter.trigger(c, 'down');
-	x.ui.showPhotoResult(null, { dropped: false }); x.ui.runPhotoFx(0.01);
 	x.haptics.play(c, 'tick');
 	x.menuAction('in');
 	for (let i = 0; i < 30; i++) frame();
-	assert.ok(x.layerFx && x.tools.held && x.ui.photoNote.mesh.visible, 'all of it going on');
+	x.ui.showPhotoResult(null); x.ui.runPhotoFx(0.01); // (the flash: 0.3 s)
+	assert.ok(x.layerFx && x.tools.held && x.ui.photoFx, 'all of it going on');
 	x.handleEnd();
 	const left = [];
 	const want = (n, ok) => ok || left.push(n);
 	want('session/mode', x.session === null && x.mode === null);
 	want('menu', x.menu === null && Object.values(x.menus).every((p) => !p.mesh.visible && !p.open));
 	want('layers', !x.layerFx && !(x.veil.amount('layer') > 0) && !x.pause.group.visible && !x.pause.floor.visible);
-	want('photo', !x.photoPending && !x.ui.photoFx && !x.ui.photoNote.mesh.visible);
+	want('photo', !x.photoPending && !x.ui.photoFx);
 	want('tools', !x.tools.held && x.fan.meter.m.lines.length === 0 && !x.fan.meter.m.pending);
 	want('keys', !x.ui.wrist.group.visible && !x.ui.wrist.holder);
 	want('hands', x.handViews.every((v) => !v.group.visible));
@@ -2338,4 +2338,42 @@ test('the main-hand switch at the scale model (build 247\'s B10): the card circl
 	assert.ok(x.handSwitch.busy, 'a second switch, once landed');
 	x.ui.closeAll(); frame();
 	assert.ok(!x.handSwitch.busy && x.mainHand === 'right' && x.ui.wrist.side === 'right', 'the card closed on the way: everything where it ends');
+});
+
+test('the photo\'s print (build 247\'s C3): rises out of the camera\'s top in 0.3 s, stands 1 cm over it facing you for 4.0 s with what became of the photo on its border, sinks in 0.5 s (0.15 s for a new shot); no note in front of the eyes', async () => {
+	const { PRINT, PRINT_TEXT } = await import('../js/street-camera.js');
+	const { x, frame, hands } = await setup();
+	const cam = x.fan.camera, c = hands.right;
+	c.grip.visible = true; c.grip.position.set(0.3, 1.2, -0.4); c.ray.position.copy(c.grip.position);
+	frame();
+	x.tools.take(cam, c);
+	for (let i = 0; i < 30; i++) frame();
+	let result = [null, { dropped: false }];
+	x.capturePhoto = (o) => o.onResult?.(...result);
+	cam.shoot();
+	const p = cam.prints[0];
+	assert.ok(p && p.m.parent === cam.object && x.photoHidden.has(p.m), 'a print on the camera, never in photos');
+	assert.deepEqual(p.words, PRINT_TEXT.kept, '"On the page" / "when you leave VR"');
+	const g = p.m.geometry.parameters;
+	assert.ok(g.width === 0.12 && g.height === 0.104, '12 x 10.4 cm');
+	for (let i = 0; i < Math.ceil(PRINT.rise * 72) + 2; i++) frame();
+	assert.ok(Math.abs(p.m.position.y - (cam.topY + PRINT.above + PRINT.size[1] / 2)) < 1e-6, 'risen: its lower edge 1 cm over the camera\'s top');
+	const n = new THREE.Vector3(0, 0, 1).transformDirection(p.m.matrixWorld), to = x.headWorld().sub(p.m.getWorldPosition(new THREE.Vector3())).normalize();
+	assert.ok(n.dot(to) > 0.99, 'facing you');
+	for (let i = 0; i < 72 * 3.8; i++) frame();
+	assert.ok(cam.prints.includes(p) && !p.sinking, 'still there at 4 s');
+	for (let i = 0; i < 72 * 0.8; i++) frame();
+	assert.ok(!cam.prints.includes(p) && !p.m.parent, 'sunk back into the camera');
+	cam.shoot(); frame();
+	const first = cam.prints[0];
+	result = [new Error('no'), null];
+	cam.shoot();
+	assert.ok(first.sinking?.length === PRINT.quick, 'a new shot: the old print sinks in 0.15 s');
+	assert.deepEqual(cam.prints.at(-1).words, PRINT_TEXT.failed, 'failed: "Didn\'t work:" / "try again"');
+	assert.ok(cam.prints.at(-1).error, '(its picture plain grey)');
+	result = [null, { dropped: true }]; cam.shoot();
+	assert.deepEqual(cam.prints.at(-1).words, PRINT_TEXT.full, 'the roll full: "Only the last 50" / "are kept"');
+	assert.ok(!x.ui.photoNote, 'no note in front of the eyes');
+	x.tools.putBack(); frame();
+	assert.equal(cam.prints.length, 0, 'put back: the prints go');
 });

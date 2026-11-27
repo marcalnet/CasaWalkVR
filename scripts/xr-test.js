@@ -288,7 +288,7 @@ const leftovers = () => page.evaluate(() => {
 	want('menu', x.menu === null && Object.values(x.menus).every((p) => !p.mesh.visible && !p.open));
 	want('layers', !x.layerFx && !(x.veil.amount('layer') > 0) && !x.pause.arrival.mesh.visible);
 	want('hands note', !x.ui.handsNote.mesh.visible);
-	want('photo', !x.photoPending && !x.ui.photoFx && !x.veil.mesh.visible && !x.ui.photoNote.mesh.visible);
+	want('photo', !x.photoPending && !x.ui.photoFx && !x.veil.mesh.visible && !x.fan.camera.prints.length);
 	want('arc', !x.modes.walk.arc.dots.visible && !x.modes.walk.arc.ring.visible);
 	want('keys', !x.ui.wrist.group.visible && !x.ui.wrist.holder);
 	want('hands', x.handViews.every((v) => !v.group.visible));
@@ -343,7 +343,7 @@ const FINGERPRINT = async () => {
 		busy: [!!x.modes.dollhouse.grab, !!x.modes.walk.tele, !!x.modes.walk.fade, false, !!x.pendingRecentre, !!x.photoPending],
 		shown: { ...Object.fromEntries(['showroom', 'stage', 'gallery', 'pedestal', 'walkSky'].map((k) => [k, vis(x[k])])), fadeMesh: x.veil.amount('teleport') > 0, flash: x.veil.amount('flash') > 0 }, // (one veil since A5: the same facts as the old spheres' visibility)
 		layers: Object.fromEntries(Object.entries(x.model.layers).map(([k, g]) => [k, [g.visible, g.children.filter(vis).length]])), maxStorey: x.maxStorey,
-		markers: x.modes.dollhouse.markers.map(vis), arc: [vis(x.modes.walk.arc.dots), vis(x.modes.walk.arc.ring)], note: vis(x.ui.photoNote.mesh),
+		markers: x.modes.dollhouse.markers.map(vis), arc: [vis(x.modes.walk.arc.dots), vis(x.modes.walk.arc.ring)], prints: x.fan.camera.prints.length,
 		rig: [...v3(x.rig.position), n(x.rig.rotation.y), n(x.lift), n(x.modes.dollhouse.dollLift)], stage: [...v3(x.stage.position), n(x.stage.rotation.y)],
 		anchor: [...v3(x.anchor.position), n(x.anchor.rotation.y), n(x.anchor.scale.x)], doll: [...v3(x.modes.dollhouse.doll.pos), n(x.modes.dollhouse.doll.yaw), n(x.modes.dollhouse.doll.zoom)],
 		plinth: [n(x.plinthSize.W), n(x.plinthSize.D), n(x.plinthDistance), n(x.baseScale)],
@@ -1630,8 +1630,9 @@ check('back from walking: eyes at 1.89 m again, gallery shown, lasers on', Math.
 	const shot3 = await page.evaluate(() => window.__shot);
 	check('the shutter takes a 3:2 photo (1920 x 1280) from the lens (kept for the page: checked after VR)', Array.isArray(shot3) && shot3[0] === 1920 && shot3[1] === 1280, JSON.stringify(shot3));
 	await frames(6);
-	const pr = await page.evaluate(() => { const c = window.__casawalk.xr.fan.camera; return { warmed: !!c.warmed, far: c.view.far, print: c.prints[0] ? [c.prints[0].bmp.width, c.prints[0].bmp.height] : null }; });
-	check('the camera is warmed up behind the start; the viewfinder sees 15 m; the print is a small picture (240 x 160)', pr.warmed && pr.far === 15 && (!pr.print || (pr.print[0] === 240 && pr.print[1] === 160)), JSON.stringify(pr));
+	await page.waitForFunction(() => window.__casawalk.xr.fan.camera.prints[0]?.bmp, null, { timeout: 10000 }).catch(() => {}); // (its words wait for the photo to be kept: IndexedDB may stall here, so they may not come; tests/xr-session.test.js checks them)
+	const pr = await page.evaluate(() => { const c = window.__casawalk.xr.fan.camera, p = c.prints[0]; return { warmed: !!c.warmed, far: c.view.far, print: p?.bmp ? [p.bmp.width, p.bmp.height] : null, words: p?.words?.join(' / ') ?? null, card: p ? [p.m.geometry.parameters.width, p.m.geometry.parameters.height] : null }; });
+	check('the camera is warmed up behind the start; the viewfinder sees 15 m; the print: 12 x 10.4 cm, its picture 384 x 256, what became of the photo on its border (build 247, C3)', pr.warmed && pr.far === 15 && pr.print?.[0] === 384 && pr.print?.[1] === 256 && pr.card?.[0] === 0.12 && (pr.words === null || /^(On the page \/ when you leave VR|Only the last 50 \/ are kept|Didn't work: \/ try again)$/.test(pr.words)), JSON.stringify(pr));
 	await frames(14);
 	await shot('camera-print');
 	await restRight(); await frames(4);
@@ -1756,7 +1757,6 @@ check('example home: two storeys, all shown', lv.count === 2 && lv.multi && lv.h
 			texts.push(p.title, p.hint, ...p.tabs.map((t) => t.label));
 			for (const c of p.cells.values()) texts.push(c.label, c.note ?? '', ...(c.options ?? []).map((o) => o.label));
 		}
-		for (const w of [x.ui.photoNote]) texts.push(w.title, ...w.lines.map((l) => l.text));
 		for (const k of Object.values(x.ui.wrist.keys)) texts.push(k.spec?.label ?? '', k.spec?.caption ?? '');
 		return { bad: texts.filter((t) => /dollhouse/i.test(t)), exit: texts.filter((t) => /exit vr/i.test(t)), titles: Object.values(x.menus).map((p) => p.title), tabs: x.menus.dollhouse.tabs.map((t) => t.label) };
 	});
@@ -1837,8 +1837,8 @@ check('Levels: All shows every storey again', lv.hidden.length === 0 && lv.level
 	await page.waitForTimeout(1000);
 	page.off('download', watch);
 	const kept = await photos();
-	const fx = await page.evaluate(() => ({ busy: window.__casawalk.xr.photoBusy, menu: window.__casawalk.xr.menu !== null, note: window.__casawalk.xr.ui.photoNote.mesh.visible, title: window.__casawalk.xr.ui.photoNote.title, line: window.__casawalk.xr.ui.photoNote.lines[0].text }));
-	check('a photo is kept for the page, nothing downloaded in VR, and the note says so', kept.length === n0 + 1 && !downloaded && /^CasaWalk \d{4}-\d\d-\d\d [\d.]+\.jpg$/.test(kept[0].name) && fx.note && fx.title === 'Nice shot!' && /page/.test(fx.line),
+	const fx = await page.evaluate(() => ({ busy: window.__casawalk.xr.photoBusy, menu: window.__casawalk.xr.menu !== null, note: !!window.__casawalk.xr.ui.photoNote }));
+	check('a photo is kept for the page, nothing downloaded in VR; no note in front of the eyes (the camera\'s print says it: build 247, C3)', kept.length === n0 + 1 && !downloaded && /^CasaWalk \d{4}-\d\d-\d\d [\d.]+\.jpg$/.test(kept[0].name) && !fx.note,
 		JSON.stringify({ kept: kept.length, downloaded, name: kept[0]?.name, ...fx }));
 	await openBoard();
 }
@@ -1958,7 +1958,7 @@ await openBoard();
 await aimW('left', L, await modelTop()); await frames(6); // a marker under the left laser
 const seen = page.evaluate(() => new Promise((done) => {
 	const S = window.__casawalk, x = S.xr, r = S.renderer, render = r.render;
-	const ui = { menu: Object.values(x.menus).map((p) => p.mesh), feedback: [x.veil.mesh, x.ui.photoNote.mesh], arc: [x.modes.walk.arc.dots, x.modes.walk.arc.ring],
+	const ui = { menu: Object.values(x.menus).map((p) => p.mesh), feedback: [x.veil.mesh], arc: [x.modes.walk.arc.dots, x.modes.walk.arc.ring],
 		markers: x.modes.dollhouse.markers, keys: [x.ui.wrist.group], hands: x.input.controllers.flatMap((c) => [c.ray, c.grip]) };
 	const shown = (o) => { for (let a = o; a; a = a.parent) if (!a.visible) return false; return true; };
 	// (Since A5 nothing is hidden for a photo: the interface is on its own layer, which the photo's camera doesn't show.)
@@ -1974,10 +1974,10 @@ const nKept = (await photos()).length;
 page.evaluate(() => window.__casawalk.xr.capturePhoto()); // (the street camera's job from milestone D; not awaited: the check watches the draw)
 const ph = await seen;
 await page.waitForFunction(async (n) => (await (await import('/js/storage.js')).listPhotos()).length > n, nKept, { timeout: 20000 }).catch(() => {});
-// (The note stays 2.5 s of the app's time, which runs slower than the clock in the emulator.)
+// (The flash lasts 0.3 s of the app's time, which runs slower than the clock in the emulator.)
 await page.waitForFunction(() => !window.__casawalk.xr.ui.photoFx, null, { timeout: 10000 }).catch(() => {});
 await frames(3);
-const pfx = await page.evaluate(() => { const x = window.__casawalk.xr; return { flash: x.veil.amount('flash') > 0, note: x.ui.photoNote.mesh.visible, fx: x.ui.photoFx }; });
+const pfx = await page.evaluate(() => { const x = window.__casawalk.xr; return { flash: x.veil.amount('flash') > 0, note: !!x.ui.photoNote, fx: x.ui.photoFx }; });
 check('Photo: no menu, laser, controller, hand keys, arc, marker, flash or note in it; all back after',
 	ph.during?.length === 0 && ph.before.join() === 'menu,markers,keys,hands' && ph.after.join() === 'menu,markers,keys,hands', JSON.stringify(ph));
 await click('right', 'b-button');

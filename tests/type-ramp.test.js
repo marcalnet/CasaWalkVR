@@ -15,7 +15,8 @@ import { KEYS } from '../js/wrist-menu.js';
 import { TAG } from '../js/tool-fan.js';
 import { DOOR_TYPE, DOOR_IN, LEVEL_KEY, LEVEL_KEY_MANY, LEVEL_W, levelKeyWidth } from '../js/xr-dollhouse.js';
 import { NOTE_W, LABEL_H as LABEL_CANVAS_H, PANEL_TYPE } from '../js/panel.js';
-import { PHOTO_TEXT, PHOTO_NOTE, photoNoteType, NOTES, LABEL_PX_LASER } from '../js/xr-ui.js';
+import { NOTES, LABEL_PX_LASER } from '../js/xr-ui.js';
+import { PRINT, PRINT_TEXT } from '../js/street-camera.js';
 import { PAUSE } from '../js/pause.js';
 import { BOARD_PX_PER_M } from '../js/xr-menus.js';
 import { LINES } from '../js/guide.js';
@@ -23,8 +24,8 @@ import { SCREEN, screenSizes, LABEL_H as METER_LABEL_H, SLOT, LABEL_DEG, labelSc
 import { PLATE, WRIST } from '../js/theme.js';
 
 // Widths in em (Chromium, 27 Nov 2026).
-const KALAM = { '← Back': 3.5, Settings: 3.7, Camera: 3.31, Meter: 2.54, Marker: 2.97, 'Walk in →': 4.64, 'Level 0': 3.11, 'Level 12': 3.48, Second: 3.08, Attic: 2.28, 'First floor': 4.26, Basement: 4.4, 'Upper floor': 4.69, 'Ground floor': 5.17, 'Nice shot!': 4.67, "The photo didn't work": 9.8 };
-const UI = { '87': 1.11, '2.45': 1.95, "12' 4½\"": 3.49, cm: 1.45, m: 0.86, 'ft in': 1.83, [PHOTO_TEXT.kept.line]: 15.7, [PHOTO_TEXT.full.line]: 10.84, [PHOTO_TEXT.failed.line]: 20.33 };
+const KALAM = { '← Back': 3.5, Settings: 3.7, Camera: 3.31, Meter: 2.54, Marker: 2.97, 'Walk in →': 4.64, 'Level 0': 3.11, 'Level 12': 3.48, Second: 3.08, Attic: 2.28, 'First floor': 4.26, Basement: 4.4, 'Upper floor': 4.69, 'Ground floor': 5.17 };
+const UI = { '87': 1.11, '2.45': 1.95, "12' 4½\"": 3.49, cm: 1.45, m: 0.86, 'ft in': 1.83, 'On the page': 5.61, 'when you leave VR': 8.57, 'Only the last 50': 7.09, 'are kept': 3.69, "Didn't work:": 5.53, 'try again': 4.05 };
 
 /** A key's word fitted as js/keys.js fits it: from max down in steps of 2 while wider than maxW, never under min. */
 function fitKey(word, max, min, maxW) {
@@ -63,14 +64,12 @@ function texts() {
 	add('the scale plate: "Scale"', 'ui', PLATE.caption.px, PLATE.metres[1] / PLATE.size[1], DIST.plate, RAMP.label);
 	add('the scale plate: the ratio', 'ui', PLATE.ratio.px, PLATE.metres[1] / PLATE.size[1], DIST.plate, RAMP.body);
 	// The notes in front of the eyes.
-	const pt = photoNoteType(), pm = PHOTO_NOTE.width / NOTE_W, pd = Math.hypot(...PHOTO_NOTE.at), lineW = NOTE_W - 120;
-	add('photo note: "Nice shot!"', 'kalam', pt.titlePx, pm, pd, RAMP.kalam);
-	assert.ok(KALAM["The photo didn't work"] * pt.titlePx <= lineW, 'the failed photo\'s title fits the card');
-	for (const line of [PHOTO_TEXT.kept.line, PHOTO_TEXT.full.line]) {
-		assert.ok(UI[line] * pt.smallPx <= lineW, `"${line}" fits one line at its size`);
-		add(`photo note: "${line}"`, 'ui', pt.smallPx, pm, pd, PHOTO_NOTE.line);
+	// The camera's print (build 247's C3): its two lines at 7 mm capitals, read from about 0.45 m, each fitting the 11 cm band.
+	const pk = PRINT.size[0] / PRINT.canvas[0];
+	for (const line of Object.values(PRINT_TEXT).flat()) {
+		assert.ok(UI[line] * PRINT.px * pk <= PRINT.photo[0], `the print's "${line}" fits its 11 cm band`);
+		add(`the print: "${line}"`, 'ui', PRINT.px, pk, 0.45, RAMP.body);
 	}
-	add(`photo note: "${PHOTO_TEXT.failed.line}" (fitted)`, 'ui', Math.max(pt.minPx, Math.floor(lineW / UI[PHOTO_TEXT.failed.line])), pm, pd, RAMP.body);
 	for (const [name, n] of Object.entries(NOTES)) {
 		const m = n.width / NOTE_W, d = Math.hypot(...n.at);
 		add(`${name} note: title`, 'ui', 64, m, d, RAMP.heading);

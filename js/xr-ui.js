@@ -23,8 +23,7 @@
 // 'ui'), so the mode leaves those alone.
 
 import * as THREE from 'three';
-import { NoteCard, Label, NOTE_W } from './panel.js';
-import { RAMP, pxFor } from './type-ramp.js';
+import { NoteCard, Label } from './panel.js';
 import { BUILD } from './version.js';
 import { buildLabel } from './build-label.js';
 import { headHeading } from './xr-dollhouse.js';
@@ -39,26 +38,11 @@ import { CLOSE_HINT } from './xr-menus.js';
 
 const KEEP_CLEAR = CLAIM.near; // a press with the hand this near a live key or a wing is never "empty" (m)
 
-// The note after a photo. Photos are kept in the app and saved from the page
-// after VR (a download in VR would end the session).
-export const PHOTO_TEXT = {
-	kept: { title: 'Nice shot!', line: 'It\'s on the page when you leave VR' }, // (one short line each: build 215's C5)
-	full: { title: 'Nice shot!', line: 'Only the last 50 are kept' },
-	failed: { title: 'The photo didn\'t work', line: 'Try again, or use the Quest\'s own screenshot.' },
-};
+// After a photo: the flash. What became of it is on the camera's print (js/street-camera.js, build 247's C3: the head-locked
+// "Nice shot!" note went; it sat low in the middle of the view, slid with the head, and came where you weren't looking).
 
-/**
- * Where the photo note shows (in front of the eyes) and its type, in degrees
- * at that distance (build 215's C5, js/type-ramp.js): the title hand-lettered
- * at 1.4°, its line at 0.9°, a longer one (the failed photo) fitted down to
- * no less than the body's 0.7°.
- */
-export const NOTES = { hands: { width: 0.6, at: [0, -0.08, -0.85] }, error: { width: 0.6, at: [0, -0.05, -0.8] } }; // the other notes: width (m), where in front of the eyes
-export const PHOTO_NOTE = { width: 0.34, at: [0, -0.16, -0.7], title: RAMP.kalam, line: 0.9 };
-export function photoNoteType() {
-	const m = PHOTO_NOTE.width / NOTE_W, d = Math.hypot(...PHOTO_NOTE.at), line = pxFor(PHOTO_NOTE.line, 'ui', m, d);
-	return { width: PHOTO_NOTE.width, titleFont: 'kalam', titlePx: pxFor(PHOTO_NOTE.title, 'kalam', m, d), smallPx: line, minPx: pxFor(RAMP.body, 'ui', m, d) };
-}
+/** The other notes in front of the eyes: width (m), where. */
+export const NOTES = { hands: { width: 0.6, at: [0, -0.08, -0.85] }, error: { width: 0.6, at: [0, -0.05, -0.8] } };
 
 // The note while the Quest reports bare hands (milestone C0.1): their pinches
 // do nothing until hands are supported (C0), so it says what will work.
@@ -86,7 +70,7 @@ export class XRUI {
 		this.buildPhotoFeedback();
 		this.buildHandsNote();
 		this.buildErrorNote();
-		xr.hideFromPhotos(this.photoNote.mesh, this.handsNote.mesh, this.errorNote.mesh);
+		xr.hideFromPhotos(this.handsNote.mesh, this.errorNote.mesh);
 	}
 
 	// -----------------------------------------------------------------------
@@ -126,36 +110,23 @@ export class XRUI {
 		this.handsNote.mesh.visible = this.xr.input.handsOnly();
 	}
 
-	/** Photo feedback: a short white flash (the veil, js/veil.js), and a note in front of you for a few seconds. */
+	/** Photo feedback: a short white flash (the veil, js/veil.js); what became of the photo is on the camera's print (build 247's C3). */
 	buildPhotoFeedback() {
-		const camera = this.xr.camera;
-		this.photoNote = new NoteCard(PHOTO_TEXT.kept.title, [{ small: true, text: PHOTO_TEXT.kept.line }], photoNoteType());
-		this.photoNote.mesh.position.fromArray(PHOTO_NOTE.at);
-		this.photoNote.mesh.visible = false;
-		camera.add(this.photoNote.mesh);
 		this.photoFx = null; // { t, error }
 	}
 
-	/**
-	 * After a photo: the flash (if it worked) and the note saying where it
-	 * went, or that it failed. kept: { dropped } from the photo roll.
-	 */
-	showPhotoResult(error, kept = null) {
-		const t = error ? PHOTO_TEXT.failed : kept?.dropped ? PHOTO_TEXT.full : PHOTO_TEXT.kept;
-		this.photoNote.title = t.title;
-		this.photoNote.lines = [{ small: true, text: t.line }];
-		this.photoNote.draw();
+	/** After a photo: the flash, if it worked. */
+	showPhotoResult(error) {
 		this.photoFx = { t: 0, error };
 	}
 
-	/** Advances the flash and the photo note. */
+	/** Advances the flash (0.3 s). */
 	runPhotoFx(dt) {
 		const f = this.photoFx;
 		if (!f) return;
 		f.t += dt;
 		this.xr.veil.set('flash', f.error ? 0 : Math.max(0, 0.75 * (1 - f.t / 0.3)), 0xffffff);
-		this.photoNote.mesh.visible = f.t < 2.5;
-		if (f.t >= 2.5) { this.photoFx = null; this.xr.veil.set('flash', 0); }
+		if (f.t >= 0.3) { this.photoFx = null; this.xr.veil.set('flash', 0); }
 	}
 
 	// -----------------------------------------------------------------------
@@ -526,7 +497,6 @@ export class XRUI {
 		this.closeMenu();
 		this.photoFx = null;
 		this.xr.veil.set('flash', 0);
-		this.photoNote.mesh.visible = false;
 		this.handsNote.mesh.visible = false;
 		this.errorNote.mesh.visible = false;
 		this.wrist.reset();

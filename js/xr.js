@@ -677,7 +677,7 @@ export class XRExperience {
 	 * leaves it out), as a JPEG (js/photo.js), kept in the page's photo roll
 	 * (onPhoto).
 	 */
-	async capturePhoto({ eye = null, width, height, fov, level, onBlob } = {}) {
+	async capturePhoto({ eye = null, width, height, fov, level, onBlob, onResult } = {}) {
 		this.photoPending = false;
 		if (this.photoBusy) return;
 		this.photoBusy = true;
@@ -703,7 +703,8 @@ export class XRExperience {
 			error = e;
 		}
 		this.photoBusy = false;
-		this.ui.showPhotoResult(error, kept);
+		onResult?.(error, kept); // (the camera's print says what became of it: build 247's C3)
+		this.ui.showPhotoResult(error);
 	}
 
 	// -----------------------------------------------------------------------
