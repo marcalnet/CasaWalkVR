@@ -2377,3 +2377,59 @@ test('the photo\'s print (build 247\'s C3): rises out of the camera\'s top in 0.
 	x.tools.putBack(); frame();
 	assert.equal(cam.prints.length, 0, 'put back: the prints go');
 });
+
+test('the tools at rest (build 247\'s C5): the free main hand within 12.5 cm of a place selects its tool, which turns (90°/s); a grip takes it and only it, once within reach; another takes over only 2 cm nearer for 0.15 s; left, it finishes its turn; a taken tool\'s place shows its ghost, never a tool', async () => {
+	const { GHOST } = await import('../js/tool-fan.js');
+	const { x, press, frame, hands } = await setup();
+	const fan = x.fan, R = hands.right;
+	hands.left.grip.visible = R.grip.visible = true;
+	hands.left.grip.position.set(-0.45, 1.2, -0.3); // (in its own area: the tools rest over it)
+	R.grip.position.set(0.4, 0.8, 0.1); R.ray.position.copy(R.grip.position);
+	for (let i = 0; i < 60; i++) frame();
+	assert.equal(fan.mode, 'home');
+	const slot = (name) => fan.slots.find((s) => s.name === name);
+	/** The right tip `off` (world) from a tool's place. */
+	const tipAt = (name, off) => {
+		const s = slot(name), at = fan.restWorld(fan.slots.indexOf(s)).add(off);
+		R.grip.rotation.set(0, 0, 0); R.grip.updateMatrixWorld(true);
+		const delta = at.clone().sub(R.touch.tip);
+		R.grip.position.add(x.rig.worldToLocal(delta.add(x.rig.localToWorld(new THREE.Vector3()))).sub(x.rig.worldToLocal(x.rig.localToWorld(new THREE.Vector3()))));
+		R.ray.position.copy(R.grip.position);
+	};
+	const settleTip = (name, off, n = 4) => { for (let i = 0; i < n; i++) { tipAt(name, off); frame(); } };
+	settleTip('camera', new THREE.Vector3(0, 0.09, 0)); // (9 cm above the camera's place: within 12.5 cm, out of a grip's 5 cm reach)
+	assert.equal(fan.selected?.slot.name, 'camera', 'the camera selected');
+	for (let i = 0; i < 36; i++) { tipAt('camera', new THREE.Vector3(0, 0.09, 0)); frame(); }
+	const a = slot('camera').spin.angle;
+	assert.ok(a > 0.4 && a < Math.PI / 2 * 0.5 + 0.05, `it turns, eased in (${(a * 180 / Math.PI).toFixed(0)}° in 0.5 s)`);
+	assert.ok(slot('meter').spin.angle === 0 && slot('marker').spin.angle === 0, 'only it');
+	press('right', 'grip'); frame(); press('right', 'grip', false); frame();
+	assert.equal(x.tools.held, null, 'a grip out of reach takes nothing');
+	// The tip moved onto the meter: the camera stays selected for 0.15 s; a grip then takes nothing, not the meter.
+	tipAt('meter', new THREE.Vector3(0, 0.01, 0)); frame();
+	assert.ok(fan.hot?.name === 'meter' && fan.selected?.slot.name === 'camera', 'touching the meter, the camera still selected (hysteresis)');
+	press('right', 'grip'); frame(); press('right', 'grip', false); frame();
+	assert.equal(x.tools.held, null, 'the grip follows the spin: never a different tool');
+	settleTip('meter', new THREE.Vector3(0, 0.01, 0), 14);
+	assert.equal(fan.selected?.slot.name, 'meter', 'after 0.15 s the meter');
+	assert.ok(slot('camera').spin.angle > 0, 'the camera finishing its turn');
+	for (let i = 0; i < 72 * 2.5; i++) { tipAt('meter', new THREE.Vector3(0, 0.01, 0)); frame(); }
+	assert.equal(slot('camera').spin.angle, 0, 'back at rest within about 2 s, never turning back');
+	press('right', 'grip'); frame(); press('right', 'grip', false); frame();
+	assert.equal(x.tools.held?.tool.name, 'meter', 'the grip takes the selected tool');
+	assert.ok(slot('meter').spin.angle === 0 && fan.selected?.slot !== slot('meter'), 'taken: its turn forgotten');
+	// The ghost: taken away, used, brought near its place.
+	R.grip.position.set(0.35, 1.25, -0.25); R.ray.position.copy(R.grip.position);
+	for (let i = 0; i < 20; i++) frame();
+	assert.equal(x.tools.held.mode, 'use');
+	const ghost = slot('meter').ghost;
+	assert.ok(!ghost.visible, 'far away: no ghost');
+	const place = fan.restWorld(fan.slots.indexOf(slot('meter')));
+	const toolTo = (p) => { for (let i = 0; i < 3; i++) { R.ray.position.copy(x.rig.worldToLocal(R.ray.getWorldPosition(new THREE.Vector3()).add(p.clone().sub(x.fan.meter.object.getWorldPosition(new THREE.Vector3()))))); R.grip.position.copy(R.ray.position); frame(); } };
+	toolTo(place.clone().add(new THREE.Vector3(0, 0.25, 0)));
+	for (let i = 0; i < 20; i++) frame();
+	assert.ok(ghost.visible && Math.abs(ghost.material.opacity - GHOST.opacity) < 1e-6 && !ghost.material.depthWrite && !slot('meter').outline.visible, 'within 37.5 cm: its ghost at 35%, no outline');
+	assert.ok(x.photoHidden.has(fan.group) && ghost.layers.mask === fan.group.layers.mask, 'never in photos');
+	x.tools.putBack(); frame();
+	assert.ok(!ghost.visible, 'back in place: the ghost goes at once');
+});

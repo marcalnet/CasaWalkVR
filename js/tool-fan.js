@@ -17,10 +17,25 @@
 // hand, bring the tool back to its place in the fan. While a tool is held its
 // hand's trigger, grip and second button are the tool's (js/xr-tools.js).
 //
+// Build 247's C5 (the user's decisions, the Designer's numbers): a taken
+// tool's place shows a ghost of it (its shape, flat grey at 35%, no depth
+// write), where the outline showed (within 37.5 cm, B3), fading in and out
+// in 0.2 s; it is a place, not a tool: it never ticks nor takes a fist. (The
+// outline's code stays one build, unused: OUTLINE_SHOWN.) And while the tools
+// rest over the fan hand, the free, tracked main hand within 12.5 cm of a
+// tool's place selects the nearest (2 cm nearer for 0.15 s to change): it
+// turns slowly about its own vertical (90°/s, eased in over 0.3 s), and a
+// grip (or a closing hand) takes it, and only it, once within today's reach;
+// with none selected a grip takes nothing. A tool no longer selected finishes
+// its turn at 180°/s, the same way round, easing out (about 2 s at most).
+// Nothing turns while a tool glides home. No sound, no haptics; what a touch
+// or a fist hits is the tool's resting place, never its turning shape.
+//
 // Keeping the two wrists apart: while the taking hand is within reach of the
 // tools (fanBusy: the reach, 0.25 m, let go at 0.35 m). (The orb ignored touches then; the keys that replaced it, build 215's C8, never do.)
 
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { MarkerTool } from './marker-tool.js';
 import { LaserMeter } from './laser-meter.js';
 import { StreetCamera } from './street-camera.js';
@@ -30,6 +45,7 @@ import { RAMP, pxFor } from './type-ramp.js';
 import { TOOLS, edgeSpot, keepFromEyes, dampTowards } from './zones.js';
 import { HOLD, magnetStep, toolPose } from './hold.js';
 import { TOOL_OUTLINE } from './theme.js';
+import { TOOL_COLOURS } from './tool-models.js';
 import { bezierThrough, SWITCH } from './hand-switch.js';
 
 export const ABOVE = 0.15; // the fan's middle, above the fan hand (metres)
@@ -56,6 +72,9 @@ const FADE = 0.2; // seconds: the fan appears and goes (tracking found or lost)
 // the lift carried the tool out of reach, it dropped back, and was touched again): touched within the reach of where
 // it rests (its lift and bob left out), let go only HOT_CLEAR further, and each tool ticks at most once a TICK_GAP.
 const HOT_CLEAR = 0.02, TICK_GAP = 1;
+const OUTLINE_SHOWN = false; // (build 247's C5: the ghost replaces the outline; its code stays for one build, in case the headset prefers it)
+export const GHOST = { opacity: 0.35, fade: 0.2 }; // the taken tool's place: its shape at 35%, fading in and out in 0.2 s
+export const SPIN = { near: 0.125, switchBy: 0.02, switchAfter: 0.15, speed: Math.PI / 2, easeIn: 0.3, settle: Math.PI }; // (m, m, s, rad/s, s, rad/s)
 
 export class ToolFan {
 	/** xr: the XRExperience (its ToolSystem gets the tools). */
@@ -80,8 +99,11 @@ export class ToolFan {
 			slot.label.set(NAMES[name] ?? name);
 			slot.label.mesh.position.y = TAG.below;
 			slot.home.add(slot.label.mesh);
-			slot.outline = outlineOf(object); // (the empty place, while its armed tool is near: js/hold.js, the magnet)
+			slot.outline = outlineOf(object); // (the empty place, while its armed tool is near: js/hold.js, the magnet; unused since build 247's C5)
 			slot.home.add(slot.outline);
+			slot.ghost = ghostOf(object); // (build 247's C5: the taken tool's shape, at its place)
+			slot.pose.add(slot.ghost);
+			slot.spin = { angle: 0, speed: 0, t: 0 };
 			this.group.add(slot.home);
 			const own = { take: tool.take?.bind(tool), putBack: tool.putBack?.bind(tool) };
 			tool.take = (c) => { this.attach(slot, c); own.take?.(c); };
@@ -99,9 +121,10 @@ export class ToolFan {
 			make('camera', this.camera),
 			make('meter', this.meter),
 		];
-		for (const s of this.slots) s.object.scale.setScalar(s.object.userData.fanScale);
+		for (const s of this.slots) { s.object.scale.setScalar(s.object.userData.fanScale); s.ghost.scale.setScalar(s.object.userData.fanScale); }
 		xr.scene.add(this.group);
 		xr.hideFromPhotos(this.group, ...this.slots.map((s) => s.object));
+		this.selected = null; // the tool a grip would take (it turns): { slot, rival, since }
 	}
 
 	/**
@@ -171,6 +194,10 @@ export class ToolFan {
 			this.hot = hot;
 		}
 		this.fanBusy = this.alpha > 0.5 && this.reach; // (within reach of the tools, 0.25 m in, 0.35 m out; the next-build asks 5.4. The main hand's keys take a touch whatever it says: build 215's C8)
+		// The selected tool (build 247's C5): it turns, and a grip takes it and only it.
+		const rule = this.selectRule(take, held);
+		this.select(rule ? take : null, dt);
+		this.turn(dt);
 		// A closing bare hand takes the tool it touched (a moment ago: the fingers curl away as the hand closes) or holds in its palm.
 		this.target = this.hot;
 		if (take?.isHand && this.alpha > 0.5 && take.touch.tracked) {
@@ -190,7 +217,8 @@ export class ToolFan {
 		// Taking: the grip (controller) or a closed hand (bare hand) on the touched tool.
 		if (take) {
 			const grab = take.isController ? take.state.down.grip : take.gestures?.some((e) => e.type === 'fist');
-			const aim = take.isHand ? this.target : this.hot;
+			let aim = take.isHand ? this.target : this.hot;
+			if (rule && aim !== this.selected?.slot) aim = null; // (the grip follows the spin: never a different tool; none selected, nothing)
 			if (grab && aim && (!held || held.c !== take || held.mode !== 'use')) { // (in use mode the held tool owns its hand: js/hold.js)
 				xr.tools.take(aim.tool, take);
 			} else if (grab && held?.c === take && take.isController) {
@@ -198,18 +226,74 @@ export class ToolFan {
 				xr.tools.putBack();
 			}
 		}
-		// The magnet (js/hold.js): an armed tool near its own place shows the place's outline, and within reach of it goes back.
-		for (const s of this.slots) s.outline.visible = false;
+		// The magnet (js/hold.js): an armed tool near its own place shows its ghost there, and within reach of it goes back.
+		for (const s of this.slots) { s.outline.visible = false; s.ghostOn = false; }
 		if (held && this.alpha > 0.5) {
 			const i = this.slots.findIndex((s) => s.tool === held.tool);
 			if (i >= 0) {
 				const m = magnetStep(held.magnet ??= { armed: false }, held.mode, held.tool.object.getWorldPosition(at).distanceTo(this.restWorld(i, this._at2 ??= new THREE.Vector3())));
-				this.slots[i].outline.visible = m.outline;
+				this.slots[i].outline.visible = OUTLINE_SHOWN && m.outline;
+				this.slots[i].ghostOn = m.outline;
 				if (m.fire) { xr.tools.putBack(); if (xr.soundLevel !== 'off') xr.sound.play('tick', 0.6); }
 			}
 		}
+		for (const s of this.slots) { // (the ghost fades in and out in 0.2 s, and goes at once with its tool back in place)
+			s.ghostK = s.held ? THREE.MathUtils.clamp((s.ghostK ?? 0) + (s.ghostOn ? dt : -dt) / GHOST.fade, 0, 1) : 0;
+			s.ghost.material.opacity = GHOST.opacity * s.ghostK;
+			s.ghost.visible = s.ghostK > 0.01;
+		}
 		this.meter.fit(); // (the measured lines keep their size to the eye whatever the zoom)
 		this.marker.fit(dt); // (the scale model's strokes never show inside, and fade away: build 247's A1 and B6)
+	}
+
+	/**
+	 * True while a tool may be selected (build 247's C5): the tools resting
+	 * over the fan hand (not waiting at an edge, not flying, none gliding
+	 * home), and the main hand free (holding nothing) and really tracked.
+	 */
+	selectRule(take, held) {
+		if (!take?.touch.tracked || this.alpha < 0.5 || this.mode !== 'home' || this.flight || held?.c === take) return false;
+		return !this.slots.some((s) => s.glide);
+	}
+
+	/** The selected tool: the nearest place within 12.5 cm of the main hand's tip; another takes over only 2 cm nearer for 0.15 s. */
+	select(take, dt) {
+		let best = null, bestD = Infinity;
+		const at = this._sel ??= new THREE.Vector3();
+		if (take) this.slots.forEach((s, i) => {
+			if (s.held) return;
+			const d = this.restWorld(i, at).distanceTo(take.touch.tip);
+			if (d < SPIN.near && d < bestD) { bestD = d; best = s; }
+		});
+		const cur = this.selected;
+		if (!best) { this.selected = null; return; }
+		if (!cur || cur.slot.held || !take) { this.selected = { slot: best, rival: null, since: 0 }; return; }
+		const curD = this.restWorld(this.slots.indexOf(cur.slot), at).distanceTo(take.touch.tip);
+		if (curD >= SPIN.near) { this.selected = { slot: best, rival: null, since: 0 }; return; }
+		if (best !== cur.slot && bestD < curD - SPIN.switchBy) {
+			if (cur.rival === best) cur.since += dt; else { cur.rival = best; cur.since = 0; }
+			if (cur.since >= SPIN.switchAfter) this.selected = { slot: best, rival: null, since: 0 };
+		} else cur.rival = null;
+	}
+
+	/** Each tool's turn: the selected one at 90°/s (eased in over 0.3 s); the others finishing theirs at 180°/s, easing out. */
+	turn(dt) {
+		const TAU = Math.PI * 2;
+		for (const s of this.slots) {
+			const sp = s.spin;
+			if (s.held) { sp.angle = 0; sp.speed = 0; sp.t = 0; continue; }
+			if (this.selected?.slot === s) {
+				sp.t += dt;
+				sp.speed = SPIN.speed * Math.min(1, sp.t / SPIN.easeIn);
+				sp.angle += sp.speed * dt;
+				if (sp.angle >= TAU) sp.angle -= TAU;
+			} else if (sp.angle > 0) {
+				sp.t = 0;
+				const left = TAU - sp.angle, v = Math.min(SPIN.settle, Math.max(0.3, left * 4)); // (the same way round, easing out to rest)
+				sp.angle = left <= v * dt + 1e-4 ? 0 : sp.angle + v * dt;
+				sp.speed = sp.angle ? v : 0;
+			}
+		}
 	}
 
 	/**
@@ -303,7 +387,7 @@ export class ToolFan {
 			const lift = s === this.hot ? 0.012 : 0;
 			const bob = 0.004 * Math.sin(this.t * 2 + i * 1.7);
 			this.slotAt(i, s.home.position).y += lift + bob;
-			s.pose.rotation.y = this.mirror * (VIEW[s.name] ?? 0); // (mirrored over the right hand: the marker's cap still turns to you)
+			s.pose.rotation.y = this.mirror * (VIEW[s.name] ?? 0) + s.spin.angle; // (mirrored over the right hand: the marker's cap still turns to you; plus its turn while selected, C5)
 			if (!s.held) s.object.visible = shown;
 		});
 		for (const s of this.slots) s.label.mesh.visible = !s.held && shown; // (the name tags go while the tool is in your hand)
@@ -319,6 +403,8 @@ export class ToolFan {
 	 */
 	attach(slot, c) {
 		const xr = this.xr, o = slot.object;
+		slot.spin.angle = slot.spin.speed = slot.spin.t = 0; // (to the hand at once in its hold pose: the turn's angle never matters, C5)
+		if (this.selected?.slot === slot) this.selected = null;
 		if (slot.glide) { xr.tweens.stop(slot.glide); slot.glide = null; }
 		slot.held = true;
 		const at = c.isHand ? this.holdGroup(c) : c.ray;
@@ -411,6 +497,24 @@ function backOf(o) {
  * round the tool as it sits in the fan (its box at fan scale, facing you),
  * TOOL_OUTLINE's colour at 40%, 2.5 mm wide. Hidden until its armed tool is near.
  */
+/** A taken tool's ghost (build 247's C5): its body's shape, unlit flat grey at 35%, no depth write, never hit by a ray. */
+function ghostOf(object) {
+	object.updateMatrixWorld(true);
+	const inv = new THREE.Matrix4().copy(object.matrixWorld).invert(), parts = [];
+	object.traverse((m) => {
+		if (!m.isMesh || !m.name.startsWith(`${object.name}:`)) return; // (the body: not its screens, viewfinder or prints)
+		const g = new THREE.BufferGeometry().setAttribute('position', m.geometry.attributes.position.clone());
+		if (m.geometry.index) g.setIndex(m.geometry.index.clone());
+		parts.push(g.applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv, m.matrixWorld)));
+	});
+	const geo = parts.length > 1 ? mergeGeometries(parts.map((g) => (g.index ? g.toNonIndexed() : g)), false) : parts[0] ?? new THREE.BufferGeometry();
+	const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: TOOL_COLOURS.soft, transparent: true, opacity: 0, depthWrite: false }));
+	mesh.name = 'tool-ghost';
+	mesh.raycast = () => {};
+	mesh.visible = false;
+	return mesh;
+}
+
 function outlineOf(object) {
 	const box = new THREE.Box3();
 	object.updateMatrixWorld(true);
