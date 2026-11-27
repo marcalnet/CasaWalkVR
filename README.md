@@ -209,6 +209,7 @@ js/xr-dollhouse.js  the scale model on its plinth: turn, move, scale plate, wher
 js/xr-walk.js     walking at 1:1: stick, teleport, snap turn, floors and solid walls
 js/xr-ui.js       the settings board, help and notes; touch and lasers on the board
 js/wrist-menu.js  the main hand's keys: ← Back and Settings, always over that hand
+js/hand-switch.js the main-hand switch at the scale model: the card circles across, the tools fly the inner way
 js/keys.js        keys pressed by touch or laser (wrist menu, the doors on the plinth)
 js/xr-menus.js    what the board and keys say and do (cells defined once, rows of ids)
 js/xr-scene.js    gallery room, plinth, skies, markers

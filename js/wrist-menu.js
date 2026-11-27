@@ -136,7 +136,9 @@ export class WristMenu {
 		const at = holder ? this.anchorOf(holder, this._a) : null;
 		if (holder && at) { this.holder = holder; this.lost = 0; this.aim(holder, at, head, dt); } else this.lost += dt;
 		const shown = !!xr.session && this.holder && this.lost < KEYS.LOST_HOLD + KEYS.LOST_FADE;
-		this.alpha = shown ? (this.lost > KEYS.LOST_HOLD ? 1 - (this.lost - KEYS.LOST_HOLD) / KEYS.LOST_FADE : Math.min(1, this.alpha + dt / 0.2)) : 0;
+		// (away: the main-hand switch, js/hand-switch.js: out in 0.2 s over the old main hand, back in 0.3 s over the new one.)
+		this.alpha = !shown ? 0 : this.away ? Math.max(0, this.alpha - dt / 0.2) : this.lost > KEYS.LOST_HOLD ? 1 - (this.lost - KEYS.LOST_HOLD) / KEYS.LOST_FADE : Math.min(1, this.alpha + dt / (this.wasAway ? 0.3 : 0.2));
+		if (this.away) this.wasAway = true; else if (this.alpha >= 1) this.wasAway = false;
 		if (!shown && this.lost > KEYS.LOST_HOLD + KEYS.LOST_FADE) this.holder = null;
 		this.group.visible = this.alpha > 0.01;
 		if (!this.group.visible) { this.pad.update(dt, { active: false }); this.keysHot = false; return { action: null }; }
@@ -213,7 +215,7 @@ export class WristMenu {
 	reset() {
 		this.pad.reset();
 		this.holder = null;
-		this.alpha = 0; this.lost = 0; this.reach = false; this.backProgress = 0;
+		this.alpha = 0; this.lost = 0; this.reach = false; this.backProgress = 0; this.away = this.wasAway = false;
 		this.pos = this.vel = null; this.mode = this.was = null; this.gliding = false; this.settled = false; this.yieldTo = 0; this.yieldK = 0;
 		for (const k of Object.values(this.keys)) k.group.scale.setScalar(1);
 		this.group.visible = false;

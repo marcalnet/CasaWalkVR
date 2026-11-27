@@ -2267,3 +2267,57 @@ test('no instruction tag on the camera for now (build 247\'s B1: it clashed with
 	for (let i = 0; i < 5; i++) frame();
 	assert.ok(!x.fan.camera.object.getObjectByName('camera-tag') && !x.fan.camera.tag, 'no tag on the camera');
 });
+
+test('the main-hand switch at the scale model (build 247\'s B10): the card circles to the mirrored place in 4.0 s after 0.3 s, never into the plinth; the tools fly the inner way, 20° or more from it; the keys fade across; the cell shows the new value at once, dimmed and inert, no second switch until it lands', async () => {
+	const { SWITCH } = await import('../js/hand-switch.js');
+	const W = await import('../js/wings.js');
+	const { x, frame, hands } = await setup();
+	hands.left.grip.visible = hands.right.grip.visible = true;
+	hands.left.grip.position.set(-0.4, 1.15, -0.25); hands.right.grip.position.set(0.4, 1.15, -0.25);
+	for (let i = 0; i < 40; i++) frame();
+	x.menuAction('settings');
+	x.menus.dollhouse.setTab('general'); x.menus.dollhouse.draw(); // (where the Main hand cell is)
+	for (let i = 0; i < 5; i++) frame();
+	const panel = x.menus.dollhouse, stage = x.stage, sounds = [];
+	assert.ok(panel.rects().some((r) => r.id === 'mainHand'), 'the Main hand cell, live');
+	const play = x.sound.play.bind(x.sound); x.sound.play = (name, ...a) => { sounds.push(name); return play(name, ...a); };
+	x.soundLevel = 'all';
+	const start = stage.worldToLocal(panel.mesh.getWorldPosition(new THREE.Vector3()));
+	assert.ok(start.x > 0, 'the card on the right (the main hand\'s side)');
+	x.menuAction({ id: 'mainHand', value: 'left' });
+	assert.equal(panel.get('mainHand').value, 'left', 'the cell shows the new value at once');
+	assert.ok(panel.get('mainHand').dim && !panel.rects().some((r) => r.id === 'mainHand'), 'dimmed and inert');
+	x.menuAction({ id: 'mainHand', value: 'right' });
+	assert.equal(x.mainHand, 'left', 'no second switch while the card travels');
+	const { W: PW, D: PD } = x.plinthSize, front = -(x.plinthDistance - PD / 2), back = -(x.plinthDistance + PD / 2), g = panel.mesh.geometry.parameters;
+	let minApart = Infinity, worst = Infinity, n = 0, keysGone = false;
+	for (; n < 72 * 5 && x.handSwitch.busy; n++) {
+		frame();
+		x.scene.updateMatrixWorld(true);
+		const eye = x.headWorld(), c = panel.mesh.getWorldPosition(new THREE.Vector3()), t = x.fan.group.getWorldPosition(new THREE.Vector3());
+		if (x.fan.group.visible) minApart = Math.min(minApart, c.clone().sub(eye).angleTo(t.clone().sub(eye)));
+		for (let u = -1; u <= 1; u += 0.5) for (let v = -1; v <= 1; v += 0.5) {
+			const q = stage.worldToLocal(panel.mesh.localToWorld(new THREE.Vector3(u * g.width / 2, v * g.height / 2, 0)));
+			if (Math.abs(q.x) < PW / 2 + 0.05 && q.z < front + 0.05 && q.z > back - 0.05) worst = Math.min(worst, q.y - x.plinthH);
+		}
+		if (n / 72 > SWITCH.DELAY + SWITCH.KEYS_OUT + 0.05 && n / 72 < SWITCH.DELAY + 1) keysGone ||= !x.ui.wrist.group.visible;
+	}
+	const secs = n / 72;
+	assert.ok(Math.abs(secs - (SWITCH.DELAY + SWITCH.LENGTH)) < 0.05, `it lands after ${secs.toFixed(2)} s (0.3 + 4.0)`);
+	assert.ok(worst >= 0.05 - 1e-6, `never within the plinth's box + 5 cm (lowest over it: ${worst === Infinity ? 'never over it' : (worst * 100).toFixed(1) + ' cm above its top'})`);
+	assert.ok(minApart >= THREE.MathUtils.degToRad(20), `card and tools ${(minApart * 180 / Math.PI).toFixed(0)}° apart at the closest (20° at least)`);
+	assert.ok(keysGone, 'the main hand\'s keys faded out on the way');
+	console.log(`The main-hand switch: card and tools ${(minApart * 180 / Math.PI).toFixed(0)}° apart at the closest; the card ${worst === Infinity ? 'never over the plinth' : `${(worst * 100).toFixed(1)} cm over the plinth's top at the lowest`}`);
+	const end = stage.worldToLocal(panel.mesh.getWorldPosition(new THREE.Vector3())), eyeY = stage.worldToLocal(x.headWorld()).y;
+	const want = W.plinthWing(1, g.width, g.height, { eyeY, plinth: { halfW: PW / 2, front, back, top: x.plinthH }, laser: true }).centre;
+	assert.ok(end.distanceTo(new THREE.Vector3(want.x, want.y, want.z)) < 0.01 && end.x < 0, `landed at B9's mirrored place (${end.toArray().map((v) => v.toFixed(3))})`);
+	assert.ok(!panel.get('mainHand').dim && panel.rects().some((r) => r.id === 'mainHand'), 'live again when it lands');
+	assert.ok(sounds.includes('whoosh') && sounds.at(-1) === 'tick', `a whoosh at the start, a tick on landing (${sounds})`);
+	for (let i = 0; i < 40; i++) frame();
+	assert.ok(x.ui.wrist.side === 'left' && x.ui.wrist.group.visible && x.ui.wrist.alpha > 0.5, 'the keys back, over the new main hand');
+	assert.ok(x.fan.mirror === -1, 'the tools over the right hand, mirrored');
+	x.menuAction({ id: 'mainHand', value: 'right' });
+	assert.ok(x.handSwitch.busy, 'a second switch, once landed');
+	x.ui.closeAll(); frame();
+	assert.ok(!x.handSwitch.busy && x.mainHand === 'right' && x.ui.wrist.side === 'right', 'the card closed on the way: everything where it ends');
+});

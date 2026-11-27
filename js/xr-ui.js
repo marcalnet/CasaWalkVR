@@ -368,7 +368,7 @@ export class XRUI {
 		let hover = null;
 		let { action } = this.wrist.update(dt);
 		const active = input.active();
-		let panels = this.openPanels();
+		let panels = this.xr.handSwitch?.moving ? [] : this.openPanels(); // (the card on its way in the main-hand switch: inert, build 247's B10)
 		let closable = panels.length > 0;
 		for (const c of active) {
 			// (A pull that closed the wings is used up: never also an aim or a click, until let go.)
@@ -421,7 +421,7 @@ export class XRUI {
 	touchMenu() {
 		const xr = this.xr, now = performance.now() / 1000;
 		let hover = null, action = null;
-		const panels = this.openPanels();
+		const panels = xr.handSwitch?.moving ? [] : this.openPanels(); // (inert on its way: the main-hand switch)
 		// (A wing that closed: its touches forget what was in progress.)
 		for (const row of this.touches) {
 			if (!row) continue;

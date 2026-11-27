@@ -133,7 +133,7 @@ export class Panel {
 		const out = this.tabBoxes.map((t) => ({ id: TAB, value: t.id, x: t.x, y: t.y, w: t.w, h: t.h }));
 		for (const b of this.boxes) {
 			const c = b.cell;
-			if (c.disabled || c.type === 'drawn') continue;
+			if (c.disabled || c.dim || c.type === 'drawn') continue; // (dim: shown at 50%, its value kept, and inert for a while: the main-hand switch, build 247's B10)
 			if (c.type === 'choice') {
 				for (const s of this.segments(b)) out.push({ id: c.id, value: s.value, x: s.x, y: s.y, w: s.w, h: s.h });
 			} else {
@@ -173,7 +173,11 @@ export class Panel {
 			titleW = ctx.measureText(this.title).width;
 		}
 		this.drawTabs(ctx);
-		for (const b of this.boxes) this.drawCell(ctx, b);
+		for (const b of this.boxes) {
+			ctx.globalAlpha = b.cell.dim ? 0.5 : 1;
+			this.drawCell(ctx, b);
+		}
+		ctx.globalAlpha = 1;
 		if (this.hint) {
 			// (The close line in caption size at the header's free end, in the secondary colour: 18-22 px, never smaller.)
 			ctx.fillStyle = COLOURS.soft;

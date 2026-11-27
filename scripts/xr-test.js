@@ -494,6 +494,28 @@ const keysSeen = () => page.evaluate(() => {
 	});
 	check('no wing covers the scale model (seen from the eyes)', cover.length >= 1 && cover.every((c) => !c.over), JSON.stringify(cover));
 	await shot('dollhouse-wings');
+	// Build 247's B10: Main hand: Left on the card. It circles to the mirrored place (0.3 s, then 4.0 s), never within the
+	// plinth's box + 5 cm; the tools fly the inner way, 20° or more from it; the cell inert until it lands. Then back to Right.
+	for (const main of ['left', 'right']) {
+		await page.evaluate(() => { const x = window.__casawalk.xr, H = x.handSwitch, step = H.update.bind(H);
+			const rec = window.__switchRec = { frames: 0, apart: Infinity, low: Infinity, inert: true };
+			H.update = (dt) => { step(dt); if (!H.busy) return; const p = x.menu; if (!p) return;
+				const V = x.rig.position.constructor, eye = x.headWorld(), c = p.mesh.getWorldPosition(new V()), t = x.fan.group.getWorldPosition(new V()), g = p.mesh.geometry.parameters;
+				const { W, D } = x.plinthSize, front = -(x.plinthDistance - D / 2), back = -(x.plinthDistance + D / 2);
+				rec.frames++;
+				if (x.fan.group.visible) rec.apart = Math.min(rec.apart, c.clone().sub(eye).angleTo(t.clone().sub(eye)) * 180 / Math.PI);
+				for (const [u, v] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { const q = x.stage.worldToLocal(p.mesh.localToWorld(new V(u * g.width / 2, v * g.height / 2, 0)));
+					if (Math.abs(q.x) < W / 2 + 0.05 && q.z < front + 0.05 && q.z > back - 0.05) rec.low = Math.min(rec.low, q.y - x.plinthH); }
+				rec.inert &&= !p.rects().some((r) => r.id === 'mainHand'); };
+			H.restore = () => { H.update = step; }; });
+		await clickMenu('mainHand', main);
+		await page.waitForFunction(() => window.__casawalk.xr.handSwitch.busy === false && window.__switchRec.frames > 0, null, { timeout: 10000, polling: 100 }).catch(() => {});
+		const sw = await page.evaluate(() => { const x = window.__casawalk.xr, V = x.rig.position.constructor, c = x.stage.worldToLocal(x.menu.mesh.getWorldPosition(new V()));
+			x.handSwitch.restore(); const r = window.__switchRec; return { ...r, low: r.low === Infinity ? 'never over it' : +r.low.toFixed(3), apart: +r.apart.toFixed(1), main: x.mainHand, x: +c.x.toFixed(3), live: x.menu.rects().some((r) => r.id === 'mainHand') }; });
+		check(`the main-hand switch to ${main} at the scale model: the card circles to the mirrored place, never within the plinth's box + 5 cm, 20° or more from the tools, the cell inert until it lands (build 247, B10)`,
+			sw.main === main && (main === 'left' ? sw.x < 0 : sw.x > 0) && sw.frames > 20 && (sw.low === 'never over it' || sw.low >= 0.05) && sw.apart >= 20 && sw.inert && sw.live, JSON.stringify(sw));
+		await frames(20);
+	}
 	// The board: switches for on/off, options with every one shown; no buttons.
 	const kinds = await page.evaluate(() => {
 		const x = window.__casawalk.xr, kinds = (p) => Object.fromEntries([...p.cells.values()].map((c) => [c.id, c.type]));

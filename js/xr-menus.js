@@ -189,11 +189,10 @@ export function menuAction(xr, target) {
 			else xr.goLayer('out', () => xr.end()); // from the scale model, Back leaves VR (the wrist menu's, opened on purpose: one press)
 			break;
 		case 'settings': ui.toggleBoard(); break;
-		case 'mainHand': {
+		case 'mainHand': { // (at the scale model, the slow switch: js/hand-switch.js, build 247's B10; none while one is on its way)
 			const main = SETTINGS.mainHand.options.includes(value) ? value : xr.mainHand === 'left' ? 'right' : 'left';
-			xr.toolFan = main === 'left' ? 'right' : 'left';
+			if (xr.handSwitch) { if (!xr.handSwitch.start(main)) break; } else { xr.toolFan = main === 'left' ? 'right' : 'left'; ui.wrist.setSide(); }
 			writeSetting('mainHand', main);
-			ui.wrist.setSide();
 			updateLabels(xr);
 			break;
 		}

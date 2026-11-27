@@ -65,6 +65,7 @@ import { XRUI } from './xr-ui.js';
 import { Dollhouse, roundScaleUp } from './xr-dollhouse.js';
 import { Walk } from './xr-walk.js';
 import { ToolSystem } from './xr-tools.js';
+import { HandSwitch } from './hand-switch.js';
 import { ToolFan } from './tool-fan.js';
 import { Tweens } from './tween.js';
 import { Haptics } from './haptics.js';
@@ -149,6 +150,7 @@ export class XRExperience {
 		this.tools = new ToolSystem(this);
 		this.fan = new ToolFan(this); // the tool fan over the left hand (milestone C)
 		this.glow = new ToolGlow(this); // a held tool glows while in use mode (js/tool-glow.js)
+		this.handSwitch = new HandSwitch(this); // the slow main-hand switch at the scale model (build 247's B10)
 		this.tweens = new Tweens();
 		this.pause = new Pause(this); // every move between places, and the tips on the way (js/pause.js)
 		this.haptics = new Haptics();
@@ -367,7 +369,7 @@ export class XRExperience {
 	 * was one more line here by hand: the audits' S5, C1, C2.)
 	 */
 	endingParts() {
-		return [this.depth, this.ui, this.pause, this.veil, ...this.handViews, this.readout, this.frameStats, this.tools, this.fan, this.glow, this.tweens, this.haptics, this.sound, this.input];
+		return [this.depth, this.ui, this.pause, this.veil, ...this.handViews, this.readout, this.frameStats, this.handSwitch, this.tools, this.fan, this.glow, this.tweens, this.haptics, this.sound, this.input];
 	}
 
 	/**
@@ -735,6 +737,7 @@ export class XRExperience {
 		this.readout?.update();
 		this.frameStats?.update(dt);
 		this.updateAreas(dt); // left, centre, right: where each hand is (js/zones.js)
+		this.handSwitch.update(dt); // (the main-hand switch, if one is on its way: the card, the keys, where the tools fly; before the fan)
 		this.fan.update(dt); // the tool fan: home or waiting at the edge, touch, take, swap, put back (milestone C)
 		this.tools.update(dt);
 		this.glow.update(dt); // (after the tools: a tool held in use mode glows)

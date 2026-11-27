@@ -30,6 +30,7 @@ import { RAMP, pxFor } from './type-ramp.js';
 import { TOOLS, edgeSpot, keepFromEyes, dampTowards } from './zones.js';
 import { HOLD, magnetStep, toolPose } from './hold.js';
 import { TOOL_OUTLINE } from './theme.js';
+import { bezierThrough, SWITCH } from './hand-switch.js';
 
 export const ABOVE = 0.15; // the fan's middle, above the fan hand (metres)
 const SPACING = 0.115; // between tools in the arc (the marker and the meter lie across it, 9 and 11 cm long)
@@ -144,6 +145,7 @@ export class ToolFan {
 			anchor.y += ABOVE;
 			this.clearOfKeys(anchor, outward);
 			this.aim(fan, take, anchor, wrist, head, dt);
+			if (this.flight) this.fly(this.flight);
 		} else this.lost = (this.lost ?? 0) + dt;
 		// (The pause's dark covers it between places: js/pause.js. Tracking lost: it stays LOST_HOLD, then fades.)
 		const open = !!xr.session && this.lost < TOOLS.LOST_HOLD;
@@ -267,8 +269,23 @@ export class ToolFan {
 	 * Tester's finding on build 215's B1).
 	 */
 	slotAt(i, out = new THREE.Vector3()) {
-		const k = (i - 1) * (this.mirrored ? -1 : 1);
-		return out.set(k * SPACING, Math.cos((i - 1) * 0.5) * 0.02 - 0.02, 0);
+		const m = this.mirror, k = (i - 1) * m;
+		return out.set(k * SPACING, Math.cos((i - 1) * 0.5) * 0.02 - 0.02 + (1 - Math.abs(m)) * (i - 1) * SWITCH.STACK, 0); // (crossing in the main-hand switch: stacked, never through each other)
+	}
+
+	/** The arc's order: +1 over the left hand, -1 mirrored over the right; between the two while the main-hand switch carries the tools across. */
+	get mirror() { return this.flight ? this.flight.mirror : this.mirrored ? -1 : 1; }
+
+	/**
+	 * The main-hand switch (js/hand-switch.js, build 247's B10): the tools fly
+	 * from where they were, through a point ahead of the chest, to where they
+	 * belong now (aim()'s target, followed live), at f.k (0..1, eased).
+	 */
+	fly(f) {
+		f.from ??= this.pos.clone();
+		bezierThrough(f.from, f.through, this._tt, f.k, this.pos);
+		this.vel.set(0, 0, 0);
+		this.gliding = false;
 	}
 
 	/** Where slot i rests in the fan (world): its place in the arc, without the touched lift or the bob. */
@@ -286,7 +303,7 @@ export class ToolFan {
 			const lift = s === this.hot ? 0.012 : 0;
 			const bob = 0.004 * Math.sin(this.t * 2 + i * 1.7);
 			this.slotAt(i, s.home.position).y += lift + bob;
-			s.pose.rotation.y = this.mirrored ? -(VIEW[s.name] ?? 0) : VIEW[s.name] ?? 0; // (mirrored over the right hand: the marker's cap still turns to you)
+			s.pose.rotation.y = this.mirror * (VIEW[s.name] ?? 0); // (mirrored over the right hand: the marker's cap still turns to you)
 			if (!s.held) s.object.visible = shown;
 		});
 		for (const s of this.slots) s.label.mesh.visible = !s.held && shown; // (the name tags go while the tool is in your hand)
