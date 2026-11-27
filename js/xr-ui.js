@@ -177,9 +177,7 @@ export class XRUI {
 		xr.rig.updateMatrixWorld(true); stage.updateMatrixWorld(true);
 		const eyeY = stage.worldToLocal(xr.rig.localToWorld(new THREE.Vector3().setFromMatrixPosition(headMatrix))).y;
 		const { W, D } = xr.plinthSize, plinth = { halfW: W / 2, front: -(xr.plinthDistance - D / 2), back: -(xr.plinthDistance + D / 2), top: xr.plinthH };
-		const box = xr.modes.dollhouse.houseBox(), pts = [];
-		for (const x of [box.min.x, box.max.x]) for (const y of [box.min.y, box.max.y]) for (const z of [box.min.z, box.max.z]) pts.push(stage.worldToLocal(new THREE.Vector3(x, y, z)));
-		const zone = zoneOf(new THREE.Box3().setFromPoints(pts), { x: 0, y: eyeY, z: 0 }, 0);
+		const zone = this.plinthZone(eyeY);
 		const laser = xr.input.active().length > 0;
 		const p = plinthWing(side, g.width, g.height, { eyeY, plinth, zone, laser });
 		panel.placed = { az: p.az, el: p.el, dist: p.dist, margin: WING.minMargin, clear: p.clear, bearing: p.bearing, reach: p.reach, plinth: true };
@@ -188,6 +186,18 @@ export class XRUI {
 		mesh.position.copy(xr.rig.worldToLocal(c.clone()));
 		mesh.lookAt(stage.localToWorld(new THREE.Vector3(0, eyeY, 0)));
 		mesh.rotateX(-WING.tilt);
+	}
+
+	/**
+	 * The house as seen from the standing spot's eye point (eyes eyeY high,
+	 * facing the plinth): the zone a card beside the plinth keeps clear of
+	 * (js/wings.js). Shared with the main-hand switch's landing place.
+	 */
+	plinthZone(eyeY) {
+		const xr = this.xr, stage = xr.stage, box = xr.modes.dollhouse.houseBox(), pts = [];
+		stage.updateMatrixWorld(true);
+		for (const x of [box.min.x, box.max.x]) for (const y of [box.min.y, box.max.y]) for (const z of [box.min.z, box.max.z]) pts.push(stage.worldToLocal(new THREE.Vector3(x, y, z)));
+		return zoneOf(new THREE.Box3().setFromPoints(pts), { x: 0, y: eyeY, z: 0 }, 0);
 	}
 
 	/** Left (-1) to right (+1): where the open wing sits as heard, from the head (the open sound's pan: B9, found by ear). */

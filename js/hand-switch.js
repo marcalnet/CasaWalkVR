@@ -100,7 +100,7 @@ export class HandSwitch {
 		const eyeY = this.eyeY(), laser = xr.input.active().length > 0;
 		const side = main === 'left' ? 1 : -1; // (wings.js: +1 left)
 		const { W, D } = xr.plinthSize, plinth = { halfW: W / 2, front: -(xr.plinthDistance - D / 2), back: -(xr.plinthDistance + D / 2), top: xr.plinthH };
-		const end = plinthWing(side, g.width, g.height, { eyeY, plinth, laser }); // (B9's place, mirrored: the house was clear on the other side too)
+		const end = plinthWing(side, g.width, g.height, { eyeY, plinth, zone: ui.plinthZone(eyeY), laser }); // (B9's place, mirrored, clear of the house as B9's is: the Tester's finding)
 		const b0 = Math.atan2(at.x, -at.z), b1 = Math.atan2(end.centre.x, -end.centre.z); // (bearings: + to the right)
 		const rEnd = Math.hypot(at.x, at.z);
 		this.run = {

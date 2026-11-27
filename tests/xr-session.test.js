@@ -2337,8 +2337,11 @@ test('the main-hand switch at the scale model (build 247\'s B10): the card circl
 	assert.ok(keysGone, 'the main hand\'s keys faded out on the way');
 	console.log(`The main-hand switch: card and tools ${(minApart * 180 / Math.PI).toFixed(0)}° apart at the closest; the card ${worst === Infinity ? 'never over the plinth' : `${(worst * 100).toFixed(1)} cm over the plinth's top at the lowest`}`);
 	const end = stage.worldToLocal(panel.mesh.getWorldPosition(new THREE.Vector3())), eyeY = stage.worldToLocal(x.headWorld()).y;
-	const want = W.plinthWing(1, g.width, g.height, { eyeY, plinth: { halfW: PW / 2, front, back, top: x.plinthH }, laser: true }).centre;
-	assert.ok(end.distanceTo(new THREE.Vector3(want.x, want.y, want.z)) < 0.01 && end.x < 0, `landed at B9's mirrored place (${end.toArray().map((v) => v.toFixed(3))})`);
+	const want = W.plinthWing(1, g.width, g.height, { eyeY, plinth: { halfW: PW / 2, front, back, top: x.plinthH }, zone: x.ui.plinthZone(eyeY), laser: true }).centre;
+	assert.ok(end.distanceTo(new THREE.Vector3(want.x, want.y, want.z)) < 0.01 && end.x < 0, `landed at B9's mirrored place, clear of the house (${end.toArray().map((v) => v.toFixed(3))})`);
+	const landed = panel.mesh.position.clone();
+	x.ui.placeWing(panel, x.ui.wingSide(), x.camera.matrix);
+	assert.ok(panel.mesh.position.distanceTo(landed) < 0.005, 'just where Settings opens on that side (the Tester\'s finding: the house\'s margin kept)');
 	assert.ok(!panel.get('mainHand').dim && panel.rects().some((r) => r.id === 'mainHand'), 'live again when it lands');
 	assert.ok(sounds.includes('whoosh') && sounds.at(-1) === 'tick', `a whoosh at the start, a tick on landing (${sounds})`);
 	for (let i = 0; i < 40; i++) frame();
