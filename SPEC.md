@@ -144,6 +144,8 @@ A model file and a pasted link are untrusted input: the viewer will be shared, a
 
 ## Experience and controls
 
+How hands and controllers act (hand states, areas, who owns a hand, clean-up when anything goes away) is decided in [docs/INTERACTION_RULES.md](docs/INTERACTION_RULES.md), the source of truth for those rules; this section describes the experience.
+
 **2D page (home screen)**
 - Name (decided with the user): "CasaWalk VR" wherever someone meets the app (browser tab and bookmark title, page header with a small "VR", README, link previews) and "CasaWalk" wherever they are already using it (headset menus, photo file names). Tagline "Mi casa es tu casa", subtitle "Opens Sweet Home 3D files".
 - Buttons: Open from Dropbox, Open from link, Open file, plus the Recent list.
