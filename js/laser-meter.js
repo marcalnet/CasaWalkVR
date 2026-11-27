@@ -37,7 +37,7 @@ import { RAMP, CAP, pxFor } from './type-ramp.js';
 import { storeyOf } from './optimise.js';
 
 const REACH = 20; // metres: the laser's reach (in the world)
-const LINE_R = 0.002; // metres, to the eye: a measuring line's radius
+export const LINE_R = 0.004; // metres, to the eye: a measured line's radius (build 247's B5: twice as wide, 2 mm before; its end dots and the first point's mark with it)
 // The screen (build 215's C4): 256 x 480 px over 3.2 x 6.0 cm, read from about 0.45 m; its unit never under the label's 0.6° (C5).
 export const SCREEN = { W: 256, H: 480, size: [0.032, 0.060], readAt: 0.45 };
 SCREEN.unitMin = pxFor(RAMP.label, 'ui', SCREEN.size[1] / SCREEN.H, SCREEN.readAt);
@@ -49,7 +49,7 @@ const LABEL_LIFT = 0.10; // metres, to the eye: a label's lower edge over its li
 // 4° at 1 m). The lift scales with it. Each frame.
 export const LABEL_DEG = [0.8, 2.0];
 const LABEL_TEXT_PX = 40; // the text's size in its slot (canvas px of SLOT[1])
-const DASH = { on: 0.02, off: 0.01, opacity: 0.5, MAX: 400 }; // the dashed line to the dot (to the eye): 2 cm on, 1 cm off, half strength
+export const DASH = { r: 0.002, on: 0.02, off: 0.02, opacity: 0.5, MAX: 400 }; // the dashed line to the dot (to the eye): 2 mm thick, 2 cm on, 2 cm off (build 247's B5: wider gaps, 1 cm before), half strength
 const BEAM = 0xe5484d, LINE = 0xe07a1f; // red laser; the measured lines in the orange accent
 export const LABEL_SLOTS = 32, SLOT = [256, 80], ATLAS = [1024, 640]; // the labels' shared picture: 4 x 8 slots
 
@@ -89,7 +89,7 @@ export class LaserMeter {
 		this.screen.mesh.rotation.x = -Math.PI / 2;
 		this.object.add(this.screen.mesh);
 		// The dashed line from the first point to the dot (world space, never in photos: a step in progress).
-		this.dashes = new THREE.InstancedMesh(new THREE.CylinderGeometry(LINE_R, LINE_R, 1, 6, 1, true).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: LINE, transparent: true, opacity: DASH.opacity, depthWrite: false }), DASH.MAX);
+		this.dashes = new THREE.InstancedMesh(new THREE.CylinderGeometry(DASH.r, DASH.r, 1, 6, 1, true).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: LINE, transparent: true, opacity: DASH.opacity, depthWrite: false }), DASH.MAX);
 		this.dashes.name = 'meter-dashes';
 		this.dashes.count = 0;
 		this.dashes.frustumCulled = false;

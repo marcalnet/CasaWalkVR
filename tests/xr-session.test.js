@@ -1341,6 +1341,12 @@ test('the laser meter: two triggers measure a line in model space; A undoes, hol
 	assert.equal(meter.m.lines[0].label, '1.60 m', 'real metres, whatever the zoom');
 	assert.ok(s < 0.2, 'the scale model is small');
 	assert.ok(x.tools.annotations.getObjectByName('measurements'), 'drawn in model space');
+	{ // (build 247's B5: the measured line twice as wide, 8 mm to the eye, its snapped end's dot 3x its radius; the dashes 4 mm, 2 cm on, 2 cm off)
+		const { LINE_R, DASH } = await import('../js/laser-meter.js');
+		const box = new THREE.Box3().setFromBufferAttribute(x.tools.annotations.getObjectByName('measurements').geometry.attributes.position);
+		assert.ok(LINE_R === 0.004 && Math.abs((box.max.z - box.min.z) * s / (6 * LINE_R) - 1) < 0.08, `the line 8 mm thick to the eye (its end dot, 10 sides round ${((box.max.z - box.min.z) * s * 1000).toFixed(1)} mm)`);
+		assert.ok(DASH.r === 0.002 && DASH.on === 0.02 && DASH.off === 0.02 && meter.dashes.geometry.parameters.radiusTop === DASH.r, 'the dashes: 4 mm, 2 cm on, 2 cm off');
+	}
 	meter.secondary(c, 'press');
 	assert.equal(meter.m.lines.length, 0, 'A: undo');
 	meter.hit = at(0); meter.trigger(c, 'down'); meter.hit = at(1); meter.trigger(c, 'down');
@@ -1997,8 +2003,8 @@ test('the meter (build 215, C4): its screen almost covers the top (3.2 x 6.0 cm)
 	assert.ok(meter.m.pending, 'the first point waits');
 	meter.drawDashes(x.centerer.localToWorld(new THREE.Vector3(1.5, 1, 0.5)));
 	const first = x.centerer.localToWorld(new THREE.Vector3(0.5, 1, 0.5)), dot = x.centerer.localToWorld(new THREE.Vector3(1.5, 1, 0.5));
-	const n = Math.ceil(first.distanceTo(dot) / 0.03);
-	assert.ok(meter.dashes.visible && meter.dashes.count === Math.min(400, n), `dashed: ${meter.dashes.count} dashes of 2 cm every 3 cm`);
+	const n = Math.ceil(first.distanceTo(dot) / 0.04);
+	assert.ok(meter.dashes.visible && meter.dashes.count === Math.min(400, n), `dashed: ${meter.dashes.count} dashes of 2 cm every 4 cm (build 247\'s B5: 2 cm gaps)`);
 	assert.ok(meter.dashes.material.opacity === 0.5, 'at half strength');
 	meter.hit = dot.clone(); meter.trigger(c, 'down');
 	meter.drawDashes(dot);
