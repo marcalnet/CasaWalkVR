@@ -35,6 +35,7 @@ export const HOLD = {
 	LOST_HOLD: 1, LOST_FADE: 0.2, // tracking lost: it stays this long, then fades over this (s)
 	PINCH_BACK: 0.1, // the meter's point: where its dot was this long before the pinch closed (s)
 	STROKE_SKIP: 0.03, // the marker: the first this much of a pinched stroke is not drawn (s)
+	STILL_T: 0.25, STILL_MOVE: 0.03, // the magnet: a tool that moved less than STILL_MOVE (m, in the room) in the last STILL_T (s) as it came within reach was still: its place came to it
 };
 
 /** The mode after this frame, from the last one and the held tool's distance to the dock's middle (m). */
@@ -44,21 +45,48 @@ export function nextMode(mode, dist) {
 }
 
 /**
- * The magnet, one frame: s { armed, waived } (armed once in use mode since
- * the take); mode this frame; dist the held tool's distance to its own place
- * (m); rests: the fan resting at home over its hand (not gliding, not
- * waiting at an edge); came: its place moved more than the tool this frame.
- * The magnet is the person putting the tool back: a tool that comes within
- * reach because the fan came to it (or while it isn't resting) is waived
- * until it leaves the reach again (the Tester, 27 Nov). Returns { fire (it
- * goes back now), outline (its place shows its outline) }.
+ * The magnet, one frame: s { armed, waived, inside } (armed once in use mode
+ * since the take); mode this frame; dist the held tool's distance to its own
+ * place (m); rests: the fan resting at home over its hand (not gliding, not
+ * waiting at an edge, not flying in the main-hand switch); still: the tool
+ * itself moved less than STILL_MOVE in the last STILL_T (stillness(), in
+ * seconds, not frames).
+ * The magnet is the person putting the tool back (the Tester and the
+ * Designer, 27 Nov): within reach while the fan isn't resting, or entering
+ * the reach while the tool was still (its place came to it), the tool is
+ * waived until it leaves the reach again. How the place moves (the head
+ * turning, the fan hand coming to meet it) never matters: both hands
+ * meeting is a putting back. Returns { fire (it goes back now), outline
+ * (its place shows its outline) }.
  */
-export function magnetStep(s, mode, dist, { rests = true, came = false } = {}) {
+export function magnetStep(s, mode, dist, { rests = true, still = false } = {}) {
 	if (mode === 'use') s.armed = true;
-	if (dist >= HOLD.MAGNET) s.waived = false; // (out of reach: the next approach counts)
-	else if (!rests || came) s.waived = true; // (within reach by the fan's doing: not a putting back)
+	if (dist >= HOLD.MAGNET) { s.waived = false; s.inside = false; } // (out of reach: the next approach counts)
+	else {
+		if (!rests || (!s.inside && still)) s.waived = true; // (within reach by the fan's doing: not a putting back)
+		s.inside = true;
+	}
 	const on = !!s.armed && rests && !s.waived;
 	return { fire: on && dist < HOLD.MAGNET, outline: on && dist < HOLD.OUTLINE };
+}
+
+/**
+ * A held tool's recent places (in the room, time-stamped: t in seconds),
+ * for the magnet: push(t, p) each frame; still() true if, over the last
+ * STILL_T, it never was STILL_MOVE or more from where it is now (jitter of a
+ * few millimetres stays still), and it was seen for all of STILL_T. Pure.
+ */
+export class Stillness {
+	constructor() { this.pts = []; }
+	push(t, p) {
+		this.pts.push({ t, x: p.x, y: p.y, z: p.z });
+		while (this.pts.length > 1 && t - this.pts[1].t >= HOLD.STILL_T) this.pts.shift(); // (one sample at or before the window's start kept)
+	}
+	still() { // (proven only: its samples span STILL_T; just taken or seen again, it isn't known to be still)
+		const n = this.pts.at(-1);
+		return !!n && n.t - this.pts[0].t >= HOLD.STILL_T - 1e-9 && this.pts.every((q) => Math.hypot(q.x - n.x, q.y - n.y, q.z - n.z) < HOLD.STILL_MOVE);
+	}
+	reset() { this.pts.length = 0; }
 }
 
 const _f = new THREE.Vector3(), _u = new THREE.Vector3(), _r = new THREE.Vector3(), _m = new THREE.Matrix4();

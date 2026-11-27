@@ -2128,6 +2128,28 @@ test('the fan glides onto an armed tool: no put-back, not even once it rests the
 	assert.ok(x.tools.held?.tool === meter, 'the fan came to it: still held');
 });
 
+test('a two-handed put-back: the fan hand rises to meet the armed tool, faster than the tool moves, the fan resting: it goes home (the Tester, 27 Nov)', async () => {
+	const { x, frame, hands } = await setup();
+	const fan = x.fan, meter = fan.meter, c = hands.right, l = hands.left;
+	const V = THREE.Vector3, place = () => fan.restWorld(fan.slots.findIndex((s) => s.name === 'meter')), at = () => meter.object.getWorldPosition(new V());
+	l.grip.visible = c.grip.visible = true;
+	l.grip.position.set(-0.45, 1.0, -0.3);
+	c.ray.position.set(0.3, 1.2, -0.35); c.grip.position.copy(c.ray.position);
+	for (let i = 0; i < 60; i++) frame();
+	x.tools.take(meter, c); frame(); frame();
+	assert.equal(x.tools.held.mode, 'use', 'away from the fan: in use (armed)');
+	let home = false;
+	for (let i = 0; i < 150 && !home; i++) {
+		if (l.grip.position.y < 1.3) l.grip.position.y += 0.01; // (the fan hand rises: its place moves 1 cm a frame)
+		const gap = x.rig.worldToLocal(place()).sub(x.rig.worldToLocal(at()));
+		c.ray.position.addScaledVector(gap, 0.05); c.grip.position.copy(c.ray.position); // (the tool comes 5% of the way a frame)
+		frame();
+		home = !x.tools.held;
+	}
+	assert.equal(fan.mode, 'home');
+	assert.ok(home, 'both hands meeting: it goes home');
+});
+
 // Build 247's A2 (the Tester's review of the probe): what a wall label's probe found is kept on its measurement, and one label
 // is probed a frame, so a frame never casts more than 5 rays, not even as a zoom redraws every label.
 test('wall labels: at most one label probed a frame (5 rays), a new one first; a redraw (a zoom) keeps what was found', async () => {

@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { HOLD, nextMode, magnetStep, holdFrame, toolPose } from '../js/hold.js';
+import { HOLD, nextMode, magnetStep, Stillness, holdFrame, toolPose } from '../js/hold.js';
 import { HAND_POSES, pinchJoints } from '../js/hand-poses.js';
 import { presetJoints, mirrorPose } from '../js/hand-model.js';
 import { handShape } from '../js/gestures.js';
@@ -34,19 +34,32 @@ test('the magnet: armed only once the tool has been in use mode; fires within 12
 	assert.deepEqual(magnetStep(s, 'dock', 0.12), { fire: true, outline: true }, 'within 12.5 cm of its own place: it goes back');
 });
 
-// The Tester, 27 Nov (S4's late run): the magnet is the person putting a tool back. The fan coming to a held tool (gliding
-// to an edge or home, or its hand moving) never takes it, not even once it rests there: the tool must leave the reach and
-// come back by itself.
-test('the magnet: only the person brings a tool home: the fan coming onto it, or not resting, never fires it', () => {
+// The Tester and the Designer, 27 Nov (S4's late run): the magnet is the person putting a tool back. While the fan isn't
+// resting (gliding, at an edge, in flight) a tool within reach is waived until it leaves; a still tool its place comes onto
+// is waived too. A moving tool (brought in alone, or both hands meeting) goes home, however the place moves meanwhile.
+test('the magnet: only the person brings a tool home: the fan not resting, or its place coming onto a still tool, never fires it', () => {
 	const s = { armed: false };
 	magnetStep(s, 'use', 0.6);
-	assert.deepEqual(magnetStep(s, 'use', 0.08, { rests: false }), { fire: false, outline: false }, 'the fan gliding: nothing, no ghost');
-	assert.deepEqual(magnetStep(s, 'use', 0.05, { came: true }), { fire: false, outline: false }, 'its place came to the tool: nothing');
-	assert.deepEqual(magnetStep(s, 'use', 0.05), { fire: false, outline: false }, 'resting there afterwards: still nothing (waived)');
+	assert.deepEqual(magnetStep(s, 'use', 0.08, { rests: false }), { fire: false, outline: false }, 'the fan gliding onto it: nothing, no ghost');
+	assert.deepEqual(magnetStep(s, 'use', 0.05), { fire: false, outline: false }, 'the glide over, resting on it: still nothing (waived)');
 	assert.deepEqual(magnetStep(s, 'use', 0.2), { fire: false, outline: true }, 'out of reach again: the outline');
-	assert.deepEqual(magnetStep(s, 'use', 0.1), { fire: true, outline: true }, 'brought back by the person: home');
+	assert.deepEqual(magnetStep(s, 'use', 0.1, { still: true }), { fire: false, outline: false }, 'the place came onto the still tool: waived');
+	assert.deepEqual(magnetStep(s, 'use', 0.05, { still: false }), { fire: false, outline: false }, 'then moved within reach: still waived until it leaves');
+	magnetStep(s, 'use', 0.2);
+	assert.deepEqual(magnetStep(s, 'use', 0.1, { still: false }), { fire: true, outline: true }, 'brought in (moving, however the place moves): home');
 	const t = { armed: true };
 	assert.deepEqual(magnetStep(t, 'use', 0.3, { rests: false }), { fire: false, outline: false }, 'not resting: no ghost either');
+});
+
+test('stillness, in seconds: a tool still within 3 cm over 0.25 s; jitter of 2 mm stays still; brought in, or both hands meeting, it is moving', () => {
+	const run = (pos, dt = 1 / 72, n = 40) => { const w = new Stillness(); let t = 0; for (let i = 0; i < n; i++) { t += dt; w.push(t, pos(t, i)); } return w.still(); };
+	assert.equal(run(() => ({ x: 0, y: 1, z: 0 })), true, 'still');
+	assert.equal(run((t, i) => ({ x: (i % 2 ? 1 : -1) * 0.002, y: 1, z: 0 })), true, 'jitter of ±2 mm: still');
+	assert.equal(run((t) => ({ x: 0.3 * t, y: 1, z: 0 })), false, 'brought in at 30 cm/s: moving');
+	assert.equal(run((t) => ({ x: 0.15 * t, y: 1, z: 0 })), false, 'both hands meeting, the tool at 15 cm/s: moving');
+	assert.equal(run((t) => ({ x: 0.15 * t, y: 1, z: 0 }), 1 / 10, 6), false, 'slow frames (0.1 s): the same answer');
+	assert.equal(run((t) => ({ x: t < 0.2 ? 0.3 * t : 0.06, y: 1, z: 0 }), 1 / 72, 72), true, 'stopped 0.8 s ago: still again');
+	assert.equal(run(() => ({ x: 0, y: 1, z: 0 }), 1 / 72, 10), false, 'seen for only 0.14 s: not known to be still');
 });
 
 /**

@@ -43,7 +43,7 @@ import { ease } from './tween.js';
 import { Label, LABEL_H } from './panel.js';
 import { RAMP, pxFor } from './type-ramp.js';
 import { TOOLS, edgeSpot, keepFromEyes, dampTowards } from './zones.js';
-import { HOLD, magnetStep, toolPose } from './hold.js';
+import { HOLD, magnetStep, toolPose, Stillness } from './hold.js';
 import { TOOL_OUTLINE } from './theme.js';
 import { TOOL_COLOURS } from './tool-models.js';
 import { bezierThrough, SWITCH } from './hand-switch.js';
@@ -241,10 +241,11 @@ export class ToolFan {
 			const i = this.slots.findIndex((s) => s.tool === held.tool);
 			if (i >= 0) {
 				const place = this.restWorld(i, this._at2 ??= new THREE.Vector3()), tool = held.tool.object.getWorldPosition(at);
-				const was = this._mag ??= { slot: -1, place: new THREE.Vector3(), tool: new THREE.Vector3() };
-				const came = was.slot === i && was.place.distanceTo(place) > was.tool.distanceTo(tool); // (the place moved more than the tool: the fan came to it)
-				was.slot = i; was.place.copy(place); was.tool.copy(tool);
-				const m = magnetStep(held.magnet ??= { armed: false }, held.mode, tool.distanceTo(place), { rests: this.mode === 'home' && !this.gliding, came }); // (only the person brings it home: js/hold.js)
+				const track = this._mag ??= { slot: -1, t: 0, path: new Stillness() };
+				if (track.slot !== i) { track.slot = i; track.path.reset(); }
+				track.t += dt;
+				track.path.push(track.t, xr.rig.worldToLocal((this._at3 ??= new THREE.Vector3()).copy(tool))); // (in the room: a stick walk or turn moves nothing)
+				const m = magnetStep(held.magnet ??= { armed: false }, held.mode, tool.distanceTo(place), { rests: this.mode === 'home' && !this.gliding && !this.flight, still: track.path.still() }); // (only the person brings it home: js/hold.js)
 				this.slots[i].outline.visible = OUTLINE_SHOWN && m.outline;
 				this.slots[i].ghostOn = m.outline;
 				if (m.fire) { xr.tools.putBack(); if (xr.soundLevel !== 'off') xr.sound.play('tick', 0.6); }
