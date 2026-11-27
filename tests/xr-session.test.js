@@ -1932,12 +1932,13 @@ test('sticky tools (build 215, C1 and C2), controllers: a take starts in dock mo
 	assert.ok(meter.beam.visible && x.glow.glows.get(meter)?.mesh.visible, 'on: its beam, and it glows');
 	meter.hit = new THREE.Vector3(0, 1, -1); meter.trigger(c, 'down'); // (a point, as the trigger gives it where the dot is)
 	assert.ok(meter.m.pending, 'in use mode the trigger measures');
-	// The held tool itself at another tool's place (the marker's, 23 cm from its own): nothing; within 10 cm of its own: it glides home.
+	// The held tool 15 cm from its own place: nothing; within 12.5 cm of it: it glides home, never into another tool's place.
+	// (A tool held at its neighbour's place, 11.5 cm away, is within 12.5 cm of its own since build 247's B3: it goes to its own.)
 	const toolTo = (p) => { for (let i = 0; i < 3; i++) moveTo(c.ray.getWorldPosition(new THREE.Vector3()).add(p.clone().sub(meter.object.getWorldPosition(new THREE.Vector3())))); };
-	toolTo(place('marker'));
-	assert.equal(x.tools.held?.tool.name, 'meter', 'at another tool\'s place: still held');
+	toolTo(place('meter').add(new THREE.Vector3(0, 0.15, 0)));
+	assert.equal(x.tools.held?.tool.name, 'meter', '15 cm from its own place: still held');
 	toolTo(place('meter').add(new THREE.Vector3(0, 0, 0.06)));
-	assert.ok(!x.tools.held, 'within 10 cm of its own place: back');
+	assert.ok(!x.tools.held, 'within 12.5 cm of its own place: back');
 	for (let i = 0; i < 30; i++) frame();
 	const slot = fan.slots.find((s) => s.name === 'meter');
 	assert.ok(meter.object.parent === slot.pose && meter.object.position.length() < 1e-6 && Math.abs(meter.object.scale.x - meter.object.userData.fanScale) < 1e-6, 'glided into its place');

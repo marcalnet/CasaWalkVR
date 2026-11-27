@@ -22,15 +22,16 @@ test('the modes: dock within 15 cm of the dock\'s middle, use beyond 25 cm, 10 c
 	assert.equal(walk(0.14), 'dock', 'within 15 cm: dock again');
 });
 
-test('the magnet: armed only once the tool has been in use mode; fires within 10 cm of its own place; the outline from 30 cm', () => {
+test('the magnet: armed only once the tool has been in use mode; fires within 12.5 cm of its own place; the outline from 37.5 cm (build 247\'s B3: +25%)', () => {
 	const s = { armed: false };
 	assert.deepEqual(magnetStep(s, 'dock', 0.02), { fire: false, outline: false }, 'just taken, at its place: never snaps back');
 	assert.deepEqual(magnetStep(s, 'dock', 0.5), { fire: false, outline: false });
 	assert.deepEqual(magnetStep(s, 'use', 0.6), { fire: false, outline: false }, 'in use: armed, far away');
 	assert.ok(s.armed);
-	assert.deepEqual(magnetStep(s, 'use', 0.28), { fire: false, outline: true }, 'within 30 cm: the place shows its outline');
-	assert.deepEqual(magnetStep(s, 'dock', 0.12), { fire: false, outline: true }, 'back in dock mode, still armed');
-	assert.deepEqual(magnetStep(s, 'dock', 0.09), { fire: true, outline: true }, 'within 10 cm of its own place: it goes back');
+	assert.deepEqual(magnetStep(s, 'use', 0.38), { fire: false, outline: false }, 'just past 37.5 cm: no outline');
+	assert.deepEqual(magnetStep(s, 'use', 0.36), { fire: false, outline: true }, 'within 37.5 cm: the place shows its outline');
+	assert.deepEqual(magnetStep(s, 'dock', 0.13), { fire: false, outline: true }, 'back in dock mode, still armed');
+	assert.deepEqual(magnetStep(s, 'dock', 0.12), { fire: true, outline: true }, 'within 12.5 cm of its own place: it goes back');
 });
 
 /**

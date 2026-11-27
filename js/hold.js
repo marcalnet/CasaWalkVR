@@ -28,8 +28,8 @@ import * as THREE from 'three';
 
 export const HOLD = {
 	DOCK: 0.15, USE: 0.25, // dock mode within this of the dock's middle; use mode beyond USE (m)
-	MAGNET: 0.10, // an armed tool this close to its own place goes back (m)
-	OUTLINE: 0.30, // an armed tool this close to its own place: the place shows its outline (m)
+	MAGNET: 0.125, // an armed tool this close to its own place goes back (m; build 247's B3: +25%, 10 cm before)
+	OUTLINE: 0.375, // an armed tool this close to its own place: the place shows its outline (m; build 247's B3: +25%, 30 cm before)
 	GLIDE: 0.25, // seconds: the glide into its place
 	OUT: 0.04, FORWARD: 0.03, // the hold frame: out of the palm, and forward of its middle (m), unless the tool says otherwise (toolPose)
 	LOST_HOLD: 1, LOST_FADE: 0.2, // tracking lost: it stays this long, then fades over this (s)
