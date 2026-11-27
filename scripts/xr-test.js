@@ -1487,7 +1487,7 @@ check('back from walking: eyes at 1.89 m again, gallery shown, lasers on', Math.
 	await page.evaluate(() => { const d = window.__device; d.controllers.left.position.set(-0.08, 1.35, -0.42); d.controllers.left.quaternion.set(Math.sin(0.35), 0, 0, Math.cos(0.35)); });
 	await frames(20);
 	const f0 = await page.evaluate(() => { const f = window.__casawalk.xr.fan; return { shown: f.group.visible, alpha: f.alpha, tools: f.slots.map((s) => s.name) }; });
-	check('the tool fan floats over the left controller: camera, meter, marker', f0.shown && f0.alpha === 1 && f0.tools.join() === 'camera,meter,marker', JSON.stringify(f0));
+	check('the tool fan floats over the left controller: marker, camera, meter (build 247\'s B4)', f0.shown && f0.alpha === 1 && f0.tools.join() === 'marker,camera,meter', JSON.stringify(f0));
 	await shot('tool-fan');
 	/** Puts the right controller's tip on a tool in the fan (corrected for where its tip really is). */
 	const tipOn = async (name) => {
@@ -1586,7 +1586,7 @@ check('back from walking: eyes at 1.89 m again, gallery shown, lasers on', Math.
 	await tipOn('camera');
 	await click('right', 'squeeze'); await frames(6);
 	await page.evaluate(() => { const d = window.__device.controllers.right; d.position.set(0.05, 1.35, -0.3); d.quaternion.set(0, 0, 0, 1); }); await frames(30);
-	const cam = await page.evaluate(() => { const x = window.__casawalk.xr, c = x.fan.camera; return { tool: x.tools.held?.tool.name, meterBack: !x.fan.slots[1].held, frames: c.frames ?? 0, fov: +c.view.fov.toFixed(1) }; });
+	const cam = await page.evaluate(() => { const x = window.__casawalk.xr, c = x.fan.camera; return { tool: x.tools.held?.tool.name, meterBack: !x.fan.slots.find((s) => s.name === 'meter').held, frames: c.frames ?? 0, fov: +c.view.fov.toFixed(1) }; });
 	check('the street camera is taken (the meter goes back); its viewfinder shows the view through the lens', cam.tool === 'camera' && cam.meterBack && cam.frames > 0 && cam.fov === 53.1, JSON.stringify(cam));
 	await shot('camera-held');
 	check('no instruction tag on the camera for now (build 247\'s B1)', await page.evaluate(() => !window.__casawalk.xr.fan.camera.object.getObjectByName('camera-tag')));

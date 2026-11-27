@@ -46,7 +46,7 @@ const REACH = 0.05; // a controller's tip this close to a tool touches it
 const REACH_HAND = 0.07; // a bare fingertip: tracking is looser, and the tools are small (the marker is 9 cm)
 const PALM_REACH = 0.09; // a closing bare hand: its palm this close to a tool still takes it (the fingers curl away from the tool as the hand closes)
 const MEMORY = 0.6; // seconds a touched tool stays the one a closing hand takes
-const OUT = 0; // the fan's middle (the meter) sits straight over the fan hand (build 215's B1: the camera on its outer side, the marker on its inner side; before, 8 cm outward put the marker over the hand, out of the other hand's easy reach)
+const OUT = 0; // the fan's middle (the camera, build 247's B4) sits straight over the fan hand (build 215's B1; before, 8 cm outward put the tool on the inner side over the hand, out of the other hand's easy reach)
 const KEYS_CLEAR = 0.1; // no tool nearer the main hand's keys than this (m): the fan moves outward (build 215's B1: never over the orb, now its keys, C8)
 const FRONT = 0.005; // a tool held by a controller: its back this far in front of the laser's start (the controller's front face)
 const OUTLINE_W = 0.0025; // the empty place's outline: 2.5 mm (TOOL_OUTLINE, 40%)
@@ -93,10 +93,10 @@ export class ToolFan {
 		this.camera = new StreetCamera(xr);
 		this.meter = new LaserMeter(xr); // (milestone E)
 		this.marker = new MarkerTool(xr); // (milestone F)
-		this.slots = [
+		this.slots = [ // (in the arc's order: build 247's B4, the user's decision: the marker on the fan hand's outer side, the camera over it, the meter on its inner side)
+			make('marker', this.marker),
 			make('camera', this.camera),
 			make('meter', this.meter),
-			make('marker', this.marker),
 		];
 		for (const s of this.slots) s.object.scale.setScalar(s.object.userData.fanScale);
 		xr.scene.add(this.group);
@@ -256,14 +256,15 @@ export class ToolFan {
 		return at;
 	}
 
-	/** True while the fan floats over the right hand (Main hand: Left): its order mirrors, the marker still on its inner side. */
+	/** True while the fan floats over the right hand (Main hand: Left): its order mirrors, the marker still on its outer side. */
 	get mirrored() { return this.xr.toolFan === 'right'; }
 
 	/**
 	 * Slot i's place in the arc (the fan's own space, without the lift and the
-	 * bob): the camera on the fan hand's outer side, the meter in the middle,
-	 * the marker on its inner side, either hand (B1; mirrored over the right
-	 * hand: the Tester's finding).
+	 * bob): the marker on the fan hand's outer side, the camera in the middle,
+	 * the meter on its inner side, either hand (build 247's B4: as seen over
+	 * the left hand, marker, camera, meter; mirrored over the right hand: the
+	 * Tester's finding on build 215's B1).
 	 */
 	slotAt(i, out = new THREE.Vector3()) {
 		const k = (i - 1) * (this.mirrored ? -1 : 1);

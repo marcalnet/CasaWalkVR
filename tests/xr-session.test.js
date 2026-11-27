@@ -1117,7 +1117,7 @@ test('the fan shows the camera from the front, the meter and the marker from the
 	// The ring on the marker's back, seen from the eyes over the fan: no longer edge-on.
 	const cue = new THREE.Vector3(0, 0, 1).applyAxisAngle(new THREE.Vector3(0, 1, 0), by.marker.pose.rotation.y); // (its axis, in the fan, which faces you along +Z)
 	assert.ok(cue.z > 0.6, `the ring faces you enough to see (${cue.z.toFixed(2)})`);
-	assert.deepEqual(x.fan.slots.map((s) => s.label.text), ['Camera', 'Meter', 'Marker']);
+	assert.deepEqual(x.fan.slots.map((s) => s.label.text), ['Marker', 'Camera', 'Meter'], 'in the arc\'s order (build 247\'s B4)');
 	assert.ok(x.fan.slots.every((s) => s.label.mesh.parent === s.home && s.object.parent === s.pose), 'tags beside the tools, tools in their pose');
 });
 
@@ -1572,7 +1572,7 @@ test('a tool touched and held still ticks once, not like an alarm; touched again
 	x.sound.play = play;
 });
 
-test('the fan over the left hand: the meter straight over it, the camera outside, the marker inside; no tool within 10 cm of the main hand\'s keys (build 215, B1 and C8)', async () => {
+test('the fan over the left hand: the camera straight over it, the marker outside, the meter inside (build 247\'s B4); no tool within 10 cm of the main hand\'s keys (build 215, B1 and C8)', async () => {
 	const { x, frame, hands } = await setup();
 	const fan = x.fan;
 	hands.left.grip.visible = hands.right.grip.visible = true;
@@ -1582,8 +1582,8 @@ test('the fan over the left hand: the meter straight over it, the camera outside
 	const wrist = x.input.wristOf(hands.left).getWorldPosition(new THREE.Vector3()), right = x.viewAxes().right;
 	const at = (name) => fan.restWorld(fan.slots.findIndex((s) => s.name === name));
 	const across = (p) => p.clone().sub(wrist).dot(right); // (+: towards the right hand, as you see it; the fan faces you from the left, so its 11.5 cm read shorter)
-	assert.ok(Math.abs(across(at('meter'))) < 0.01, `the meter over the hand (${across(at('meter')).toFixed(3)} m across)`);
-	assert.ok(across(at('camera')) < -0.05 && across(at('marker')) > 0.05, `the camera on the outer side, the marker on the inner side (${across(at('camera')).toFixed(3)}, ${across(at('marker')).toFixed(3)})`);
+	assert.ok(Math.abs(across(at('camera'))) < 0.01, `the camera over the hand (${across(at('camera')).toFixed(3)} m across)`);
+	assert.ok(across(at('marker')) < -0.05 && across(at('meter')) > 0.05, `the marker on the outer side, the meter on the inner side: marker, camera, meter as seen (${across(at('marker')).toFixed(3)}, ${across(at('meter')).toFixed(3)})`);
 	// The right hand (its keys over it, build 215's C8) brought in beside the left: the fan moves out, every tool 10 cm or more from its keys.
 	hands.right.grip.position.set(-0.32, 1.05, -0.3);
 	for (let i = 0; i < 60; i++) frame();
@@ -1592,7 +1592,7 @@ test('the fan over the left hand: the meter straight over it, the camera outside
 	assert.ok(x.ui.wrist.wearer === hands.right && near >= 0.1 - 1e-3, `no tool within 10 cm of the hand's keys (${near.toFixed(3)} m)`);
 });
 
-test('Main hand: Left, the fan over the right hand mirrors: the meter over it, the camera on its outer side (your right), the marker on its inner side (the Tester\'s finding on build 215\'s B1)', async () => {
+test('Main hand: Left, the fan over the right hand mirrors: the camera over it, the marker on its outer side (your right), the meter on its inner side (build 247\'s B4; the Tester\'s finding on build 215\'s B1)', async () => {
 	const { x, frame, hands } = await setup();
 	const fan = x.fan;
 	x.menuAction({ id: 'mainHand', value: 'left' });
@@ -1604,8 +1604,8 @@ test('Main hand: Left, the fan over the right hand mirrors: the meter over it, t
 	const wrist = x.input.wristOf(hands.right).getWorldPosition(new THREE.Vector3()), right = x.viewAxes().right;
 	const at = (name) => fan.restWorld(fan.slots.findIndex((s) => s.name === name));
 	const across = (p) => p.clone().sub(wrist).dot(right); // (+: your right, the outer side of the right hand)
-	assert.ok(Math.abs(across(at('meter'))) < 0.01, `the meter over the hand (${across(at('meter')).toFixed(3)} m across)`);
-	assert.ok(across(at('camera')) > 0.05 && across(at('marker')) < -0.05, `the camera on the outer side (your right), the marker on the inner side (${across(at('camera')).toFixed(3)}, ${across(at('marker')).toFixed(3)})`);
+	assert.ok(Math.abs(across(at('camera'))) < 0.01, `the camera over the hand (${across(at('camera')).toFixed(3)} m across)`);
+	assert.ok(across(at('marker')) > 0.05 && across(at('meter')) < -0.05, `the marker on the outer side (your right), the meter on the inner side (${across(at('marker')).toFixed(3)}, ${across(at('meter')).toFixed(3)})`);
 	const marker = fan.slots.find((s) => s.name === 'marker');
 	assert.ok(marker.pose.rotation.y < 0, 'the marker\'s pose mirrored: its cap end still turned to you');
 	x.menuAction({ id: 'mainHand', value: 'right' });
