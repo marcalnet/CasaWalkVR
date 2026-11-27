@@ -2220,8 +2220,16 @@ test('a tip\'s time from its words (build 215, C9; 2 s longer, build 247\'s B8):
 	x.menuAction('back');
 	for (let i = 0; i < 72 * 12 && x.layerFx; i++) frame();
 	assert.ok(card.waiting && card.card.tip.id === 'grab' && card.card.place === 'plinth', 'the grab tip waits at the plinth');
-	const h2 = x.headWorld(), to2 = card.group.getWorldPosition(new THREE.Vector3()).sub(h2), below2 = THREE.MathUtils.radToDeg(Math.atan2(-to2.y, Math.hypot(to2.x, to2.z)));
-	assert.ok(Math.abs(to2.length() - CARD.PLINTH.dist) < 0.01 && below2 >= CARD.PLINTH.below - 0.5 && below2 <= CARD.PLINTH.lowest + 0.5, `at the plinth: 1.0 m from the eyes, 25-30° below (${below2.toFixed(1)}°)`);
+	// (The Designer's correction, the Tester's finding: over the plinth's front edge, its lower edge 3 cm over the plinth or the keys
+	// under it, facing the eyes, clear of the house by 2°; else beside the keys on the main-hand side.)
+	x.scene.updateMatrixWorld(true);
+	const S = x.stage, at2 = S.worldToLocal(card.group.getWorldPosition(new THREE.Vector3())), eye2 = S.worldToLocal(x.headWorld());
+	const front2 = -(x.plinthDistance - x.plinthSize.D / 2), pill = card.pill.mesh, gp = pill.geometry.parameters;
+	const low2 = Math.min(...[-1, 1].flatMap((sx) => [-1, 1].map((sy) => S.worldToLocal(pill.localToWorld(new THREE.Vector3(sx * gp.width / 2, sy * gp.height / 2, 0))).y)));
+	const under2 = Math.max(x.plinthH, ...card.plinthKeys().filter((k) => Math.abs(at2.x) < 1e-6 ? k.x1 > -gp.width / 2 * card.group.scale.x && k.x0 < gp.width / 2 * card.group.scale.x : false).map((k) => k.top));
+	const facing2 = new THREE.Vector3(0, 0, 1).transformDirection(card.group.matrixWorld).angleTo(x.headWorld().sub(card.group.getWorldPosition(new THREE.Vector3())));
+	assert.ok(Math.abs(at2.z - front2) < 0.01 && (Math.abs(at2.x) < 1e-6 || at2.x > 0) && Math.abs(low2 - (Math.abs(at2.x) < 1e-6 ? under2 : x.plinthH) - CARD.PLINTH.over) < 0.005 && facing2 < 0.01 && card.card.clear && (card.card.lowest <= CARD.PLINTH.lowest || at2.x !== 0),
+		`at the plinth: over its front edge (${at2.toArray().map((v) => v.toFixed(3))}), its lower edge ${((low2 - x.plinthH) * 100).toFixed(1)} cm over the plinth's top, facing the eyes ${eye2.distanceTo(at2).toFixed(2)} m away, its lowest line ${card.card.lowest.toFixed(1)}° below them (60° at most), clear of the house`);
 	x.menuAction('skipTip');
 	for (let i = 0; i < 40; i++) frame();
 	assert.ok(!card.card && x.store.skips === 1 && !x.store.tipsOff, 'the first Skip: this tip only');

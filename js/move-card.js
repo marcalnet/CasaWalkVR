@@ -7,9 +7,16 @@
 //
 //   Look      the tip's pill (its words at the pause's size: capitals 1.2°)
 //             with its looping demonstration hand beside it at 60%.
-//   Plinth    (walk in, grab) world-locked over the plinth's front, centred,
-//             1.0 m from the eyes, 25° below them, facing them; lower (to 30°)
-//             while it would come within 2° of the house.
+//   Plinth    (walk in, grab) world-locked directly over the plinth's front
+//             edge, centred, its lower edge 3 cm over the plinth's top (and
+//             over any door or level key under it), facing the eyes (about
+//             0.55 m away); its top at least 2° below the house as seen, its
+//             lowest line never more than 60° below the eyes (the handbook's
+//             floor; about 50° with the eyes at 1.89 m). No room for that: it
+//             moves to the main-hand side, 3 cm beside the keys, never onto the
+//             house. (The Designer's correction of the
+//             first numbers, 1.0 m at 25° below, which put it over the house:
+//             the Tester's finding.)
 //   Inside    (teleport, turn, see through) 1.4 m ahead, 15° below the eyes;
 //             looked more than 40° away from for 1 s, it glides back in front
 //             of you in 0.5 s. Never head-locked.
@@ -31,7 +38,7 @@ import { PAUSE } from './pause.js';
 import { WING, wingRect, overlaps, zoneOf } from './wings.js';
 
 export const CARD = {
-	PLINTH: { dist: 1.0, below: 25, lowest: 30 }, // at the scale model: metres from the eyes, degrees below them (to `lowest` to clear the house)
+	PLINTH: { over: 0.03, beside: 0.03, step: 0.01, far: 1.0, lowest: 60 }, // at the scale model: its lower edge this far over the plinth or a key (m); this far beside the keys when it moves aside (m), then outward by step until clear of the house, at most far from the middle
 	INSIDE: { dist: 1.4, below: 15 }, // inside
 	AWAY: 40, AWAY_FOR: 1.0, FOLLOW: 0.5, // inside: looked this far away for this long, it glides back over FOLLOW (s)
 	QUIET: 20, QUIET_OPACITY: 0.6, // after this many seconds, this strong, its hand stopped
@@ -78,22 +85,9 @@ export class MoveCard {
 	/** Its place: in the rig's space (the scale model's frame at the plinth, the head's heading inside). */
 	place() {
 		const xr = this.xr, c = this.card, D = THREE.MathUtils.degToRad;
+		if (c.place === 'plinth') { this.placeByPlinth(); return; }
 		const head = this._v.setFromMatrixPosition(xr.camera.matrix);
-		let yaw, dist, below;
-		if (c.place === 'plinth') {
-			// The plinth's axis (the stage's heading in the rig), 1.0 m from the eyes, 25° below, lower while near the house.
-			xr.stage.updateMatrixWorld(true); xr.rig.updateMatrixWorld(true);
-			const fwd = this._w.set(0, 0, -1).transformDirection(xr.stage.matrixWorld).transformDirection(new THREE.Matrix4().copy(xr.rig.matrixWorld).invert());
-			yaw = Math.atan2(-fwd.x, -fwd.z);
-			dist = CARD.PLINTH.dist;
-			below = CARD.PLINTH.below;
-			const zone = this.houseZone(head, yaw), g = this.size(dist);
-			while (zone && below < CARD.PLINTH.lowest && overlaps(wingRect(0, -D(below), g.w, g.h, dist, 0), zone, WING.minMargin)) below += 1;
-		} else {
-			yaw = yawOf(xr.camera.matrix);
-			dist = CARD.INSIDE.dist;
-			below = CARD.INSIDE.below;
-		}
+		const yaw = yawOf(xr.camera.matrix), dist = CARD.INSIDE.dist, below = CARD.INSIDE.below;
 		const b = D(below);
 		this.group.position.set(head.x - Math.sin(yaw) * Math.cos(b) * dist, head.y - Math.sin(b) * dist, head.z - Math.cos(yaw) * Math.cos(b) * dist);
 		this.group.rotation.set(-b, yaw, 0, 'YXZ'); // (its top leaned away: facing the eyes above it)
@@ -101,19 +95,75 @@ export class MoveCard {
 		c.yaw = yaw; c.dist = dist; c.below = below;
 	}
 
+	/**
+	 * At the scale model (see the top of the file): over the plinth's front
+	 * edge, in the plinth's frame (the stage), facing the eyes.
+	 */
+	placeByPlinth() {
+		const xr = this.xr, c = this.card, S = xr.stage, P = CARD.PLINTH;
+		S.updateMatrixWorld(true); xr.rig.updateMatrixWorld(true);
+		const eyeW = xr.headWorld(), eye = S.worldToLocal(eyeW.clone());
+		const { D: PD } = xr.plinthSize, front = -(xr.plinthDistance - PD / 2), top = xr.plinthH;
+		const keys = this.plinthKeys();
+		const zone = this.houseZoneIn(S, eye);
+		/** The card at x over the front edge: its centre, distance and size, its lower edge clear of what is under it. */
+		const fit = (x) => {
+			const at = new THREE.Vector3(x, top + P.over, front);
+			let dist = at.distanceTo(eye), g = this.size(dist);
+			for (let i = 0; i < 3; i++) {
+				let under = top;
+				for (const k of keys) if (k.x1 > x - g.w / 2 && k.x0 < x + g.w / 2) under = Math.max(under, k.top);
+				const upY = Math.hypot(eye.x - at.x, eye.z - at.z) / Math.max(1e-6, at.distanceTo(eye)); // (facing the eyes: its up leans back; its height's vertical share)
+				at.y = under + P.over + upY * g.h / 2;
+				dist = at.distanceTo(eye); g = this.size(dist);
+			}
+			const d = at.clone().sub(eye), az = Math.atan2(-d.x, -d.z), el = Math.atan2(d.y, Math.hypot(d.x, d.z)), rect = wingRect(az, el, g.w, g.h, dist, 0);
+			return { at, dist, g, el, low: rect.el0, clear: !zone || !overlaps(rect, zone, WING.minMargin) };
+		};
+		let f = fit(0);
+		if (!f.clear || f.low < -THREE.MathUtils.degToRad(P.lowest)) {
+			// No room under the house: to the main-hand side, beside the keys, then outward until clear.
+			const side = xr.mainHand === 'left' ? -1 : 1;
+			const edge = keys.reduce((e, k) => (side > 0 ? Math.max(e, k.x1) : Math.min(e, k.x0)), 0);
+			for (let x = edge + side * (P.beside + f.g.w / 2); Math.abs(x) <= P.far; x += side * P.step) { f = fit(x); if (f.clear) break; }
+		}
+		this.group.position.copy(xr.rig.worldToLocal(S.localToWorld(f.at.clone())));
+		this.group.scale.setScalar(f.dist / PAUSE.AHEAD); // (the pill's words at the pause's 1.2°, whatever the distance)
+		this.group.lookAt(eyeW);
+		c.dist = f.dist; c.below = -THREE.MathUtils.radToDeg(f.el); c.lowest = -THREE.MathUtils.radToDeg(f.low); c.clear = f.clear;
+	}
+
+	/** The door and level keys on the plinth, as seen from above in its frame: [{ x0, x1, top }] (m). */
+	plinthKeys() {
+		const xr = this.xr, doll = xr.modes.dollhouse, S = xr.stage, out = [], box = new THREE.Box3(), p = new THREE.Vector3();
+		if (!doll?.doorGroup?.visible) return out;
+		for (const k of doll.doors.list) {
+			if (!k.group.visible) continue;
+			box.setFromObject(k.group);
+			if (box.isEmpty()) continue;
+			const r = { x0: Infinity, x1: -Infinity, top: -Infinity };
+			for (const x of [box.min.x, box.max.x]) for (const y of [box.min.y, box.max.y]) for (const z of [box.min.z, box.max.z]) {
+				S.worldToLocal(p.set(x, y, z));
+				r.x0 = Math.min(r.x0, p.x); r.x1 = Math.max(r.x1, p.x); r.top = Math.max(r.top, p.y);
+			}
+			out.push(r);
+		}
+		return out;
+	}
+
+	/** The house seen from eye (the stage's frame, looking along its forward): for the 2° margin. */
+	houseZoneIn(S, eye) {
+		const xr = this.xr;
+		if (!xr.model || xr.mode !== 'dollhouse') return null;
+		const box = xr.modes.dollhouse.houseBox(), pts = [];
+		for (const x of [box.min.x, box.max.x]) for (const y of [box.min.y, box.max.y]) for (const z of [box.min.z, box.max.z]) pts.push(S.worldToLocal(new THREE.Vector3(x, y, z)));
+		return zoneOf(new THREE.Box3().setFromPoints(pts), eye, 0);
+	}
+
 	/** The pill's size (m) at distance dist. */
 	size(dist) {
 		const g = this.pill.mesh.geometry.parameters, k = dist / PAUSE.AHEAD;
 		return { w: (g?.width ?? 0.4) * k, h: (g?.height ?? PAUSE.TIP_H) * k };
-	}
-
-	/** The house seen from the head (rig space), looking along yaw: for the 2° margin. */
-	houseZone(head, yaw) {
-		const xr = this.xr;
-		if (!xr.model || xr.mode !== 'dollhouse') return null;
-		const box = xr.modes.dollhouse.houseBox(), pts = [];
-		for (const x of [box.min.x, box.max.x]) for (const y of [box.min.y, box.max.y]) for (const z of [box.min.z, box.max.z]) pts.push(xr.rig.worldToLocal(new THREE.Vector3(x, y, z)));
-		return zoneOf(new THREE.Box3().setFromPoints(pts), head, yaw);
 	}
 
 	/** Its hand at 60%, beside the pill's right end, looping (in the world). */
