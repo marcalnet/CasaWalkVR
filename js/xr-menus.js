@@ -52,8 +52,9 @@ const CELLS = {
 	mainHand: { type: 'choice', id: 'mainHand', label: 'Main hand', options: [{ value: 'right', label: 'Right' }, { value: 'left', label: 'Left' }], value: 'right' }, // flips the wrist menu and the tool fan together
 	sound: sw('sound', 'Sound'), // on: the sound effects (a choice again when ambience comes, milestone H)
 	guide: GUIDE_CELL,
-	// The meter's units (build-215 asks C10 §1): "Metric" (cm or m, by length) or "Imperial" (feet and inches); a choice, since neither is "on".
-	units: { type: 'choice', id: 'units', label: 'Units', options: [{ value: 'cm', label: 'Metric' }, { value: 'ftin', label: 'Imperial' }], value: 'cm' },
+	// The meter's units (build-215 asks C10 §1): metric (cm or m, by length) or imperial (feet and inches); a choice, since neither is "on".
+	// Named by their symbols (build 247's B7, the user's decision): "m · cm" and "ft · in", what the labels will read.
+	units: { type: 'choice', id: 'units', label: 'Units', options: [{ value: 'cm', label: 'm · cm' }, { value: 'ftin', label: 'ft · in' }], value: 'cm' },
 	height: { type: 'choice', id: 'height', label: 'Height', options: HEIGHTS.map((h) => ({ value: h, label: h ? `${h.toFixed(1)} m` : 'Yours' })), value: 0 },
 };
 
