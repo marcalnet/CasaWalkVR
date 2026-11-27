@@ -14,6 +14,12 @@
 // where it was drawn (build 247's A1): strokes drawn at the scale model show
 // there only, never inside (at 1:1 they floated over the house like a cloud);
 // strokes drawn inside show in both places.
+// Strokes at the scale model are passing (build 247's B6, the user's
+// decision): each fades away, by transparency, FADE.KEEP after it was drawn,
+// over FADE.OUT, so the oldest go first; a photo keeps them only if taken
+// before. They share one mesh, each fading by its own vertices' alpha (one
+// draw call however many: 20 strokes in 10 s were 20 draw calls as meshes of
+// their own). Strokes inside stay, as before: one mesh for them all.
 
 import * as THREE from 'three';
 import { HOLD } from './hold.js';
@@ -27,6 +33,7 @@ const START_POINTS = 64; // a stroke's buffers start this big and double when fu
 const JUMP = 0.3; // metres: the nib moving more than this in a frame ends the stroke
 const AIM_DOT = 0.008, AIM_REACH = 20; // the aim dot: 8 mm across (in the world, to the eye); found within this (m)
 const RIG_JUMP = 0.1; // metres: the rig moving more than this in a frame (a teleport, a step) ends it
+export const FADE = { KEEP: 10, OUT: 1 }; // seconds: a stroke drawn at the scale model stays, then fades out (build 247's B6)
 
 export class MarkerTool {
 	/** xr: the XRExperience. */
@@ -41,17 +48,34 @@ export class MarkerTool {
 		this.held = null;
 		this.material = new THREE.MeshLambertMaterial({ color: MARKER_INK, name: 'ink' });
 		this._p = new THREE.Vector3(); this._q = new THREE.Vector3(); this._d = new THREE.Vector3(); this._u = new THREE.Vector3(); this._v = new THREE.Vector3(); this._up = new THREE.Vector3();
-		this.merged = { scale: null, inside: null }; // the finished strokes, one mesh per place they were drawn in
+		this.merged = { scale: null, inside: null }; // the finished strokes, one mesh per place they were drawn in (the scale model's fading by vertex alpha)
+		this.fadeMaterial = new THREE.MeshLambertMaterial({ color: MARKER_INK, name: 'ink-fading', vertexColors: true, transparent: true }); // (the vertex colour: white, its alpha the stroke's fade)
 		this.seq = 0; // (strokes in the order drawn, whatever their place: undo takes the last one you can see)
 	}
 
 	/** Where a stroke drawn now belongs: 'inside' (walk mode) or 'scale' (the scale model). */
 	place() { return this.xr.mode === 'walk' ? 'inside' : 'scale'; }
 
-	/** Each frame (the fan's update): the scale model's strokes show only at the scale model. */
-	fit() {
-		const m = this.merged.scale, show = this.xr.mode !== 'walk';
-		if (m) m.visible = show;
+	/**
+	 * Each frame (the fan's update): the scale model's strokes show only at the
+	 * scale model, and fade away FADE.KEEP after they were drawn (dt: the frame's seconds).
+	 */
+	fit(dt = 0) {
+		const show = this.xr.mode !== 'walk', m = this.merged.scale;
+		let gone = false, faded = false;
+		for (const t of this.strokes) {
+			if (t.place !== 'scale') continue;
+			t.age += dt;
+			const k = 1 - THREE.MathUtils.clamp((t.age - FADE.KEEP) / FADE.OUT, 0, 1);
+			if (k <= 0) { t.gone = gone = true; continue; }
+			if (k === t.alpha || !m) continue;
+			t.alpha = k; faded = true; // (its rings' alpha in the shared mesh)
+			const a = m.geometry.attributes.color;
+			for (let i = t.at * SIDES, end = (t.at + t.n) * SIDES; i < end; i++) a.array[i * 4 + 3] = k;
+		}
+		if (faded) m.geometry.attributes.color.needsUpdate = true;
+		if (gone) { this.strokes = this.strokes.filter((t) => !t.gone); this.rebuild('scale'); }
+		if (this.merged.scale) this.merged.scale.visible = show;
 		if (this.drawing?.place === 'scale') this.drawing.mesh.visible = show;
 	}
 
@@ -145,8 +169,9 @@ export class MarkerTool {
 		s.mesh.removeFromParent();
 		if (s.n >= 2) {
 			const n = s.n * SIDES * 3;
-			this.strokes.push({ n: s.n, pos: s.geo.attributes.position.array.slice(0, n), nor: s.geo.attributes.normal.array.slice(0, n), place: s.place, seq: this.seq++ });
-			this.rebuild(s.place);
+			const t = { n: s.n, pos: s.geo.attributes.position.array.slice(0, n), nor: s.geo.attributes.normal.array.slice(0, n), place: s.place, seq: this.seq++, age: 0, alpha: 1 };
+			this.strokes.push(t);
+			this.rebuild(t.place);
 		}
 		s.geo.dispose();
 	}
@@ -154,33 +179,15 @@ export class MarkerTool {
 	/** Rebuilds the mesh of one place's finished strokes ('scale' | 'inside'; both if none given): one draw call for them all. */
 	rebuild(place) {
 		if (!place) { this.rebuild('scale'); this.rebuild('inside'); return; }
-		const mine = this.strokes.filter((t) => t.place === place);
+		const mine = this.strokes.filter((t) => t.place === place), scale = place === 'scale';
 		const old = this.merged[place];
 		if (old) { old.removeFromParent(); old.geometry.dispose(); this.merged[place] = null; }
 		if (!mine.length) return;
-		const points = mine.reduce((a, t) => a + t.n, 0);
-		const pos = new Float32Array(points * SIDES * 3), nor = new Float32Array(points * SIDES * 3);
-		const idx = [];
-		let at = 0;
-		for (const t of mine) {
-			pos.set(t.pos, at * SIDES * 3); nor.set(t.nor, at * SIDES * 3);
-			const base = at * SIDES;
-			for (let i = 0; i < t.n - 1; i++) for (let k = 0; k < SIDES; k++) {
-				const a = base + i * SIDES + k, b = base + i * SIDES + (k + 1) % SIDES, c = a + SIDES, d = b + SIDES;
-				idx.push(a, c, b, b, c, d);
-			}
-			at += t.n;
-		}
-		const geo = new THREE.BufferGeometry();
-		geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-		geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
-		geo.setIndex(points * SIDES > 65535 ? new THREE.Uint32BufferAttribute(idx, 1) : new THREE.Uint16BufferAttribute(idx, 1));
-		geo.computeBoundingSphere();
-		const mesh = new THREE.Mesh(geo, this.material);
-		mesh.name = place === 'scale' ? 'strokes-scale' : 'strokes';
+		const mesh = new THREE.Mesh(strokesGeometry(mine, scale), scale ? this.fadeMaterial : this.material);
+		mesh.name = scale ? 'strokes-scale' : 'strokes';
 		this.xr.tools.annotations.add(mesh);
 		this.merged[place] = mesh;
-		this.fit();
+		if (scale) mesh.visible = this.xr.mode !== 'walk';
 	}
 
 	/** Adds a ring of the tube at model point p (reused vectors: nothing allocated). */
@@ -255,6 +262,39 @@ export class MarkerTool {
 			if (this.held?.isController && s.n % 6 === 0) xr.haptics.play(this.held, 'tick');
 		}
 	}
+}
+
+/**
+ * One geometry for finished strokes ({ n, pos, nor } each): their tubes, side
+ * by side; each stroke's first ring is noted (t.at). alpha: a white vertex
+ * colour with each stroke's alpha (t.alpha), for the scale model's fading.
+ */
+function strokesGeometry(list, alpha = false) {
+	const points = list.reduce((a, t) => a + t.n, 0);
+	const pos = new Float32Array(points * SIDES * 3), nor = new Float32Array(points * SIDES * 3);
+	const idx = [];
+	let at = 0;
+	for (const t of list) {
+		pos.set(t.pos, at * SIDES * 3); nor.set(t.nor, at * SIDES * 3);
+		t.at = at;
+		const base = at * SIDES;
+		for (let i = 0; i < t.n - 1; i++) for (let k = 0; k < SIDES; k++) {
+			const a = base + i * SIDES + k, b = base + i * SIDES + (k + 1) % SIDES, c = a + SIDES, d = b + SIDES;
+			idx.push(a, c, b, b, c, d);
+		}
+		at += t.n;
+	}
+	const geo = new THREE.BufferGeometry();
+	geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+	geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+	if (alpha) {
+		const col = new Float32Array(points * SIDES * 4).fill(1);
+		for (const t of list) for (let i = t.at * SIDES, end = (t.at + t.n) * SIDES; i < end; i++) col[i * 4 + 3] = t.alpha ?? 1;
+		geo.setAttribute('color', new THREE.BufferAttribute(col, 4).setUsage(THREE.DynamicDrawUsage));
+	}
+	geo.setIndex(points * SIDES > 65535 ? new THREE.Uint32BufferAttribute(idx, 1) : new THREE.Uint16BufferAttribute(idx, 1));
+	geo.computeBoundingSphere();
+	return geo;
 }
 
 /** The triangle list of a tube of `points` rings (SIDES each). */

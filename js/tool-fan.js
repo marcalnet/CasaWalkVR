@@ -207,7 +207,7 @@ export class ToolFan {
 			}
 		}
 		this.meter.fit(); // (the measured lines keep their size to the eye whatever the zoom)
-		this.marker.fit(); // (the scale model's strokes never show inside: build 247's A1)
+		this.marker.fit(dt); // (the scale model's strokes never show inside, and fade away: build 247's A1 and B6)
 	}
 
 	/**
