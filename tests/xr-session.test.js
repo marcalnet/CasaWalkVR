@@ -2004,6 +2004,8 @@ test('sticky tools, bare hands (build 215, C1 and C2): the pinch is the trigger 
 	let shots = 0;
 	x.capturePhoto = () => { shots++; };
 	x.tools.take(cam, c);
+	const own = x.tools.placeHold.bind(x.tools);
+	x.tools.placeHold = (h, dt) => c.touch.tracked ? true : own(h, dt); // (no joints here: the test moves the hold group itself, standing in for the hold frame; lost, the real path)
 	const sel = c.touch.select, pinch = () => { sel.down = true; x.tools.update(1 / 72); sel.down = false; sel.up = true; x.tools.update(1 / 72); sel.up = false; };
 	// (The hold group, where the fan puts it: by the dock first, then far from it.)
 	c.hold.position.copy(x.rig.worldToLocal(fan.dockAt().add(new THREE.Vector3(0.05, 0, 0))));
@@ -2083,6 +2085,28 @@ test('bringing a tool home with the fan hand\'s tip close by: the magnet takes i
 	frame();
 	toolTo(place().add(new THREE.Vector3(0, 0, 0.06)));
 	assert.ok(!x.tools.held, 'it goes home, the other tip close by');
+});
+
+// Stale input, S4 (the emulator's late run): at an input switch the new bare hand's hold frame was still where an earlier hold
+// left it, near the tool's own place, and the armed magnet sent the tool home. Only a tool a fresh source placed this frame
+// counts: a controller out of sight, or a hand not yet placing it, never fires the magnet.
+test('the magnet acts only on a tool a fresh hand placed: a lost controller at its place keeps it; seen again, it goes home', async () => {
+	const { x, frame, hands } = await setup();
+	const fan = x.fan, meter = fan.meter, c = hands.right;
+	hands.left.grip.visible = c.grip.visible = true;
+	hands.left.grip.position.set(-0.45, 1.2, -0.3);
+	c.ray.position.set(0.3, 1.2, -0.35); c.grip.position.copy(c.ray.position);
+	for (let i = 0; i < 30; i++) frame();
+	x.tools.take(meter, c); frame(); frame();
+	assert.equal(x.tools.held.mode, 'use', 'away from the fan: in use (the magnet armed)');
+	const place = () => fan.restWorld(fan.slots.findIndex((s) => s.name === 'meter'));
+	const lose = (on) => { const own = x.input.update.bind(x.input); x.input.update = (...a) => { const r = own(...a); c.lost = on; return r; }; };
+	lose(true);
+	for (let i = 0; i < 3; i++) { c.ray.position.add(x.rig.worldToLocal(place().add(new THREE.Vector3(0, 0, 0.04))).sub(x.rig.worldToLocal(meter.object.getWorldPosition(new THREE.Vector3())))); c.grip.position.copy(c.ray.position); frame(); }
+	assert.ok(x.tools.held?.tool === meter, 'lost (its pose only estimated) at its own place: still held');
+	assert.ok(x.tools.placedHeld() === null, 'not placed by a fresh source');
+	lose(false); frame(); frame();
+	assert.ok(!x.tools.held, 'seen again at its place: home');
 });
 
 test('the plinth\'s distance (build 215, C6): its front edge 45 cm from where you stand, a model at most 1.2 m across, all of it below the eyes, 45° down and 45° across at most, the same standing or seated; the doors and levels 3 cm or more in front of the plinth', async () => {

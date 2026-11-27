@@ -59,7 +59,7 @@ export class ToolSystem {
 	take(tool, c) {
 		if (this.held) this.putBack();
 		this.held = { tool, c, hold: 0, fired: true, source: c.source, side: c.handedness,
-			mode: 'dock', magnet: { armed: false }, pressed: false, lostT: 0 }; // (every take starts in dock mode: js/hold.js; source, side: whose it is, for a switch of input)
+			mode: 'dock', magnet: { armed: false }, pressed: false, lostT: 0, placed: false }; // (every take starts in dock mode: js/hold.js; source, side: whose it is, for a switch of input)
 		this.held.buttons = ['trigger', ToolSystem.secondKey(c)]; // (the controller model lights these: js/controller-model.js)
 		tool.take?.(c);
 	}
@@ -111,11 +111,14 @@ export class ToolSystem {
 		if (!h) return;
 		if (h.c.source !== h.source && !this.followSwitch(h)) return;
 		const { tool, c } = h, s = c.state, key = ToolSystem.secondKey(c);
-		if (c.isHand) this.placeHold(h, dt);
+		// Placed this frame by a fresh source: a bare hand's hold frame from its joints, or a controller in sight. Only then
+		// do its place's rules act (the mode below, the fan's magnet): a pose not known to be fresh (a hand just arrived, its
+		// hold frame still where an earlier hold left it; a controller out of sight) never sends it home (stale input, S4).
+		h.placed = c.isHand ? this.placeHold(h, dt) : !!c.source && !c.lost;
 		// The mode, from the held tool's distance to the dock's middle.
 		const dock = this.xr.fan?.dockAt(this._dock ??= new THREE.Vector3());
 		const was = h.mode;
-		if (tool.object) h.mode = dock ? nextMode(h.mode, tool.object.getWorldPosition(this._at ??= new THREE.Vector3()).distanceTo(dock)) : 'use'; // (no fan shown: no dock)
+		if (tool.object && h.placed) h.mode = dock ? nextMode(h.mode, tool.object.getWorldPosition(this._at ??= new THREE.Vector3()).distanceTo(dock)) : 'use'; // (no fan shown: no dock)
 		if (h.mode !== was) {
 			if (h.mode === 'use') { // (the tool switches on and glows, js/tool-glow.js: one soft tick, and a light tick in a controller's hand: build-215 asks C10 §5)
 				if (this.xr.soundLevel !== 'off') this.xr.sound.play('tick', 0.35);
@@ -160,7 +163,8 @@ export class ToolSystem {
 			if (h.tool.object) h.tool.object.visible = false;
 			return false;
 		}
-		h.c = next; h.source = next.source; h.lostT = 0; h.faded = false;
+		h.c = next; h.source = next.source; h.lostT = 0; h.faded = false; h.placed = false;
+		if (next.isHand && h.tool.object) h.tool.object.visible = false; // (hidden until the new hand's hold frame places it: never drawn where an old hold left it)
 		h.fired = true; // (a second button already down is not the tool's)
 		h.buttons = ['trigger', ToolSystem.secondKey(next)];
 		h.tool.take?.(next, true);
@@ -176,7 +180,7 @@ export class ToolSystem {
 	 */
 	placeHold(h, dt) {
 		const xr = this.xr, c = h.c, input = xr.input, o = h.tool.object, hold = c.hold;
-		if (!hold) return;
+		if (!hold) return false;
 		const shape = c.gesture?.shape;
 		const wrist = c.touch.tracked && input.joint(c, 'wrist', this._w ??= new THREE.Vector3());
 		const knuckle = wrist && input.joint(c, 'middle-finger-phalanx-proximal', this._k ??= new THREE.Vector3());
@@ -189,7 +193,7 @@ export class ToolSystem {
 			hold.position.copy(parent.worldToLocal(f.position));
 			hold.quaternion.copy(parent.getWorldQuaternion(this._pq ??= new THREE.Quaternion()).invert().multiply(f.quaternion));
 			if (!o.visible || h.faded) { o.visible = true; h.faded = false; if (!this.xr.fan?.slots.find((s) => s.tool === h.tool)?.spring) o.scale.setScalar(1); }
-			return;
+			return true;
 		}
 		h.lostT += dt;
 		if (h.lostT > STICK.LOST_HOLD) {
@@ -198,6 +202,18 @@ export class ToolSystem {
 			o.visible = k > 0;
 			h.faded = true;
 		}
+		return false;
+	}
+
+	/**
+	 * The held tool, if a fresh source placed it and still holds it (else
+	 * null): what the fan's magnet may act on. (The fan runs before the tools
+	 * each frame, so this frame's freshness is checked here too: a controller
+	 * lost, a hand untracked or a source switched this frame never counts.)
+	 */
+	placedHeld() {
+		const h = this.held, c = h?.c;
+		return h?.placed && c.source === h.source && (c.isHand ? c.touch.tracked : !c.lost) ? h : null;
 	}
 
 	/** A press in progress ends (Meta's menu over the app: the stale-input checks, S6): a stroke stops, nothing is made. */

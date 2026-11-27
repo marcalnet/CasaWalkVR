@@ -237,7 +237,7 @@ export class ToolFan {
 		}
 		// The magnet (js/hold.js): an armed tool near its own place shows its ghost there, and within reach of it goes back.
 		for (const s of this.slots) { s.outline.visible = false; s.ghostOn = false; }
-		if (held && this.alpha > 0.5) {
+		if (held && this.alpha > 0.5 && xr.tools.placedHeld()) { // (only a tool a fresh hand placed: never one where a switch or a loss left it)
 			const i = this.slots.findIndex((s) => s.tool === held.tool);
 			if (i >= 0) {
 				const m = magnetStep(held.magnet ??= { armed: false }, held.mode, held.tool.object.getWorldPosition(at).distanceTo(this.restWorld(i, this._at2 ??= new THREE.Vector3())));
