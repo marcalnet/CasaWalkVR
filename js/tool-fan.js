@@ -245,7 +245,7 @@ export class ToolFan {
 				if (track.slot !== i) { track.slot = i; track.path.reset(); }
 				track.t += dt;
 				track.path.push(track.t, xr.rig.worldToLocal((this._at3 ??= new THREE.Vector3()).copy(tool))); // (in the room: a stick walk or turn moves nothing)
-				const m = magnetStep(held.magnet ??= { armed: false }, held.mode, tool.distanceTo(place), { rests: this.mode === 'home' && !this.gliding && !this.flight, still: track.path.still() }); // (only the person brings it home: js/hold.js)
+				const m = magnetStep(held.magnet ??= { armed: false }, held.mode, tool.distanceTo(place), { rests: !!this.rested && !this.flight, still: track.path.still() }); // (only the person brings it home: js/hold.js)
 				this.slots[i].outline.visible = OUTLINE_SHOWN && m.outline;
 				this.slots[i].ghostOn = m.outline;
 				if (m.fire) { xr.tools.putBack(); if (xr.soundLevel !== 'off') xr.sound.play('tick', 0.6); }
@@ -365,6 +365,7 @@ export class ToolFan {
 			dampTowards(this.pos, this.vel, target, dt);
 			if (this.mode === 'home' && this.pos.distanceTo(target) < 0.01) this.gliding = false;
 		} else { this.pos.copy(target); this.vel.set(0, 0, 0); }
+		this.rested = this.pos.distanceTo(target) < 0.02; // (arrived where it is going, at home or at the edge: the magnet acts only then, js/hold.js)
 	}
 
 	/** Moves a fan middle outward (along `outward`) until no tool rests within KEYS_CLEAR of the main hand's keys. */
@@ -521,7 +522,7 @@ export class ToolFan {
 		this.ruleOn = false;
 		this.target = this.mem = null;
 		this.fanBusy = false;
-		this.pos = this.vel = null; this.mode = this.was = null; this.gliding = false; this.reach = false; this.lost = 0;
+		this.pos = this.vel = null; this.mode = this.was = null; this.gliding = false; this.rested = false; this.reach = false; this.lost = 0;
 	}
 }
 

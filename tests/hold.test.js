@@ -34,19 +34,20 @@ test('the magnet: armed only once the tool has been in use mode; fires within 12
 	assert.deepEqual(magnetStep(s, 'dock', 0.12), { fire: true, outline: true }, 'within 12.5 cm of its own place: it goes back');
 });
 
-// The Tester and the Designer, 27 Nov (S4's late run): the magnet is the person putting a tool back. While the fan isn't
-// resting (gliding, at an edge, in flight) a tool within reach is waived until it leaves; a still tool its place comes onto
-// is waived too. A moving tool (brought in alone, or both hands meeting) goes home, however the place moves meanwhile.
-test('the magnet: only the person brings a tool home: the fan not resting, or its place coming onto a still tool, never fires it', () => {
+// The Tester and the Designer, 27 Nov (S4's late run, then checklist 21e): the magnet is the person putting a tool back.
+// It acts only while the fan rests; a still tool its place comes onto (the fan gliding onto it) is waived until it leaves.
+// A moving tool (brought in alone, or both hands meeting while the fan glides up to it) goes home once the fan rests.
+test('the magnet: only the person brings a tool home: the fan not resting holds it off; its place coming onto a still tool never fires it', () => {
 	const s = { armed: false };
 	magnetStep(s, 'use', 0.6);
-	assert.deepEqual(magnetStep(s, 'use', 0.08, { rests: false }), { fire: false, outline: false }, 'the fan gliding onto it: nothing, no ghost');
-	assert.deepEqual(magnetStep(s, 'use', 0.05), { fire: false, outline: false }, 'the glide over, resting on it: still nothing (waived)');
-	assert.deepEqual(magnetStep(s, 'use', 0.2), { fire: false, outline: true }, 'out of reach again: the outline');
-	assert.deepEqual(magnetStep(s, 'use', 0.1, { still: true }), { fire: false, outline: false }, 'the place came onto the still tool: waived');
+	assert.deepEqual(magnetStep(s, 'use', 0.08, { rests: false, still: true }), { fire: false, outline: false }, 'the fan gliding onto the still tool: nothing, no ghost');
+	assert.deepEqual(magnetStep(s, 'use', 0.05, { still: true }), { fire: false, outline: false }, 'the glide over, resting on it: still nothing (waived)');
 	assert.deepEqual(magnetStep(s, 'use', 0.05, { still: false }), { fire: false, outline: false }, 'then moved within reach: still waived until it leaves');
-	magnetStep(s, 'use', 0.2);
+	assert.deepEqual(magnetStep(s, 'use', 0.2), { fire: false, outline: true }, 'out of reach again: the outline');
 	assert.deepEqual(magnetStep(s, 'use', 0.1, { still: false }), { fire: true, outline: true }, 'brought in (moving, however the place moves): home');
+	const u = { armed: true };
+	assert.deepEqual(magnetStep(u, 'use', 0.1, { rests: false, still: false }), { fire: false, outline: false }, 'brought in while the fan hand rises (gliding): held off');
+	assert.deepEqual(magnetStep(u, 'use', 0.06, { still: false }), { fire: true, outline: true }, 'the fan rests: home (checklist 21e, both hands meeting)');
 	const t = { armed: true };
 	assert.deepEqual(magnetStep(t, 'use', 0.3, { rests: false }), { fire: false, outline: false }, 'not resting: no ghost either');
 });

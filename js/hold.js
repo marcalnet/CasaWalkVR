@@ -47,15 +47,17 @@ export function nextMode(mode, dist) {
 /**
  * The magnet, one frame: s { armed, waived, inside } (armed once in use mode
  * since the take); mode this frame; dist the held tool's distance to its own
- * place (m); rests: the fan resting at home over its hand (not gliding, not
- * waiting at an edge, not flying in the main-hand switch); still: the tool
+ * place (m); rests: the fan arrived where it is going, at home over its
+ * hand or waiting at the centre's edge (not on its way there, not flying in
+ * the main-hand switch); still: the tool
  * itself moved less than STILL_MOVE in the last STILL_T (stillness(), in
  * seconds, not frames).
  * The magnet is the person putting the tool back (the Tester and the
- * Designer, 27 Nov): within reach while the fan isn't resting, or entering
- * the reach while the tool was still (its place came to it), the tool is
- * waived until it leaves the reach again. How the place moves (the head
- * turning, the fan hand coming to meet it) never matters: both hands
+ * Designer, 27 Nov): it acts only while the fan rests (gliding, it waits
+ * for the next frame that rests), and a tool that entered the reach still
+ * (its place came to it: the fan gliding onto it, or its hand sweeping past)
+ * is waived until it leaves the reach again. How the place moves (the head
+ * turning, the fan hand rising to meet it) never matters: both hands
  * meeting is a putting back. Returns { fire (it goes back now), outline
  * (its place shows its outline) }.
  */
@@ -63,7 +65,7 @@ export function magnetStep(s, mode, dist, { rests = true, still = false } = {}) 
 	if (mode === 'use') s.armed = true;
 	if (dist >= HOLD.MAGNET) { s.waived = false; s.inside = false; } // (out of reach: the next approach counts)
 	else {
-		if (!rests || (!s.inside && still)) s.waived = true; // (within reach by the fan's doing: not a putting back)
+		if (!s.inside && still) s.waived = true; // (it came within reach still: the place came to it, not a putting back)
 		s.inside = true;
 	}
 	const on = !!s.armed && rests && !s.waived;

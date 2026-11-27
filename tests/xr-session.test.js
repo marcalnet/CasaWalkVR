@@ -2126,6 +2126,11 @@ test('the fan glides onto an armed tool: no put-back, not even once it rests the
 	l.grip.position.copy(centre); for (let i = 0; i < 120; i++) frame(); // (the fan glides to the edge, onto the meter, and rests)
 	assert.ok(at().distanceTo(place()) < 0.125, `its place came within reach (${at().distanceTo(place()).toFixed(3)} m)`);
 	assert.ok(x.tools.held?.tool === meter, 'the fan came to it: still held');
+	c.ray.position.x += 0.3; c.grip.position.copy(c.ray.position); for (let i = 0; i < 10; i++) frame(); // (out of reach)
+	for (let k = 0; k < 4; k++) { c.ray.position.add(x.rig.worldToLocal(place().add(new V(0, 0, 0.05))).sub(x.rig.worldToLocal(at()))); c.grip.position.copy(c.ray.position); frame(); }
+	for (let i = 0; i < 10 && x.tools.held; i++) frame();
+	assert.equal(fan.mode, 'edge');
+	assert.ok(!x.tools.held, 'brought back by the person to the tools waiting at the edge: home (checklist 21e)');
 });
 
 test('a two-handed put-back: the fan hand rises to meet the armed tool, faster than the tool moves, the fan resting: it goes home (the Tester, 27 Nov)', async () => {
