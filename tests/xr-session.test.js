@@ -2109,6 +2109,25 @@ test('the magnet acts only on a tool a fresh hand placed: a lost controller at i
 	assert.ok(!x.tools.held, 'seen again at its place: home');
 });
 
+// Build 247's A2 (the Tester's review of the probe): what a wall label's probe found is kept on its measurement, and one label
+// is probed a frame, so a frame never casts more than 5 rays, not even as a zoom redraws every label.
+test('wall labels: at most one label probed a frame (5 rays), a new one first; a redraw (a zoom) keeps what was found', async () => {
+	const { x } = await setup();
+	const m = x.fan.meter, n = new THREE.Vector3(0, 0, 1);
+	for (let i = 0; i < 10; i++) m.addLine({ a: { x: i * 0.3, y: 1, z: 0 }, b: { x: i * 0.3 + 0.2, y: 1, z: 0 }, label: `${i} m` }, 0, n);
+	const own = THREE.Raycaster.prototype.intersectObjects;
+	let rays = 0;
+	THREE.Raycaster.prototype.intersectObjects = function (...a) { rays++; return own.apply(this, a); };
+	try {
+		const per = [];
+		for (let i = 0; i < 12; i++) { rays = 0; m.fit(); per.push(rays); }
+		assert.ok(Math.max(...per) <= 5 && per[0] === 5, `rays a frame: ${per}`);
+		assert.ok(m.marks.every((k) => k.clear !== undefined), 'each label probed within 10 frames');
+		m.redraw(); rays = 0; m.fit();
+		assert.ok(rays <= 5 && m.marks.every((k) => k.clear !== undefined), 'a redraw keeps every finding (one label in turn again)');
+	} finally { THREE.Raycaster.prototype.intersectObjects = own; }
+});
+
 test('the plinth\'s distance (build 215, C6): its front edge 45 cm from where you stand, a model at most 1.2 m across, all of it below the eyes, 45° down and 45° across at most, the same standing or seated; the doors and levels 3 cm or more in front of the plinth', async () => {
 	const { PLINTH_FRONT_GAP, PLINTH_MARGIN } = await import('../js/xr-scene.js'), { DOLLHOUSE_SIZE } = await import('../js/xr.js');
 	assert.deepEqual([PLINTH_FRONT_GAP, DOLLHOUSE_SIZE], [0.45, 1.2]);

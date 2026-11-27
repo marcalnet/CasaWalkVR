@@ -69,8 +69,10 @@ const LABEL_LIFT = 0.10; // metres, to the eye: a label's lower edge over its li
 const LABEL_CLEAR = 0.01, LABEL_PULL = 0.05; // metres, to the eye
 // What stands further out than the measured surface (a thicker wall on the storey above, eaves, a cabinet on the wall: the
 // Tester's A2 retest, the top corners behind the upper storey's face) is found by a short probe back along the normal from
-// each corner and the middle, at most LABEL_PROBE (model metres) out; the label clears it too. A new label is probed at once,
-// then one label a frame in turn (at most 5 rays a frame).
+// each corner and the middle, at most LABEL_PROBE (model metres) out; the label clears it too. One label is probed a frame
+// (at most 5 rays): a new one first (until then it stands at its surface's offset alone), else each in turn. What a probe
+// found is kept on its measurement, so a redraw (a zoom) probes nothing again. A canopy or balcony over the line can push its
+// label up to LABEL_PROBE out in front of it: accepted, the label belongs to its line.
 const LABEL_PROBE = 0.5;
 const SAME_SURFACE = 0.7; // the two ends' normals' dot product: one surface
 // A label's text, as seen (the Designer's angular cap, after the Tester's C4 review: at the scale model a 20 cm label covered the
@@ -238,7 +240,7 @@ export class LaserMeter {
 			this.linesMesh.name = 'measurements';
 			a.add(this.linesMesh);
 		}
-		this.labels.set(shown.map((k) => ({ text: k.text, at: k.a.clone().add(k.b).multiplyScalar(0.5), n: k.n ?? null })));
+		this.labels.set(shown.map((k) => ({ text: k.text, at: k.a.clone().add(k.b).multiplyScalar(0.5), n: k.n ?? null, mark: k }))); // (mark: keeps its probe's finding, LABEL_PROBE)
 		if (this.labels.mesh.parent !== a) a.add(this.labels.mesh);
 	}
 
@@ -344,7 +346,7 @@ class LabelLayer {
 		this._r = new THREE.Vector3(); this._u = new THREE.Vector3(); this._m = new THREE.Matrix4(); this._e = new THREE.Vector3();
 	}
 
-	/** The labels: [{ text, at (model space), n (the surface's normal, or null) }] (the oldest give way past LABEL_SLOTS). */
+	/** The labels: [{ text, at (model space), n (the surface's normal, or null), mark (its measurement, which keeps the probe's finding) }] (the oldest give way past LABEL_SLOTS). */
 	set(items) {
 		this.items = items.slice(-LABEL_SLOTS);
 		const ctx = this.canvas?.getContext('2d');
@@ -382,14 +384,16 @@ class LabelLayer {
 		const eyeIn = (this._eyeIn ??= new THREE.Vector3()).copy(eye).applyMatrix4(inv), off = this._off ??= new THREE.Vector3();
 		const pos = this.mesh.geometry.attributes.position.array, e = this._e;
 		const targets = xr.targets?.().pointable;
-		this.probeAt = ((this.probeAt ?? -1) + 1) % this.items.length; // (the label probed again this frame)
+		const fresh = this.items.findIndex((it) => it.n && it.mark?.clear === undefined); // (a new label first; else each in turn)
+		const probe = fresh >= 0 ? fresh : (this.probeAt = ((this.probeAt ?? -1) + 1) % this.items.length);
 		this.items.forEach((it, i) => {
 			const c = it.at, s = labelScale(at.copy(c).applyMatrix4(parent.matrixWorld).distanceTo(eye), xr.mode);
 			const h = LABEL_H * s * k, w = h * SLOT[0] / SLOT[1], lift = LABEL_LIFT * s * k;
 			if (it.n) {
 				off.copy(it.n).multiplyScalar(labelOffset(it.n, r, u, w, h, lift)); // (no corner behind its own surface's plane)
-				if (targets && (it.clear === undefined || i === this.probeAt)) it.clear = this.standOut(it, c, off, w, h, lift, k, parent, targets);
-				off.addScaledVector(it.n, (it.clear ?? 0) + LABEL_CLEAR * s * k); // (and clear of what stands out further: see LABEL_CLEAR, LABEL_PROBE)
+				const mark = it.mark ?? it;
+				if (targets && i === probe) mark.clear = this.standOut(it, c, off, w, h, lift, k, parent, targets);
+				off.addScaledVector(it.n, (mark.clear ?? 0) + LABEL_CLEAR * s * k); // (and clear of what stands out further: see LABEL_CLEAR, LABEL_PROBE)
 			} else off.subVectors(eyeIn, c).setLength(Math.min(LABEL_PULL * s * k, eyeIn.distanceTo(c) / 2)); // (towards the eyes)
 			for (const [j, sx, sy] of [[0, -1, -1], [1, 1, -1], [2, 1, 1], [3, -1, 1]]) {
 				e.copy(c).add(off).addScaledVector(r, sx * w / 2).addScaledVector(u, sy * h / 2 + h / 2 + lift); // (its lower edge LABEL_LIFT over the line's middle, scaled with it)
