@@ -478,11 +478,22 @@ test('the simpler tools (the user\'s decision, 27 Nov 2026; build-215 asks C10):
 	for (let i = 0; i < 30; i++) frame();
 	assert.ok(cam.on && cam.guide.group.visible && (!cam.target || cam.screen.material.color.getHex() === 0xffffff), 'on: the frame out, the screen showing the view (in a browser: its picture; Node has no render target)');
 	const glow = x.glow.glows.get(cam);
-	assert.ok(glow.mesh.visible && glow.mesh.material.uniforms.strength.value > 0.25 && glow.mesh.material.blending === THREE.AdditiveBlending && glow.mesh.material.side === THREE.BackSide && !glow.mesh.material.depthWrite && x.photoHidden.has(glow.mesh), 'it glows: a back-face rim, additive, no depth write, never in photos');
+	assert.ok(glow.mesh.visible && glow.mesh.material.uniforms.strength.value >= 0.55 - 1e-6 && glow.mesh.material.blending === THREE.NormalBlending && glow.mesh.material.side === THREE.BackSide && !glow.mesh.material.depthWrite && x.photoHidden.has(glow.mesh), 'it glows: a back-face rim, normal blending (build 247\'s C2: additive vanished on white), no depth write, never in photos');
+	{ // (build 247's C2: the halo behind it, turned to you, 1.6x its longest side; its own surface tinted orange; never in photos)
+		const { GLOW } = await import('../js/tool-glow.js');
+		const h = glow.halo, eye = x.headWorld(), at = cam.object.localToWorld(glow.centre.clone());
+		assert.ok(h.visible && x.photoHidden.has(h) && h.material.depthTest && h.material.blending === THREE.NormalBlending, 'the halo: shown, depth tested, normal blending, never in photos');
+		assert.ok(h.position.distanceTo(eye) > at.distanceTo(eye), 'behind the tool, as seen');
+		assert.ok(Math.abs(h.scale.x - glow.across) < 1e-6 && glow.across > 0.15 && glow.across < 0.23, `about 19 cm across for the camera (${(glow.across * 100).toFixed(1)} cm)`);
+		assert.ok(glow.tinted.length > 0 && glow.tinted.every((m) => m.emissive.r > 0), 'its own surface tinted');
+		const other = x.fan.meter.object.getObjectByProperty('isMesh', true);
+		assert.ok(!glow.tinted.includes(other.material) && other.material.emissive?.r === 0, 'the other tools never tinted');
+		assert.ok(GLOW.WIDTH.camera === 0.006 && GLOW.WIDTH.marker === 0.004 && GLOW.POWER === 1.5, 'a 6 mm rim (the marker 4 mm), exponent 1.5');
+	}
 	// Back to the dock: the glow fades out in 0.3 s, the screen goes dark again.
 	moveTo(fan.restWorld(0).add(new THREE.Vector3(0, 0, 0.05)));
 	for (let i = 0; i < 30; i++) frame();
-	assert.ok(!glow.mesh.visible && !cam.screen.material.map, 'back in the dock: no glow, the screen dark');
+	assert.ok(!glow.mesh.visible && !glow.halo.visible && glow.tinted.every((m) => m.emissive.r === 0) && !cam.screen.material.map, 'back in the dock: no glow, no halo, no tint, the screen dark');
 	x.sound.play = play; x.haptics.play = feel;
 	// The meter: in the dock no beam, no dot, "—"; in use, the beam.
 	x.tools.take(meter, c); frame(); frame();
@@ -2251,18 +2262,18 @@ test('the meter\'s units are a Settings choice (build-215 asks C10 §1): General
 	meter.clear();
 });
 
-test('the glow over time (build-215 asks C10 §5): up to 100% in 0.15 s, settling to 35% in 0.6 s, breathing ±7% over 3 s; out in 0.3 s; a shell pushed out from the body, the screens left out', async () => {
+test('the glow over time (build 247\'s C2): up to 100% in 0.15 s, then a pulse between 55% and 85% over 1.6 s; out in 0.3 s; a shell pushed out 6 mm from the body, the screens left out', async () => {
 	const { glowAt, GLOW, shellOf } = await import('../js/tool-glow.js');
 	assert.equal(glowAt(-1), 0);
-	assert.ok(Math.abs(glowAt(0.075) - 0.5) < 1e-9 && Math.abs(glowAt(0.15) - 1) < 1e-9, 'the swell');
-	assert.ok(Math.abs(glowAt(0.15 + 0.6) - GLOW.REST) < 1e-9, 'settled at 35%');
-	const breath = [...Array(60).keys()].map((i) => glowAt(0.75 + i * 0.05));
-	assert.ok(Math.max(...breath) <= 0.42 + 1e-9 && Math.min(...breath) >= 0.28 - 1e-9 && Math.max(...breath) > 0.41, 'breathing ±7%');
-	assert.ok(Math.abs(glowAt(-1, { out: 0.15, from: 0.35 }) - 0.175) < 1e-9 && glowAt(-1, { out: 0.3, from: 1 }) === 0, 'out in 0.3 s');
+	assert.ok(Math.abs(glowAt(0.075) - 0.5) < 1e-9 && glowAt(0.1499) > 0.99, 'the swell: 0 to 1 in 0.15 s');
+	const pulse = [...Array(80).keys()].map((i) => glowAt(0.15 + i * 0.02));
+	assert.ok(Math.abs(Math.max(...pulse) - 0.85) < 1e-3 && Math.abs(Math.min(...pulse) - 0.55) < 1e-3, 'the pulse: 55% to 85%');
+	assert.ok(Math.abs(glowAt(0.15 + 1.6) - 0.85) < 1e-9 && Math.abs(glowAt(0.15 + 0.8) - 0.55) < 1e-9, 'from 85%, over 1.6 s');
+	assert.ok(Math.abs(glowAt(-1, { out: 0.15, from: 0.8 }) - 0.4) < 1e-9 && glowAt(-1, { out: 0.3, from: 1 }) === 0, 'out in 0.3 s');
 	const { buildCamera, buildMeter } = await import('../js/tool-models.js');
 	const cam = buildCamera(), shell = shellOf(cam, GLOW.WIDTH.camera);
 	const box = new THREE.Box3().setFromObject(cam), sb = new THREE.Box3().setFromBufferAttribute(shell.geometry.attributes.position);
-	assert.ok(Math.abs(sb.max.x - box.max.x - 0.003) < 0.0015, `about 3 mm out (${((sb.max.x - box.max.x) * 1000).toFixed(1)} mm)`);
+	assert.ok(Math.abs(sb.max.x - box.max.x - 0.006) < 0.002, `about 6 mm out (${((sb.max.x - box.max.x) * 1000).toFixed(1)} mm)`);
 	const meter = buildMeter(), screen = new THREE.Mesh(new THREE.PlaneGeometry(0.03, 0.06)); screen.name = 'meter-screen'; meter.add(screen);
 	const n = (o) => { let k = 0; o.traverse((m) => { if (m.isMesh && m.name.startsWith(`${o.name}:`)) k += m.geometry.attributes.position.count; }); return k; };
 	assert.ok(shellOf(meter, GLOW.WIDTH.meter).geometry.attributes.position.count <= n(meter), 'the body only: the screen is a mesh of its own, left out');

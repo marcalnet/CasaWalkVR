@@ -1541,7 +1541,9 @@ check('back from walking: eyes at 1.89 m again, gallery shown, lasers on', Math.
 			d.quaternion.set(q.x, q.y, q.z, q.w);
 		}, to);
 		// (Away from the fan first: near it, in dock mode, the trigger does nothing: build 215's C1.)
-		await page.evaluate(() => { window.__device.controllers.right.position.set(0.2, 1.3, -0.35); }); await frames(30);
+		// (0.3 m right: out of the left controller's reach of its keys, 0.35 m; since build 247's B4 the meter, on the fan's inner
+		// side, is taken nearer the left controller, and at 0.2 m the keys were rightly still held within its reach.)
+		await page.evaluate(() => { window.__device.controllers.right.position.set(0.3, 1.3, -0.35); }); await frames(30);
 		// The Tester's C8 finding: the right controller back on its side after taking from the fan, its keys are over it within 0.5 s
 		// (they froze mid-glide beside the left controller, in the middle of the view).
 		const keysBack = await page.evaluate(() => { const x = window.__casawalk.xr, k = x.ui.wrist, V = k.pos.constructor; return { mode: k.mode, area: x.areas.hands[x.input.controllers.indexOf(k.holder)], settled: k.settled, off: +k.pos.distanceTo(k.anchorOf(k.holder, new V())).toFixed(3), reach: k.reach }; });
@@ -1610,10 +1612,11 @@ check('back from walking: eyes at 1.89 m again, gallery shown, lasers on', Math.
 	check('the street camera is taken (the meter goes back); its viewfinder shows the view through the lens', cam.tool === 'camera' && cam.meterBack && cam.frames > 0 && cam.fov === 53.1, JSON.stringify(cam));
 	await shot('camera-held');
 	check('no instruction tag on the camera for now (build 247\'s B1)', await page.evaluate(() => !window.__casawalk.xr.fan.camera.object.getObjectByName('camera-tag')));
-	// Build-215 asks C10 §5: held in use mode the camera switches on and glows: a rim (one mesh, no children: one draw call an eye), never in photos.
+	// Build 247's C2: held in use mode the camera switches on and glows: a halo behind it and a rim (two meshes, no children:
+	// two draw calls an eye), its surface tinted, never in photos.
 	{
-		const glow = await page.evaluate(() => { const x = window.__casawalk.xr, g = x.glow.glows.get(x.fan.camera); return { mode: x.tools.held?.mode, shown: !!g?.mesh?.visible, k: +(g?.mesh?.material.uniforms.strength.value ?? 0).toFixed(2), photo: x.photoHidden.has(g?.mesh), one: g?.mesh?.isMesh && g.mesh.children.length === 0, screen: x.fan.camera.screen.material.color.getHex() === 0xffffff && !!x.fan.camera.screen.material.map }; });
-		check('held in use mode, the camera switches on (its screen shows the view) and glows: a rim (35% or so), one mesh, never in photos (build-215 asks C10 §5)', glow.mode === 'use' && glow.shown && glow.k >= 0.25 && glow.photo && glow.one && glow.screen, JSON.stringify(glow));
+		const glow = await page.evaluate(() => { const x = window.__casawalk.xr, g = x.glow.glows.get(x.fan.camera); return { mode: x.tools.held?.mode, rim: !!g?.mesh?.visible, halo: !!g?.halo?.visible, k: +(g?.mesh?.material.uniforms.strength.value ?? 0).toFixed(2), photo: x.photoHidden.has(g?.mesh) && x.photoHidden.has(g?.halo), meshes: [g?.mesh, g?.halo].filter((m) => m?.isMesh && m.children.length === 0).length, tint: +(g?.tinted[0]?.emissive.r ?? 0).toFixed(3), screen: x.fan.camera.screen.material.color.getHex() === 0xffffff && !!x.fan.camera.screen.material.map }; });
+		check('held in use mode, the camera switches on (its screen shows the view) and glows: halo, rim (55-85%) and tint; two meshes, never in photos (build 247, C2)', glow.mode === 'use' && glow.rim && glow.halo && glow.k >= 0.5 && glow.photo && glow.meshes === 2 && glow.tint > 0 && glow.screen, JSON.stringify(glow));
 	}
 	// The shutter: a 3:2 photo from the lens, kept for the page. (Called directly: from inside the
 	// emulator's XR frame, saving to IndexedDB stalls in headless Chromium.)
