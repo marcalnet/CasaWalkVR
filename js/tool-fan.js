@@ -240,12 +240,16 @@ export class ToolFan {
 		if (held && this.alpha > 0.5 && xr.tools.placedHeld()) { // (only a tool a fresh hand placed: never one where a switch or a loss left it)
 			const i = this.slots.findIndex((s) => s.tool === held.tool);
 			if (i >= 0) {
-				const m = magnetStep(held.magnet ??= { armed: false }, held.mode, held.tool.object.getWorldPosition(at).distanceTo(this.restWorld(i, this._at2 ??= new THREE.Vector3())));
+				const place = this.restWorld(i, this._at2 ??= new THREE.Vector3()), tool = held.tool.object.getWorldPosition(at);
+				const was = this._mag ??= { slot: -1, place: new THREE.Vector3(), tool: new THREE.Vector3() };
+				const came = was.slot === i && was.place.distanceTo(place) > was.tool.distanceTo(tool); // (the place moved more than the tool: the fan came to it)
+				was.slot = i; was.place.copy(place); was.tool.copy(tool);
+				const m = magnetStep(held.magnet ??= { armed: false }, held.mode, tool.distanceTo(place), { rests: this.mode === 'home' && !this.gliding, came }); // (only the person brings it home: js/hold.js)
 				this.slots[i].outline.visible = OUTLINE_SHOWN && m.outline;
 				this.slots[i].ghostOn = m.outline;
 				if (m.fire) { xr.tools.putBack(); if (xr.soundLevel !== 'off') xr.sound.play('tick', 0.6); }
 			}
-		}
+		} else if (this._mag) this._mag.slot = -1; // (no tool placed: the next one starts afresh)
 		for (const s of this.slots) { // (the ghost fades in and out in 0.2 s, and goes at once with its tool back in place)
 			s.ghostK = s.held ? THREE.MathUtils.clamp((s.ghostK ?? 0) + (s.ghostOn ? dt : -dt) / GHOST.fade, 0, 1) : 0;
 			s.ghost.material.opacity = GHOST.opacity * s.ghostK;

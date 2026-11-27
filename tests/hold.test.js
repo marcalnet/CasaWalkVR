@@ -34,6 +34,21 @@ test('the magnet: armed only once the tool has been in use mode; fires within 12
 	assert.deepEqual(magnetStep(s, 'dock', 0.12), { fire: true, outline: true }, 'within 12.5 cm of its own place: it goes back');
 });
 
+// The Tester, 27 Nov (S4's late run): the magnet is the person putting a tool back. The fan coming to a held tool (gliding
+// to an edge or home, or its hand moving) never takes it, not even once it rests there: the tool must leave the reach and
+// come back by itself.
+test('the magnet: only the person brings a tool home: the fan coming onto it, or not resting, never fires it', () => {
+	const s = { armed: false };
+	magnetStep(s, 'use', 0.6);
+	assert.deepEqual(magnetStep(s, 'use', 0.08, { rests: false }), { fire: false, outline: false }, 'the fan gliding: nothing, no ghost');
+	assert.deepEqual(magnetStep(s, 'use', 0.05, { came: true }), { fire: false, outline: false }, 'its place came to the tool: nothing');
+	assert.deepEqual(magnetStep(s, 'use', 0.05), { fire: false, outline: false }, 'resting there afterwards: still nothing (waived)');
+	assert.deepEqual(magnetStep(s, 'use', 0.2), { fire: false, outline: true }, 'out of reach again: the outline');
+	assert.deepEqual(magnetStep(s, 'use', 0.1), { fire: true, outline: true }, 'brought back by the person: home');
+	const t = { armed: true };
+	assert.deepEqual(magnetStep(t, 'use', 0.3, { rests: false }), { fire: false, outline: false }, 'not resting: no ghost either');
+});
+
 /**
  * A bare hand's joints (world), the open or the pinch pose, either side, held
  * as a hand is when it uses a tool: pointing ahead (-Z), its palm down, or

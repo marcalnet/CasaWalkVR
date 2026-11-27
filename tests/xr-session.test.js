@@ -2109,6 +2109,25 @@ test('the magnet acts only on a tool a fresh hand placed: a lost controller at i
 	assert.ok(!x.tools.held, 'seen again at its place: home');
 });
 
+test('the fan glides onto an armed tool: no put-back, not even once it rests there (the person brings a tool home: the magnet tests beside)', async () => {
+	const { x, frame, hands } = await setup();
+	const fan = x.fan, meter = fan.meter, c = hands.right, l = hands.left;
+	const V = THREE.Vector3, place = () => fan.restWorld(fan.slots.findIndex((s) => s.name === 'meter')), at = () => meter.object.getWorldPosition(new V());
+	const home = new V(-0.65, 1.0, -0.2), centre = new V(-0.08, 1.3, -0.42); // (home well clear of the edge spot: the held meter in use there)
+	l.grip.visible = c.grip.visible = true;
+	c.ray.position.set(0.3, 1.2, -0.35); c.grip.position.copy(c.ray.position);
+	l.grip.position.copy(centre); for (let i = 0; i < 120; i++) frame(); // (the left hand in the centre: the tools wait at its left edge)
+	assert.equal(fan.mode, 'edge');
+	const edge = place();
+	l.grip.position.copy(home); for (let i = 0; i < 120; i++) frame();
+	x.tools.take(meter, c);
+	for (let k = 0; k < 3; k++) { c.ray.position.add(x.rig.worldToLocal(edge.clone().add(new V(0.03, 0, 0))).sub(x.rig.worldToLocal(at()))); c.grip.position.copy(c.ray.position); frame(); }
+	assert.equal(x.tools.held.mode, 'use', 'held where the edge spot is, in use (armed)');
+	l.grip.position.copy(centre); for (let i = 0; i < 120; i++) frame(); // (the fan glides to the edge, onto the meter, and rests)
+	assert.ok(at().distanceTo(place()) < 0.125, `its place came within reach (${at().distanceTo(place()).toFixed(3)} m)`);
+	assert.ok(x.tools.held?.tool === meter, 'the fan came to it: still held');
+});
+
 // Build 247's A2 (the Tester's review of the probe): what a wall label's probe found is kept on its measurement, and one label
 // is probed a frame, so a frame never casts more than 5 rays, not even as a zoom redraws every label.
 test('wall labels: at most one label probed a frame (5 rays), a new one first; a redraw (a zoom) keeps what was found', async () => {

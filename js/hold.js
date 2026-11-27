@@ -44,13 +44,21 @@ export function nextMode(mode, dist) {
 }
 
 /**
- * The magnet, one frame: s { armed } (armed once in use mode since the take);
- * mode this frame; dist the held tool's distance to its own place (m).
- * Returns { fire (it goes back now), outline (its place shows its outline) }.
+ * The magnet, one frame: s { armed, waived } (armed once in use mode since
+ * the take); mode this frame; dist the held tool's distance to its own place
+ * (m); rests: the fan resting at home over its hand (not gliding, not
+ * waiting at an edge); came: its place moved more than the tool this frame.
+ * The magnet is the person putting the tool back: a tool that comes within
+ * reach because the fan came to it (or while it isn't resting) is waived
+ * until it leaves the reach again (the Tester, 27 Nov). Returns { fire (it
+ * goes back now), outline (its place shows its outline) }.
  */
-export function magnetStep(s, mode, dist) {
+export function magnetStep(s, mode, dist, { rests = true, came = false } = {}) {
 	if (mode === 'use') s.armed = true;
-	return { fire: !!s.armed && dist < HOLD.MAGNET, outline: !!s.armed && dist < HOLD.OUTLINE };
+	if (dist >= HOLD.MAGNET) s.waived = false; // (out of reach: the next approach counts)
+	else if (!rests || came) s.waived = true; // (within reach by the fan's doing: not a putting back)
+	const on = !!s.armed && rests && !s.waived;
+	return { fire: on && dist < HOLD.MAGNET, outline: on && dist < HOLD.OUTLINE };
 }
 
 const _f = new THREE.Vector3(), _u = new THREE.Vector3(), _r = new THREE.Vector3(), _m = new THREE.Matrix4();

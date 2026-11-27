@@ -434,7 +434,7 @@ What stays where it is:
 | Holding (use) | Holding (dock) | The tool within 15 cm of the dock |
 | Holding (use) | Using | Trigger or pinch down |
 | Using | Holding (use) | Trigger or pinch up, or tracking lost (the stroke or measurement ends cleanly) |
-| Holding (any) | Free | The magnet puts it home (within 12.5 cm of its own place, after one use), or grip again (controllers) |
+| Holding (any) | Free | The magnet puts it home (within 12.5 cm of its own place, after one use, brought there by the person while the tools rest at home over their hand; the tools coming to a held tool never take it), or grip again (controllers) |
 | Holding (any) | Holding (other tool) | A fist or grip on another tool in the dock: a swap |
 | Touching | Free | Released, or moved off the key |
 | Touching | Blocked | The press came from the side, from behind or too fast |
@@ -541,7 +541,7 @@ All times are seconds; all lengths metres. Most exist today; new ones are marked
 | Tools' reach | 0.25 in, 0.35 out | `zones.js` |
 | Selection (spin) | Within 12.5 cm; another tool 2 cm nearer for 0.15 s | build 247 C5 |
 | Dock / use | Within 15 cm / beyond 25 cm | `hold.js` |
-| Magnet | Within 12.5 cm, after one use, glide 0.25 s | `hold.js` (B3) |
+| Magnet | Within 12.5 cm, after one use, glide 0.25 s; only while the tools rest at home, and only when the tool came to its place (a place that came to the tool waives it until the tool leaves the 12.5 cm) | `hold.js` (B3) |
 | Lost hold | 1 s, then a 0.2 s fade; home after 60 s Absent (new) | `hold.js` |
 | Touch | 9 mm tip; hover 6 cm; margin 5 mm; click 8 mm; release 15 mm; ≤ 60°; ≤ 1.5 m/s; 0.2 s per key; 0.15 s per panel | `touch.js` |
 | Pinch | On under 2.5 cm, held 0.1 s; off over 4 cm | `gestures.js` |
