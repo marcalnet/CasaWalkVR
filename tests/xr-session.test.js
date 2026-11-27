@@ -1772,52 +1772,55 @@ test('harmony, conflict 5: at the scale model a bare hand steps inside on lettin
 	assert.equal(d.spotBefore(a, 0.1), spot, 'the landing from 0.1 s before the release (not the flick at the end)');
 });
 
-test('harmony, conflict 13: no wing corner within 5° of the house as seen (its covered rooms and what stands on them, not the lawn; 2° at the very least, once every other limit is spent) nor above +10°, every wing within 0.62 m with bare hands; with controllers 15° below the eyes, within 0.75 m, rising only past it, its row text 0.7° or more (build 215, B5); for the three homes, on the one plinth, with either main hand', async () => {
+test('the Settings card at the scale model is fixed beside the plinth (build 247\'s B9; it followed the head, A5): 60° from the standing spot towards the main hand, 0.55 m out (0.65 m with controllers), 15° below the eyes, facing the standing spot; never over the plinth lower than its top + 5 cm, the house kept 2° clear (the bearing grows to 70°, then it rises); the same wherever you look; mirrored for a left main hand; for the three homes', async () => {
 	const W = await import('../js/wings.js');
-	const { PLINTH_HEIGHT } = await import('../js/xr-scene.js');
 	const caps = [];
 	for (const name of ['example-home', 'pond-house', 'apartment']) for (const input of ['controllers', 'hands']) {
 		const { x, frame } = await setup({ file: path.resolve(import.meta.dirname, `../examples/${name}.sh3d`) });
-		if (input === 'hands') x.input.controllers.forEach((c) => { c.source = null; }); // (no controller in use: the wing within a fingertip's reach)
+		if (input === 'hands') x.input.controllers.forEach((c) => { c.source = null; }); // (no controller in use: touch reach)
 		frame();
-		for (const h of [PLINTH_HEIGHT]) {
-			for (const main of ['right', 'left']) {
-				x.menuAction({ id: 'mainHand', value: main });
+		const stage = x.stage, { W: PW, D: PD } = x.plinthSize, front = -(x.plinthDistance - PD / 2), back = -(x.plinthDistance + PD / 2);
+		for (const main of ['right', 'left']) {
+			x.menuAction({ id: 'mainHand', value: main });
+			const where = [];
+			for (const look of [0, 0.7]) { // (straight ahead, then the head turned 40° to the left: the card never follows it)
+				x.camera.rotation.set(0, look, 0); x.camera.updateMatrix(); x.camera.updateMatrixWorld(true);
 				x.ui.closeAll();
 				x.menuAction('settings');
 				x.scene.updateMatrixWorld(true);
-				const head = x.headWorld(), yaw = x.ui.wingYaw, hull = W.zoneHull(W.zoneOf(x.modes.dollhouse.houseBox(), head, yaw));
-				for (const panel of x.ui.openPanels()) {
-					const g = panel.mesh.geometry.parameters, far = panel.mesh.position.distanceTo(x.rig.worldToLocal(head.clone()));
-					if (input === 'hands') assert.ok(far <= 0.62 + 1e-6, `${name}, plinth ${h} m, ${panel.title}: within a fingertip's reach (${JSON.stringify(panel.placed)})`);
-					else {
-						// Controllers (build 215's B5): 15° below the eyes, cleared by distance up to 0.75 m; only past that cap does it rise.
-						const rose = panel.placed.el > -W.WING.drop + 1e-9;
-						assert.ok(far <= W.WING.laserDist + 1e-6 && (!rose || panel.placed.dist >= W.WING.laserDist - 1e-6), `${name}, ${panel.title}, controllers: within ${W.WING.laserDist} m, rising only past it (${JSON.stringify(panel.placed)})`);
-						// Never head height (build 215's C6, the Designer): its centre 10° or more below the eyes, the house still clear (the margin gave way first).
-						assert.ok(panel.placed.el <= W.WING.laserTop + 1e-9 && panel.placed.clear, `${name}, ${main} hand, controllers: the wing's centre ${(-panel.placed.el * 180 / Math.PI).toFixed(0)}° below the eyes (10° at least), the house clear (${JSON.stringify(panel.placed)})`);
-						// Its row labels 15% larger, so their text keeps at least 0.7° (the handbook's body size; 32 px read 0.88° at 0.55 m, the Designer's figure).
-						const deg = 0.88 * (panel.labelPx / 32) * (0.55 / far);
-						assert.ok(panel.labelPx === Math.round(32 * 1.15) && deg >= 0.7, `${name}, controllers: row text ${deg.toFixed(2)}° at ${far.toFixed(2)} m`);
-						caps.push(`${name}${main === 'left' ? ' (left main hand)' : ''}: ${far.toFixed(2)} m, ${(-panel.placed.el * 180 / Math.PI).toFixed(0)}° below the eyes, ${(Math.abs(panel.placed.az) * 180 / Math.PI).toFixed(0)}° out, margin ${(panel.placed.margin * 180 / Math.PI).toFixed(1)}°${rose ? ', rose' : ''}`);
-					}
-					for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
-						const p = panel.mesh.localToWorld(new THREE.Vector3(sx * g.width / 2, sy * g.height / 2, 0));
-						const a = W.angleOf(p, head, yaw);
-						// (5° wherever the other limits suffice; the margin gives way last, never below 2°.)
-						const spent = Math.abs(Math.abs(panel.placed.az) - W.WING.maxSide) < 1e-6 && panel.placed.dist >= (input === 'hands' ? W.WING.maxDist : W.WING.laserDist) - 1e-6;
-						assert.ok(panel.placed.margin >= W.WING.minMargin - 1e-9 && (panel.placed.margin >= W.WING.margin - 1e-9 || spent), `${name}, plinth ${h} m, ${panel.title}: the margin ${(panel.placed.margin * 180 / Math.PI).toFixed(1)}° only once every other limit is spent`);
-						assert.ok(!W.inZone(a, hull, panel.placed.margin), `${name}, plinth ${h} m, ${main} hand, ${panel.title}: a corner at az ${(a.az * 180 / Math.PI).toFixed(1)}°, el ${(a.el * 180 / Math.PI).toFixed(1)}°; placed ${JSON.stringify(panel.placed)}`);
-						assert.ok(a.el <= W.WING.ceiling + 1e-6, `${name}, plinth ${h} m, ${main} hand, ${panel.title}: a corner ${(a.el * 180 / Math.PI).toFixed(1)}° above the eyes (ceiling +10°)`);
-					}
+				const panel = x.menus.dollhouse, g = panel.mesh.geometry.parameters, placed = panel.placed;
+				const eye = stage.worldToLocal(x.headWorld()), c = stage.worldToLocal(panel.mesh.getWorldPosition(new THREE.Vector3()));
+				where.push(c.clone());
+				const reach = input === 'hands' ? 0.55 : 0.65, bearing = Math.atan2(c.x * (main === 'right' ? 1 : -1), -c.z);
+				assert.ok(placed.plinth && Math.abs(Math.hypot(c.x, c.z) - reach) < 1e-6, `${name}, ${input}: ${reach} m out from the standing spot (${Math.hypot(c.x, c.z).toFixed(3)})`);
+				assert.ok(bearing >= W.WING.plinth.bearing - 1e-6 && bearing <= W.WING.plinth.maxBearing + 1e-6, `${name}, ${input}, ${main} hand: at ${(bearing * 180 / Math.PI).toFixed(1)}° towards the main hand (60-70°)`);
+				const rose = placed.drop < W.WING.drop - 1e-9;
+				assert.ok(rose ? placed.bearing >= W.WING.plinth.maxBearing - 1e-6 : Math.abs(eye.y - c.y - reach * Math.sin(W.WING.drop)) < 1e-6, `${name}, ${input}: 15° below the eyes, rising only past 70°`);
+				const n = new THREE.Vector3(0, 0, 1).transformDirection(panel.mesh.matrixWorld), to = stage.localToWorld(new THREE.Vector3(0, eye.y, 0)).sub(panel.mesh.getWorldPosition(new THREE.Vector3())).normalize();
+				assert.ok(Math.abs(n.angleTo(to) - W.WING.tilt) < 0.02, `${name}: facing the standing spot's eye point, leaned back 20°`);
+				// No part over the plinth lower than its top + 5 cm; the house 2° clear as seen from the standing spot.
+				const box = x.modes.dollhouse.houseBox(), pts = [];
+				for (const bx of [box.min.x, box.max.x]) for (const by of [box.min.y, box.max.y]) for (const bz of [box.min.z, box.max.z]) pts.push(stage.worldToLocal(new THREE.Vector3(bx, by, bz)));
+				const hull = W.zoneHull(W.zoneOf(new THREE.Box3().setFromPoints(pts), { x: 0, y: eye.y, z: 0 }, 0));
+				for (let u = -1; u <= 1; u += 0.5) for (let v = -1; v <= 1; v += 0.5) {
+					const q = stage.worldToLocal(panel.mesh.localToWorld(new THREE.Vector3(u * g.width / 2, v * g.height / 2, 0)));
+					assert.ok(!(Math.abs(q.x) < PW / 2 && q.z < front && q.z > back) || q.y >= x.plinthH + 0.05 - 1e-6, `${name}, ${input}, ${main} hand: a point of the card over the plinth ${((q.y - x.plinthH) * 100).toFixed(1)} cm above its top`);
+					if (Math.abs(u) === 1 && Math.abs(v) === 1) assert.ok(!W.inZone(W.angleOf({ x: q.x, y: q.y, z: q.z }, { x: 0, y: eye.y, z: 0 }, 0), hull, W.WING.minMargin - 1e-6), `${name}, ${input}, ${main} hand: a corner within 2° of the house`);
 				}
+				if (input === 'controllers') {
+					const far = c.distanceTo(new THREE.Vector3(0, eye.y, 0)), deg = 0.88 * (panel.labelPx / 32) * (0.55 / far);
+					assert.ok(panel.labelPx === Math.round(32 * 1.15) && deg >= 0.7, `${name}, controllers: row text ${deg.toFixed(2)}° at ${far.toFixed(2)} m`);
+				}
+				if (look === 0) caps.push(`${name}, ${input}${main === 'left' ? ', left main hand' : ''}: ${(bearing * 180 / Math.PI).toFixed(0)}°${rose ? ', rose' : ''}`);
 			}
+			assert.ok(where[0].distanceTo(where[1]) < 1e-6, `${name}, ${input}, ${main} hand: the same place wherever the head looks`);
+			assert.ok(main === 'right' ? where[0].x > 0 : where[0].x < 0, 'on the main hand\'s side');
+			x.camera.rotation.set(0, 0, 0); x.camera.updateMatrix(); x.camera.updateMatrixWorld(true);
 		}
 		x.menuAction({ id: 'mainHand', value: 'right' });
 	}
-	console.log(`The controllers' wing at the scale model: ${caps.join('; ')}`);
+	console.log(`The Settings card at the scale model (bearing from the standing spot): ${caps.join('; ')}`);
 });
-
 test('the plinth keys (step 1.2; the Designer\'s fix, 26 Nov): within laser reach, at most 60° below the eye line and 45° of neck turn, and every key\'s top edge at least 2° under the line to the model\'s near edge, in all three homes', async () => {
 	for (const name of ['example-home', 'pond-house', 'apartment']) {
 		const { x, frame } = await setup({ file: path.resolve(import.meta.dirname, `../examples/${name}.sh3d`) });

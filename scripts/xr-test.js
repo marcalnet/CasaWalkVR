@@ -471,18 +471,16 @@ const keysSeen = () => page.evaluate(() => {
 	await restRight(); await restLeft(); await frames(3);
 }
 {
-	// Settings (the main hand's key) opens the wing, within reach and 45° to the right of where you look.
+	// Settings (the main hand's key) opens the card fixed beside the plinth (build 247's B9): 60-70° to the right of the standing
+	// spot's forward (the plinth's axis), 0.65 m out with controllers, below the eyes; never where the head happens to look.
 	await openBoard();
 	s = await state();
 	const m = await page.evaluate(() => {
 		const x = window.__casawalk.xr, V = x.rig.position.constructor;
-		const head = x.headWorld(), menu = x.menu.mesh.getWorldPosition(new V());
-		const fwd = new V(0, 0, -1).transformDirection(x.camera.matrixWorld).setY(0).normalize();
-		const to = menu.clone().sub(head).setY(0);
-		const angle = Math.atan2(fwd.clone().cross(to.clone().normalize()).y, fwd.dot(to.clone().normalize())) * 180 / Math.PI; // + = left
-		return { angle: +angle.toFixed(1), distance: +to.length().toFixed(2), below: +(head.y - menu.y).toFixed(2), title: x.menu.title };
+		const c = x.stage.worldToLocal(x.menu.mesh.getWorldPosition(new V())), eye = x.stage.worldToLocal(x.headWorld());
+		return { bearing: +(Math.atan2(c.x, -c.z) * 180 / Math.PI).toFixed(1), reach: +Math.hypot(c.x, c.z).toFixed(3), below: +(eye.y - c.y).toFixed(2), title: x.menu.title, placed: x.menu.placed };
 	});
-	check('Settings opens the right wing beside the model: about 45° to the right (out of the model\'s way), 0.55 m from the eyes (up to 0.9 when a large model fills the view), below eye level (15°, less when a large model lifts it: its leaned corners count, harmony conflict 13)', s.menu === 'dollhouse' && m.angle < -34 && m.angle > -56 && m.distance > 0.45 && m.distance < 0.91 && m.below > 0.03 && m.below < 0.3 && m.title === 'Settings', JSON.stringify(m));
+	check('Settings opens the card fixed beside the plinth: 60-70° to the right of the standing spot, 0.65 m out (controllers), below the eyes (build 247, B9)', s.menu === 'dollhouse' && m.bearing >= 59.9 && m.bearing <= 70.1 && Math.abs(m.reach - 0.65) < 0.005 && m.below > 0.03 && m.title === 'Settings' && m.placed?.plinth, JSON.stringify(m));
 	// Nothing covers the model: no open wing overlaps the model's outline seen from the eyes, with the 5° margin.
 	const cover = await page.evaluate(async () => {
 		const THREE = await import('three'), W = await import('/js/wings.js');

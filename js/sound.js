@@ -222,13 +222,22 @@ export class Sound {
 	}
 
 	/** Plays a named effect now (silently does nothing before unlock, or with sound off). */
-	play(name, gain = 1) {
+	/** Plays effect `name` at gain; pan (-1 left .. +1 right) places it between the ears (the Settings card's side, build 247's B9). */
+	play(name, gain = 1, pan = 0) {
 		const recipe = RECIPES[name];
 		if (!recipe || !this.ctx || this.level === 'off' || this.ctx.state === 'closed') return;
 		// A paused context wakes (allowed once the page has had a click); the
 		// sound starts as soon as it runs.
 		if (this.paused || this.ctx.state !== 'running') this.wake();
 		else this.quiet = 0;
-		schedule(this.ctx, recipe, this.effects, this.ctx.currentTime, gain);
+		let dest = this.effects;
+		if (pan && this.ctx.createStereoPanner) {
+			dest = this.ctx.createStereoPanner();
+			dest.pan.value = Math.max(-1, Math.min(1, pan));
+			dest.connect(this.effects);
+			const len = Math.max(...recipe.layers.map((l) => (l.at ?? 0) + l.env[l.env.length - 1][0]));
+			setTimeout(() => dest.disconnect(), (len + 0.5) * 1000); // (let go once the sound is over)
+		}
+		schedule(this.ctx, recipe, dest, this.ctx.currentTime, gain);
 	}
 }

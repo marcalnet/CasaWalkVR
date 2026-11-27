@@ -30,7 +30,7 @@ import { buildLabel } from './build-label.js';
 import { headHeading } from './xr-dollhouse.js';
 import { TOUCH, touchState, stepTouch, reset as resetTouch, ringSize } from './touch.js';
 import { KEY } from './theme.js';
-import { WING, placeWing, zoneOf } from './wings.js';
+import { WING, placeWing, plinthWing, zoneOf } from './wings.js';
 import { guideSheet } from './guide.js';
 import { WristMenu, BACK_HOLD } from './wrist-menu.js';
 import { handAimRay, pinchGate } from './gestures.js';
@@ -172,6 +172,7 @@ export class XRUI {
 	 */
 	placeWing(panel, side, headMatrix = this.xr.camera.matrix) {
 		const xr = this.xr, mesh = panel.mesh, g = mesh.geometry.parameters;
+		if (xr.mode === 'dollhouse' && xr.model && xr.plinthSize) { this.placeByPlinth(panel, side, headMatrix); return; }
 		const head = new THREE.Vector3().setFromMatrixPosition(headMatrix);
 		const yaw = this.wingYaw = headHeading(headMatrix); // (kept: the tests check the wing against this front)
 		let zone = null;
@@ -190,6 +191,41 @@ export class XRUI {
 		xr.rig.updateMatrixWorld(true);
 		mesh.lookAt(xr.rig.localToWorld(head.clone()));
 		mesh.rotateX(-WING.tilt);
+	}
+
+	/**
+	 * At the scale model (build 247's B9; js/wings.js plinthWing): the card is
+	 * fixed beside the plinth, at 60° from the standing spot towards the main
+	 * hand's side, 0.55 m out (0.65 m with controllers), 15° below the eyes,
+	 * facing the standing spot's eye point; never where the head or the body
+	 * happens to face (it followed the head's heading: build 247's A5). Only
+	 * the eyes' height at opening is read.
+	 */
+	placeByPlinth(panel, side, headMatrix) {
+		const xr = this.xr, mesh = panel.mesh, g = mesh.geometry.parameters, stage = xr.stage;
+		xr.rig.updateMatrixWorld(true); stage.updateMatrixWorld(true);
+		const eyeY = stage.worldToLocal(xr.rig.localToWorld(new THREE.Vector3().setFromMatrixPosition(headMatrix))).y;
+		const { W, D } = xr.plinthSize, plinth = { halfW: W / 2, front: -(xr.plinthDistance - D / 2), back: -(xr.plinthDistance + D / 2), top: xr.plinthH };
+		const box = xr.modes.dollhouse.houseBox(), pts = [];
+		for (const x of [box.min.x, box.max.x]) for (const y of [box.min.y, box.max.y]) for (const z of [box.min.z, box.max.z]) pts.push(stage.worldToLocal(new THREE.Vector3(x, y, z)));
+		const zone = zoneOf(new THREE.Box3().setFromPoints(pts), { x: 0, y: eyeY, z: 0 }, 0);
+		const laser = xr.input.active().length > 0;
+		const p = plinthWing(side, g.width, g.height, { eyeY, plinth, zone, laser });
+		panel.placed = { az: p.az, el: p.el, dist: p.dist, margin: WING.minMargin, clear: p.clear, bearing: p.bearing, reach: p.reach, plinth: true };
+		this.wingYaw = null; // (no head heading: the plinth's frame)
+		const c = stage.localToWorld(new THREE.Vector3(p.centre.x, p.centre.y, p.centre.z));
+		mesh.position.copy(xr.rig.worldToLocal(c.clone()));
+		mesh.lookAt(stage.localToWorld(new THREE.Vector3(0, eyeY, 0)));
+		mesh.rotateX(-WING.tilt);
+	}
+
+	/** Left (-1) to right (+1): where the open wing sits as heard, from the head (the open sound's pan: B9, found by ear). */
+	wingPan() {
+		const xr = this.xr, m = this.menu?.mesh;
+		if (!m) return 0;
+		const to = m.getWorldPosition(new THREE.Vector3()).sub(xr.headWorld());
+		to.y = 0;
+		return to.lengthSq() ? THREE.MathUtils.clamp(to.normalize().dot(xr.viewAxes().right), -1, 1) : 0;
 	}
 
 	/**
@@ -215,7 +251,7 @@ export class XRUI {
 		panel.mesh.visible = true;
 		this.menu = panel;
 		this.menuPlace = xr.mode;
-		this.feel(null, 'open');
+		this.feel(null, 'open', null, 1, xr.mode === 'dollhouse' ? this.wingPan() : 0); // (beside the plinth it may open out of view: heard from its side)
 	}
 
 	/** Which side the wing opens on: the main hand's (+1 left, -1 right). */
@@ -315,9 +351,9 @@ export class XRUI {
 	toggleBoard() { if (this.menu) this.closeMenu(); else this.openMenu(); }
 
 	/** A sound (if sound is on) and, on a controller, a vibration. */
-	feel(c, sound, haptic = null, gain = 1) {
+	feel(c, sound, haptic = null, gain = 1, pan = 0) {
 		const xr = this.xr;
-		if (sound && xr.soundLevel !== 'off') xr.sound.play(sound, gain);
+		if (sound && xr.soundLevel !== 'off') xr.sound.play(sound, gain, pan);
 		if (haptic && c?.isController) xr.haptics.play(c, haptic);
 	}
 

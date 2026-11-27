@@ -32,6 +32,13 @@ export const WING = {
 	// the eyes, the low edge of the handbook's 10-20° resting band, never head height (build 215's C6: with the model closer,
 	// the example home pushed it to eye level; the Designer, 27 Nov 2026).
 	laserTop: D(-10),
+	// At the scale model (build 247's B9, the Designer's C6): fixed beside the plinth, never following the head or the
+	// body. From the standing spot (the rig's origin there, the plinth straight ahead), at a bearing of 60° towards the
+	// main hand's side, 0.55 m out (bare hands: touch) or 0.65 m (controllers: laser), its centre 15° below the eyes'
+	// height (r · sin 15°), facing the standing spot's eye point, leaned back 20°. Clear of the plinth (no part over its
+	// footprint lower than its top + 5 cm) and of the house (its 2° margin): the bearing grows to 70° at most, then the
+	// card rises to 5° below the eyes at most.
+	plinth: { bearing: D(60), maxBearing: D(70), reach: 0.55, laserReach: 0.65, above: 0.05 },
 };
 
 /** { az (+ = left of where the head's yaw looks), el } of world point p from head. */
@@ -131,6 +138,61 @@ export function edgeIn(r, hull, margin = 0) {
 /** True if any zone point is inside the rectangle r grown by margin. */
 export function overlaps(r, zone, margin = 0) {
 	return zone.some((q) => q.az > r.az0 - margin && q.az < r.az1 + margin && q.el > r.el0 - margin && q.el < r.el1 + margin);
+}
+
+/**
+ * Points over a wing's face (n x n, its corners included), relative to the
+ * eyes looking along -Z: its centre at (az, el) and dist, facing the eyes,
+ * leaned back tilt (wingRect's frame).
+ */
+export function wingPoints(az, el, w, h, dist = WING.dist, tilt = WING.tilt, n = 5) {
+	const c = [-Math.sin(az) * Math.cos(el) * dist, Math.sin(el) * dist, -Math.cos(az) * Math.cos(el) * dist];
+	const len = Math.hypot(...c), z = c.map((v) => -v / len);
+	const xl = Math.hypot(z[2], z[0]), x = [z[2] / xl, 0, -z[0] / xl];
+	const y = [z[1] * x[2] - z[2] * x[1], z[2] * x[0] - z[0] * x[2], z[0] * x[1] - z[1] * x[0]];
+	const out = [];
+	for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
+		const sx = (i / (n - 1) - 0.5) * w, sy = (j / (n - 1) - 0.5) * h, u = sy * Math.cos(tilt), v = -sy * Math.sin(tilt);
+		out.push({ x: c[0] + x[0] * sx + y[0] * u + z[0] * v, y: c[1] + x[1] * sx + y[1] * u + z[1] * v, z: c[2] + x[2] * sx + y[2] * u + z[2] * v });
+	}
+	return out;
+}
+
+/**
+ * Where the Settings card goes at the scale model (build 247's B9): side +1
+ * (left main hand) or -1 (right); w, h its size (m); in the standing spot's
+ * frame (x right, y up from the floor, -z towards the plinth): eyeY the eyes'
+ * height at opening; plinth { halfW, front, back (z of its front and back
+ * faces, negative), top (y) }; zone the house seen from the eye point
+ * looking along -Z (zoneOf with yaw 0), or null; laser: controllers.
+ * Returns { az, el, dist (from the eye point, for wingRect), bearing, drop,
+ * reach, centre { x, y, z }, clear }: the bearing grows (to 70°) while the
+ * card is over the plinth too low or within the house's 2° margin; then it
+ * rises (to WING.maxUp). Never followed: it depends on nothing but these.
+ */
+export function plinthWing(side, w, h, { eyeY, plinth, zone = null, laser = false }) {
+	const P = WING.plinth, reach = laser ? P.laserReach : P.reach;
+	let bearing = P.bearing, drop = WING.drop;
+	const at = () => {
+		const el = Math.atan2(-reach * Math.sin(drop), reach), dist = Math.hypot(reach, reach * Math.sin(drop));
+		return { az: side * bearing, el, dist };
+	};
+	const overPlinth = () => {
+		const { az, el, dist } = at();
+		return wingPoints(az, el, w, h, dist).some((p) => Math.abs(p.x) < plinth.halfW && p.z < plinth.front && p.z > plinth.back && p.y + eyeY < plinth.top + P.above);
+	};
+	const overHouse = () => {
+		if (!zone) return false;
+		const { az, el, dist } = at(), r = wingRect(az, el, w, h, dist);
+		if (overlaps(r, zone, WING.minMargin)) return true;
+		const hull = zoneHull(zone);
+		return edgeIn(r, hull, WING.minMargin);
+	};
+	const hits = () => overPlinth() || overHouse();
+	while (hits() && bearing + D(1) <= P.maxBearing + 1e-9) bearing += D(1);
+	while (hits() && -(drop - D(1)) <= WING.maxUp + 1e-9) drop -= D(1);
+	const { az, el, dist } = at();
+	return { az, el, dist, bearing, drop, reach, centre: { x: -side * reach * Math.sin(bearing), y: eyeY - reach * Math.sin(drop), z: -reach * Math.cos(bearing) }, clear: !hits() };
 }
 
 /**
