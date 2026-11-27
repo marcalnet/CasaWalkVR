@@ -279,6 +279,7 @@ export class HoldRing {
 		this.group.name = 'hold-ring';
 		this.track = new THREE.Mesh(new THREE.RingGeometry(r, r + 0.004, 64), mat(0.25));
 		this.fill = new THREE.Mesh(new THREE.RingGeometry(r, r + 0.004, 64, 1, Math.PI / 2, -Math.PI * 2), mat(0.9));
+		this.fill.material.side = THREE.DoubleSide; // (swept clockwise, its triangles face away: one-sided, the fill was never drawn, build 247's A4)
 		for (const m of [this.track, this.fill]) { m.renderOrder = 43; m.raycast = () => {}; this.group.add(m); }
 		this.group.visible = false;
 		this.shown = 0; // the fill drawn (it drains back after an early let-go)

@@ -204,6 +204,11 @@ test('B / Y with nothing open: a light tick on the press; held 1 s it is ← Bac
 	const ring = () => x.ui.wrist.keys.back.ring;
 	press('right', 'b'); for (let i = 0; i < 40; i++) frame();
 	assert.ok(ring()?.group.visible && ring().shown > 0.4, 'the ring fills on ← Back');
+	{ // (and its fill is drawn as seen from the front: swept clockwise, one-sided, it never was: build 247's A4)
+		const f = ring().fill, p = f.geometry.attributes.position, i = f.geometry.index, v = (n) => new THREE.Vector3().fromBufferAttribute(p, i.getX(n));
+		const facesYou = new THREE.Triangle(v(0), v(1), v(2)).getNormal(new THREE.Vector3()).z > 0;
+		assert.ok(facesYou || f.material.side !== THREE.FrontSide, 'the fill faces the eyes (or is two-sided)');
+	}
 	press('right', 'b', false); frame();
 	for (let i = 0; i < 20; i++) frame();
 	assert.ok(x.mode === 'walk' && ring().shown === 0, 'let go early: it drains back, nothing happens');
