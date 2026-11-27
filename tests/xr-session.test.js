@@ -486,7 +486,7 @@ test('the simpler tools (the user\'s decision, 27 Nov 2026; build-215 asks C10):
 	x.sound.play = play; x.haptics.play = feel;
 	// The meter: in the dock no beam, no dot, "—"; in use, the beam.
 	x.tools.take(meter, c); frame(); frame();
-	assert.ok(x.tools.held.mode === 'dock' && !meter.beam.visible && !meter.dot.visible && !meter.hit, 'the meter in the dock: no beam, no dot');
+	assert.ok(x.tools.held.mode === 'dock' && !meter.beam.visible && !meter.dot.visible && !meter.hit && meter.screen.lit === false, 'the meter in the dock: no beam, no dot, its screen dark (build 247\'s C1)');
 	moveTo(fan.dockAt().add(new THREE.Vector3(0.45, 0, 0)));
 	assert.ok(x.tools.held.mode === 'use' && meter.beam.visible, 'in use: its beam');
 	// The marker: in use, its aim dot where the nib points (8 mm, the ink at 60%), when it points at something.
@@ -1990,17 +1990,24 @@ test('sticky tools, bare hands (build 215, C1 and C2): the pinch is the trigger 
 	Object.assign(c, { isHand: false, isController: true });
 });
 
-test('the meter (build 215, C4): its screen almost covers the top (3.2 x 6.0 cm); after the first point a dashed line runs to the dot, gone with the second; labels 20 cm, 10 cm over their line', async () => {
+test('the meter (build 247, C1): a lit 3.1 x 1.9 cm screen in a 3.4 x 2.2 cm bezel, within the flat of its top (C4\'s 6 cm overhung the back); after the first point a dashed line runs to the dot, gone with the second; labels 20 cm, 10 cm over their line', async () => {
 	const { x, frame, hands } = await setup();
 	const meter = x.fan.meter, c = hands.right;
 	c.ray.position.set(0.2, 1.3, -0.35); c.grip.position.copy(c.ray.position);
 	frame();
 	x.tools.take(meter, c); frame(); frame();
 	const g = meter.screen.mesh.geometry.parameters;
-	assert.ok(Math.abs(g.width - 0.032) < 1e-9 && Math.abs(g.height - 0.060) < 1e-9, 'the screen: 3.2 x 6.0 cm');
-	const { buildMeter } = await import('../js/tool-models.js');
-	const top = new THREE.Box3().setFromObject(buildMeter());
-	assert.ok(top.max.x - top.min.x > 0.032 && top.max.z - top.min.z > 0.06, 'within the meter\'s top');
+	assert.ok(Math.abs(g.width - 0.031) < 1e-9 && Math.abs(g.height - 0.019) < 1e-9, 'the lit screen: 3.1 x 1.9 cm');
+	const { buildMeter, METER_FLAT_TOP, METER_BEZEL, METER_SIZE } = await import('../js/tool-models.js');
+	const model = buildMeter(), bb = new THREE.Box3(), v = new THREE.Vector3(); // (the bezel: all that stands above the case's top; the parts are merged)
+	model.updateMatrixWorld(true);
+	model.traverse((m) => { if (!m.isMesh) return; const p = m.geometry.attributes.position; for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(m.matrixWorld); if (v.y > METER_SIZE.h / 2 + 3e-4) bb.expandByPoint(v); } });
+	assert.ok(Math.abs(bb.max.x - bb.min.x - METER_BEZEL[0]) < 1e-4 && Math.abs(bb.max.z - bb.min.z - METER_BEZEL[1]) < 1e-4 && METER_BEZEL[0] === 0.034 && METER_BEZEL[1] === 0.022, 'the bezel: 3.4 x 2.2 cm');
+	meter.screen.mesh.updateMatrix();
+	const sb = new THREE.Box3().setFromBufferAttribute(meter.screen.mesh.geometry.attributes.position).applyMatrix4(meter.screen.mesh.matrix); // (in the meter's own frame)
+	assert.ok(sb.min.z >= METER_FLAT_TOP[0] - 1e-6 && sb.max.z <= METER_FLAT_TOP[1] + 1e-6 && sb.min.z >= bb.min.z && sb.max.z <= bb.max.z && Math.abs(sb.max.x) <= METER_BEZEL[0] / 2, 'the screen within the bezel, within the flat of the top: no overhang');
+	assert.ok(sb.min.y > bb.max.y && sb.min.y - bb.max.y < 0.001, 'just proud of the bezel');
+	assert.equal(meter.screen.lit, true, 'in use: lit');
 	// A first point, then the dot elsewhere: the dashed line between them; the second point: gone, a line with its label.
 	meter.hit = x.centerer.localToWorld(new THREE.Vector3(0.5, 1, 0.5)); meter.trigger(c, 'down');
 	assert.ok(meter.m.pending, 'the first point waits');

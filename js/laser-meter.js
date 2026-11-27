@@ -11,9 +11,10 @@
 // undo (the user's simpler tools, 27 Nov 2026).
 //
 // Build 215's C4 (the user's decisions): the labels about 5x bigger (20 cm at
-// 1:1), each 10 cm over its line's middle; the screen almost covers the top,
-// the value on one line and its unit on the next (no hint line: the dashed
-// line shows the next step).
+// 1:1), each 10 cm over its line's middle; the screen shows the value on one
+// line and its unit on the next (no hint line: the dashed line shows the next
+// step). Build 247's C1: the screen is a lit 3.1 x 1.9 cm in a light bezel on
+// the flat of the top (C4's 3.2 x 6 cm overhung the rounded back).
 //
 // Lines and labels live in the tools' annotations, in model space: they move
 // with the scale model and stay put while walking; their thickness and the
@@ -38,9 +39,26 @@ import { storeyOf } from './optimise.js';
 
 const REACH = 20; // metres: the laser's reach (in the world)
 export const LINE_R = 0.004; // metres, to the eye: a measured line's radius (build 247's B5: twice as wide, 2 mm before; its end dots and the first point's mark with it)
-// The screen (build 215's C4): 256 x 480 px over 3.2 x 6.0 cm, read from about 0.45 m; its unit never under the label's 0.6° (C5).
-export const SCREEN = { W: 256, H: 480, size: [0.032, 0.060], readAt: 0.45 };
-SCREEN.unitMin = pxFor(RAMP.label, 'ui', SCREEN.size[1] / SCREEN.H, SCREEN.readAt);
+// The screen (build 247's C1, the Designer; C4's 3.2 x 6 cm overhung the rounded back like a card lying on it): lit,
+// 3.1 x 1.9 cm in the meter's bezel, 320 x 196 px (about 10 px a mm), read from about 0.45 m. The value bold, as large as
+// fits 2.9 cm, its capitals 8 mm at most (1.0°); the unit at 60%, never under 4.7 mm capitals (the label's 0.6°, C5).
+// From the top: 1.5 mm, the value's 8 mm, 2.5 mm, the unit's 4.8 mm (19 mm).
+export const SCREEN = { W: 320, H: 196, size: [0.031, 0.019], readAt: 0.45, valueW: 0.029, valueCap: 0.008, pad: 0.0015, gap: 0.0025, unitCap: 0.0048 };
+SCREEN.pxPerM = SCREEN.W / SCREEN.size[0];
+SCREEN.valuePx = Math.round(SCREEN.valueCap * SCREEN.pxPerM / CAP.ui);
+SCREEN.room = Math.round(SCREEN.valueW * SCREEN.pxPerM);
+SCREEN.unitMin = pxFor(RAMP.label, 'ui', 1 / SCREEN.pxPerM, SCREEN.readAt);
+
+/**
+ * The screen's two sizes (canvas px) for a value: measure(text, px) its
+ * width at px. The value at SCREEN.valuePx, smaller only to fit SCREEN.room;
+ * the unit 60% of it, never under SCREEN.unitMin.
+ */
+export function screenSizes(value, measure) {
+	let px = SCREEN.valuePx;
+	while (measure(value, px) > SCREEN.room && px > 20) px--;
+	return { px, unitPx: Math.max(Math.round(px * 0.6), SCREEN.unitMin) };
+}
 export const LABEL_H = 0.20; // metres, to the eye, at 1:1 (a label's height: 5x, build 215's C4)
 const LABEL_LIFT = 0.10; // metres, to the eye: a label's lower edge over its line's middle, never on it
 // A label's text, as seen (the Designer's angular cap, after the Tester's C4 review: at the scale model a 20 cm label covered the
@@ -83,9 +101,8 @@ export class LaserMeter {
 		this.pendingMark.visible = false;
 		// The screen on its top: the live reading and what the trigger does next.
 		this.screen = makeScreen();
-		// (Centred on the flat top, covering it with a 2 mm border.)
-		const top = new THREE.Box3().setFromObject(this.object);
-		this.screen.mesh.position.set((top.min.x + top.max.x) / 2, this.screenPoint.position.y + 0.0006, (top.min.z + top.max.z) / 2);
+		// (In its bezel on the flat top: js/tool-models.js's 'screen' point.)
+		this.screen.mesh.position.copy(this.screenPoint.position);
 		this.screen.mesh.rotation.x = -Math.PI / 2;
 		this.object.add(this.screen.mesh);
 		// The dashed line from the first point to the dot (world space, never in photos: a step in progress).
@@ -235,7 +252,7 @@ export class LaserMeter {
 		if (h?.tool === this && h.mode !== 'use') {
 			this.beam.visible = this.dot.visible = false;
 			this.hit = null; this.history = []; // (a pinch just after it switches on never takes a point from before)
-			this.screen.set(readingParts(null, this.m.units));
+			this.screen.set({ value: '', unit: '' }); // (off: dark, nothing drawn)
 			this.drawDashes(null);
 			return;
 		}
@@ -371,10 +388,11 @@ export function labelScale(d, mode = 'walk') {
 }
 
 /**
- * The meter's screen (build 215's C4): 3.2 x 6.0 cm, almost the whole top,
- * read along the meter's length: the value on one line, as large as fits 3 cm
- * wide, and its unit on the next at 60%, in the screen's soft colour.
- * 256 x 480 px, mipmapped.
+ * The meter's screen (build 247's C1): 3.1 x 1.9 cm in its bezel, upright
+ * as you look down at the top from behind (the letters' tops towards the
+ * meter's front): the value on one line, as large as fits 2.9 cm, and its
+ * unit on the next at 60%, in the screen's soft colour; off (in the dock), dark
+ * with nothing drawn. 320 x 196 px, mipmapped.
  */
 function makeScreen() {
 	const { W, H } = SCREEN;
@@ -385,18 +403,19 @@ function makeScreen() {
 	return {
 		mesh,
 		set({ value, unit }) {
+			this.lit = !!value; // (off in the dock: dark, nothing drawn)
 			const key = value + '|' + unit;
 			if (!canvas || key === last) return;
 			last = key;
 			const ctx = canvas.getContext('2d');
 			ctx.fillStyle = '#20262c'; ctx.fillRect(0, 0, W, H);
-			ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-			let px = 150;
-			do ctx.font = `700 ${px}px ${FONT}`; while (ctx.measureText(value).width > W * 30 / 32 && --px > 40);
-			ctx.fillStyle = '#e8f4e8'; ctx.fillText(value, W / 2, H * 0.42);
-			const unitPx = Math.max(Math.round(px * 0.6), SCREEN.unitMin); // (60% of the value, never under the label's 0.6°: a long "12' 4½\"" made "ft in" 0.47°, build 215's C5)
-			ctx.fillStyle = '#9fb3a5'; ctx.font = `600 ${unitPx}px ${FONT}`; ctx.fillText(unit, W / 2, H * 0.42 + px * 0.95);
 			texture.needsUpdate = true;
+			if (!value) { this.px = this.unitPx = 0; return; } // (off)
+			ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
+			const { px, unitPx } = screenSizes(value, (t, p) => { ctx.font = `700 ${p}px ${FONT}`; return ctx.measureText(t).width; }); // (a long "12' 4½\"" shrinks to fit 2.9 cm; its unit never under 0.6°)
+			const k = SCREEN.pxPerM, base = (SCREEN.pad + SCREEN.valueCap) * k; // (the baselines stay put whatever the size)
+			ctx.font = `700 ${px}px ${FONT}`; ctx.fillStyle = '#e8f4e8'; ctx.fillText(value, W / 2, base);
+			ctx.fillStyle = '#9fb3a5'; ctx.font = `600 ${unitPx}px ${FONT}`; ctx.fillText(unit, W / 2, base + (SCREEN.gap + SCREEN.unitCap) * k);
 			this.px = px; this.unitPx = unitPx; // (the sizes drawn: the tests read them)
 		},
 	};

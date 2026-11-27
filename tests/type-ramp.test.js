@@ -19,7 +19,7 @@ import { PHOTO_TEXT, PHOTO_NOTE, photoNoteType, NOTES, LABEL_PX_LASER } from '..
 import { PAUSE } from '../js/pause.js';
 import { BOARD_PX_PER_M } from '../js/xr-menus.js';
 import { LINES } from '../js/guide.js';
-import { SCREEN, LABEL_H as METER_LABEL_H, SLOT, LABEL_DEG, labelScale } from '../js/laser-meter.js';
+import { SCREEN, screenSizes, LABEL_H as METER_LABEL_H, SLOT, LABEL_DEG, labelScale } from '../js/laser-meter.js';
 import { PLATE, WRIST } from '../js/theme.js';
 
 // Widths in em (Chromium, 27 Nov 2026).
@@ -94,13 +94,12 @@ function texts() {
 		add(`${who}: How to move, the build line`, 'ui', LINES.foot, m, dist, RAMP.label);
 	}
 	// The meter: its screen at 0.45 m, its labels in the home.
-	const sm = SCREEN.size[1] / SCREEN.H, room = SCREEN.W * 30 / 32;
+	const sm = 1 / SCREEN.pxPerM;
 	for (const v of ['87', '2.45', "12' 4½\""]) {
-		let px = 150;
-		while (UI[v] * px > room && px > 40) px--;
-		add(`meter screen: "${v}"`, 'ui', px, sm, SCREEN.readAt, RAMP.body);
+		const { px, unitPx } = screenSizes(v, (t, p) => UI[t] * p);
+		add(`meter screen: "${v}"`, 'ui', px, sm, SCREEN.readAt, v.includes("'") ? RAMP.label : RAMP.body); // (a long imperial value shrinks to fit 2.9 cm: about 0.69°, as on C4's screen; never under the label's line)
 		const unit = { '87': 'cm', '2.45': 'm', "12' 4½\"": 'ft in' }[v];
-		add(`meter screen: "${unit}" under "${v}"`, 'ui', Math.max(Math.round(px * 0.6), SCREEN.unitMin), sm, SCREEN.readAt, RAMP.label);
+		add(`meter screen: "${unit}" under "${v}"`, 'ui', unitPx, sm, SCREEN.readAt, RAMP.label);
 	}
 	for (const [m, d] of [['dollhouse', 0.8], ['walk', 1], ['walk', DIST.meterNear], ['walk', DIST.meterFar], ['walk', 12]]) add(`a measured line's label, ${m === 'dollhouse' ? 'at the scale model' : 'inside'}, ${d} m away`, 'ui', 40, labelScale(d, m) * METER_LABEL_H / SLOT[1], d, LABEL_DEG[0]);
 	return t;

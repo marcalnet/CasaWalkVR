@@ -231,6 +231,9 @@ export function buildCamera({ inactive = false } = {}) {
 
 export const METER_SIZE = { w: 0.036, h: 0.066, d: 0.068 };
 export const METER_FAN_SCALE = 0.09 / 0.098; // 9 cm with the blade showing (case 6.8 + blade 3)
+export const METER_FLAT_TOP = [-0.020, 0.003]; // the flat part of the top, front to back (z, m): the case less its front (1.4 cm) and back (3.1 cm) roundings
+export const METER_TOP_Z = (METER_FLAT_TOP[0] + METER_FLAT_TOP[1]) / 2; // its middle
+export const METER_BEZEL = [0.034, 0.022]; // the screen's bezel, across x front to back (m)
 
 /** @param {{ blade?: number }} [o] blade: how far the blade shows, in metres (default 3 cm) */
 export function buildMeter({ blade = 0.03 } = {}) {
@@ -257,8 +260,10 @@ export function buildMeter({ blade = 0.03 } = {}) {
 	P.add(M.accent, rslab(0.016, 0.011, 0.0025, 0.005, 0.0012, 3), at(0, 0.008, zf - 0.0015));
 	P.add(M.glass, new THREE.CylinderGeometry(0.005, 0.005, 0.002, 14), at(0, -0.012, zf - 0.0005, Math.PI / 2));
 
-	// Screen on the flat top, reading towards the back (the user).
-	P.add(M.glass, rslab(0.024, 0.016, 0.002, 0.0012, 0, 3), at(0, h / 2 + 0.0004, -0.007, -Math.PI / 2));
+	// The screen's bezel on the flat top (build 247's C1, the Designer): 3.4 x 2.2 cm, 2 mm thick, corners 1.5 mm, centred on
+	// the flat part (z -0.85 cm, between the 1.4 cm front and the 3.1 cm back roundings); the lit screen (js/laser-meter.js)
+	// sits in it, 0.6 mm proud, at the 'screen' point.
+	P.add(M.glass, rslab(METER_BEZEL[0], METER_BEZEL[1], 0.0015, 0.002, 0, 3), at(0, h / 2 + 0.0008, METER_TOP_Z, -Math.PI / 2));
 
 	// Blade: a slightly curved paper-white strip out of the mouth, then the metal hook bent down at its end.
 	const bw = 0.025, by = -h / 2 + 0.004, z0 = zf - 0.001, z1 = z0 - blade;
@@ -273,7 +278,7 @@ export function buildMeter({ blade = 0.03 } = {}) {
 	point(g, 'grip', 0, 0, 0.004);
 	point(g, 'tip', 0, -0.012, zf - 0.002, [0, 0, -1]);
 	point(g, 'hook', 0, by - 0.008, z1, [0, 0, -1]);
-	point(g, 'screen', 0, h / 2 + 0.002, -0.007, [0, 1, 0]);
+	point(g, 'screen', 0, h / 2 + 0.0024, METER_TOP_Z, [0, 1, 0]); // (the lit screen's face: the bezel's top + 0.6 mm)
 	point(g, 'key', 0, 0.008, zf - 0.004, [0, 0, -1]);
 	g.userData.fanScale = METER_FAN_SCALE;
 	return g;
