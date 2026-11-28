@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { aimOwner, LADDER, OWNER, fistGuard, GUARD } from '../js/hand-owner.js';
+import { aimOwner, LADDER, OWNER, fistGuard, GUARD, handGuard } from '../js/hand-owner.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const L = { handedness: 'left' }, R = { handedness: 'right' };
@@ -41,4 +41,40 @@ test('the fist guard (rule 5, the Designer, 28 Nov): a pinch beside a waiting to
 	assert.deepEqual(run([[[P]], [[{ type: 'pinchEnd' }]]])[1], ['opened', ['pinchEnd']], 'let go first: dropped');
 	assert.deepEqual(run([[[P]], [[{ type: 'lost' }]]])[1], ['opened', ['lost']], 'lost first: dropped');
 	assert.equal(GUARD.HOLD, 0.15);
+});
+
+test('edge 6 (the Designer, 28 Nov): a hand that really aims and closes into a fist drops its aim and takes nothing until seen open; a pinch that started no aim never withholds the fist (the model grab); a frame\'s curl never drops an aim; the guard\'s short wait still drops on one closing frame; a block or a move ends a wait', () => {
+	const rec = () => ({ wait: null, noTake: false });
+	const step = (r, types, opts = {}) => { const ev = types.map((type) => ({ type })); const out = handGuard(r, ev, { near: false, closing: false, ...opts }, 1 / 72); return { ...out, ev: ev.map((e) => e.type) }; };
+	// A pinch that started no aim (at the model: the model owns it; at your side; on a key): the fist that follows passes (the
+	// scale model's bare-hand grab: the hand passes through a pinch as it closes, the Tester's finding).
+	let r = rec();
+	assert.deepEqual(step(r, ['pinch']).ev, ['pinch'], 'the pinch passes (far from the tools)');
+	assert.ok(step(r, ['fist']).ev.includes('fist') && !r.noTake, 'no aim began: the fist passes, the model is grabbed');
+	// An ordinary aim (the place reports it as this hand's): one frame of three fingertips under FIST_ON never drops it.
+	r = rec();
+	step(r, ['pinch']);
+	const curl = step(r, [], { closing: true, aiming: true });
+	assert.ok(!curl.dropped && !curl.ev.includes('open'), 'a frame\'s curl: the aim goes on');
+	// The fist itself (the gesture reader's 'fist', held FIST_HOLD): the aim drops, with no jump, and the fist takes nothing.
+	const fist = step(r, ['fist'], { aiming: true });
+	assert.ok(fist.dropped && fist.ev.includes('open') && !fist.ev.includes('fist'), `the fist drops the aim ('open' added) and is withheld (${fist.ev})`);
+	assert.deepEqual(step(r, ['pinchEnd']).ev, ['pinchEnd'], 'letting the pinch go: nothing more (no aim to jump)');
+	assert.ok(!step(r, ['fist']).ev.includes('fist'), 'not yet seen open: a fist is still withheld');
+	step(r, ['fistEnd']);
+	assert.ok(step(r, ['fist']).ev.includes('fist'), 'seen open (fistEnd), the next fist takes');
+	// The guard's own short wait (a pinch within 15 cm of a waiting tool): one closing frame drops it.
+	r = rec();
+	assert.equal(step(r, ['pinch'], { near: true }).guard, 'held');
+	const closed = step(r, [], { near: true, closing: true });
+	assert.ok(closed.guard === 'closed' && !closed.ev.includes('pinch'), 'one frame of closing during the guard\'s wait: dropped, no arc');
+	assert.ok(step(r, ['fist'], { near: true }).ev.includes('fist'), 'that pinch never aimed: the closing hand takes the tool');
+	// A block (Meta's menu, a loss) or a move ends a wait: the pinch from before never aims after it.
+	for (const opt of [{ blocked: true }, { moving: true }]) {
+		r = rec();
+		step(r, ['pinch'], { near: true });
+		assert.equal(step(r, [], { near: true, ...opt }).guard, 'opened', `${Object.keys(opt)[0]}: the wait ends, as let go`);
+		const after = Array.from({ length: Math.ceil(GUARD.HOLD * 72) + 2 }, () => step(r, [], { near: true }));
+		assert.ok(after.every((o) => !o.ev.includes('pinch')) && r.wait === null, 'nothing aims after it');
+	}
 });

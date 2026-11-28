@@ -269,7 +269,7 @@ try {
 	if (res.clock.elsewhere) { console.log(`FAIL: a frame time stepped back outside Enter VR: ${JSON.stringify(res.clock.where)}`); }
 	const zeroBad = res.zero.inertRuns > 0 || res.zero.clearedBad.length > 0;
 	const takeBad = res.taken.wrong > 0 || res.broken.some((l) => /[a-z]+ → holding/.test(l) && !/ {2}I[0-9]+ /.test(l)); // (C5.3: a take of a tool not selected, or while the tools move, or a change into holding the table refuses)
-	console.log(`${takeBad ? 'FAIL' : 'Zero'}: of ${res.taken.all} takes, ${res.taken.wrong} of a tool not selected or while the tools moved${res.taken.last.length ? ` (${JSON.stringify(res.taken.last)})` : ''}; refused changes into holding: ${res.broken.filter((l) => /→ holding/.test(l) && !/ {2}I[0-9]+ /.test(l)).length}`);
+	console.log(`${takeBad ? 'FAIL' : 'Zero'}: ${res.taken.all ? '' : '(no take at this seed: the check proves nothing here) '}of ${res.taken.all} takes, ${res.taken.wrong} of a tool not selected or while the tools moved${res.taken.last.length ? ` (${JSON.stringify(res.taken.last)})` : ''}; refused changes into holding: ${res.broken.filter((l) => /→ holding/.test(l) && !/ {2}I[0-9]+ /.test(l)).length}`);
 	console.log(`${zeroBad ? 'FAIL' : 'Zero'}: the doors' keys ran during a move or the pause ${res.zero.inertRuns} times; the veil cleared at the scale model ${res.zero.cleared} times, the doors gliding or outside the bands on the first visible frame ${res.zero.clearedBad.length} times${res.zero.clearedBad.length ? ` (at ${res.zero.clearedBad.join(', ')} s)` : ''}`);
 	console.log(`What the input did: ${Object.entries(res.events).sort().map(([k, v]) => `${k} ${v}`).join(', ')}`);
 	const byCause = new Map(); // (a known cause, or the invariant's id for the breaches no known cause fits)

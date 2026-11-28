@@ -55,7 +55,7 @@ import { Portals } from './portal.js';
 import { Pause } from './pause.js';
 import { ToolGlow } from './tool-glow.js';
 import { SessionStore } from './session-store.js';
-import { aimOwner, fistGuard, OWNER } from './hand-owner.js';
+import { aimOwner, handGuard, OWNER } from './hand-owner.js';
 import { scaleCentre, walkCentre, followBody, areaOf, bodyAreaOf, sideOf, yawTo, SIGHT } from './zones.js';
 import { takePhoto, photoName, saveFile, INTERFACE_LAYER } from './photo.js';
 import { readSetting, forgetRetired } from './settings.js';
@@ -751,29 +751,44 @@ export class XRExperience {
 	}
 
 	/**
-	 * The fist guard (js/hand-owner.js fistGuard; ladder rule 5, the Designer,
-	 * 28 Nov), on each bare hand's events this frame, before anything reads
-	 * them: a pinch within OWNER.NEAR of a waiting tool is held back 0.15 s
-	 * more, and dropped if the hand starts closing. Counted in
-	 * this.guarded (development: the emulator's checks).
+	 * Each bare hand's events this frame, before anything reads them (ladder
+	 * rule 5, the Designer, 28 Nov):
+	 * - the fist guard (js/hand-owner.js fistGuard): a pinch within
+	 *   OWNER.NEAR of a waiting tool is held back 0.15 s more, and dropped if
+	 *   the hand starts closing. A wait ends, counted as let go ('opened'),
+	 *   when the hand's gestures are blocked (Meta's menu, a loss: S6, S8) or a
+	 *   move between places begins: a pinch from before never aims after it;
+	 * - edge 6: a hand that really aims (its arc, room aim or practice aim, as
+	 *   of last frame) and then closes into a fist
+	 *   (the fist itself, FIST_HOLD 0.15 s: a moment's curl of the fingers
+	 *   never drops an ordinary teleport) drops the aim with no jump (an
+	 *   'open' is added, which every aim treats as cancel), and that hand
+	 *   takes or grabs nothing until it is seen open (its fist events are
+	 *   withheld until a fistEnd). Everywhere: one gesture is never an aim and
+	 *   a take or grab (the Designer, 28 Nov; at the scale model a grab after
+	 *   a cancelled room aim needs the hand opened first).
+	 * Counted in this.guarded (development: the emulator's checks).
 	 */
 	guardPinches(dt) {
 		const fan = this.fan, pts = this._guardPts ??= [];
 		pts.length = 0;
 		if (fan?.group.visible && fan.alpha > 0.5) for (const s of fan.slots) if (!s.held) pts.push(s.home.getWorldPosition(s._guardAt ??= new THREE.Vector3()));
-		this.guards ??= this.input.controllers.map(() => ({ wait: null }));
-		this.guarded ??= { held: 0, released: 0, closed: 0, opened: 0 };
+		this.guards ??= this.input.controllers.map(() => ({ wait: null, noTake: false })); // (js/hand-owner.js handGuard)
+		const walk = this.modes.walk, doll = this.modes.dollhouse, pause = this.layerFx?.pause;
+		this.guarded ??= { held: 0, released: 0, closed: 0, opened: 0, dropped: 0 };
 		for (const c of this.input.controllers) {
 			const rec = this.guards[c.index];
-			if (!c.gesture || !Array.isArray(c.gestures) || Object.isFrozen(c.gestures)) { rec.wait = null; continue; }
+			if (!c.gesture || !Array.isArray(c.gestures) || Object.isFrozen(c.gestures)) { if (rec.wait !== null) this.guarded.opened++; rec.wait = null; rec.noTake = false; continue; } // (no bare hand now: a wait ends as let go)
 			const shape = c.gesture.shape, at = shape?.pinchAt;
 			const near = !!at && pts.some((p) => p.distanceTo(at) < OWNER.NEAR);
 			let curled = 0;
 			if (shape?.tips) for (const d of shape.tips) if (d < GESTURE.FIST_ON) curled++;
-			const closing = curled >= 3; // (three fingertips near their knuckles: the hand is closing, js/gestures.js)
-			const was = rec.wait, r = fistGuard(rec, c.gestures, near, closing, dt);
-			if (was === null && r) this.guarded.held++; // (every pinch it held back, and below how each ended)
-			if (r && r !== 'held') this.guarded[r]++;
+			const was = rec.wait;
+			const aiming = walk?.tele?.c === c || doll?.handAim?.c === c || pause?.aim?.c === c; // (this hand really aims, as of last frame: the places' own state)
+			const r = handGuard(rec, c.gestures, { near, closing: curled >= 3, aiming, blocked: !!c.gesture.blocked, moving: !!this.layerFx }, dt); // (three fingertips near their knuckles: closing, js/gestures.js)
+			if (was === null && r.guard && r.guard !== 'opened') this.guarded.held++; // (every pinch it held back, and below how each ended)
+			if (r.guard && r.guard !== 'held') this.guarded[r.guard]++;
+			if (r.dropped) this.guarded.dropped++;
 		}
 	}
 

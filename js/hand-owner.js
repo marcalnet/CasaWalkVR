@@ -87,3 +87,42 @@ export function fistGuard(rec, events, near, closing, dt) {
 	events.push({ type: 'pinch' });
 	return 'released';
 }
+
+/**
+ * One bare hand's events this frame through ladder rule 5's guards (the
+ * Designer, 28 Nov), before anything reads them. Pure.
+ * - The fist guard (fistGuard above), whose wait ends, as 'opened', while
+ *   the hand's gestures are blocked (Meta's menu, a loss: S6, S8) or a move
+ *   between places runs: a pinch from before never aims after it.
+ * - Edge 6: a hand that really aims (`aiming`: a teleport arc, a room aim or
+ *   the pause's practice aim is its own, as of last frame; a pinch the model,
+ *   a key or the waist line took started none) and then closes into a fist
+ *   (the 'fist' event, held FIST_HOLD: a frame's curl of the fingers never
+ *   drops an ordinary teleport; only the fist guard's short wait reads the
+ *   fingertips) drops its aim with no jump (an 'open' is added, which every aim treats as
+ *   cancel), and the hand takes or grabs nothing until seen open (its 'fist'
+ *   events are withheld until a 'fistEnd'). Everywhere: one gesture is never
+ *   both an aim and a take or grab.
+ * rec: { wait, noTake } for this hand; events: edited in place; near,
+ * closing: as fistGuard's; aiming: as above; blocked, moving: nothing carries
+ * over (a wait ends).
+ * Returns { guard: fistGuard's outcome, or 'opened' when a block or a move
+ * ended a wait, or null; dropped: an aim dropped this frame }.
+ */
+export function handGuard(rec, events, { near, closing, aiming = false, blocked = false, moving = false }, dt) {
+	const has = (t) => events.some((e) => e.type === t);
+	if (blocked || moving) {
+		const guard = rec.wait !== null ? 'opened' : null;
+		rec.wait = null;
+		if (blocked) rec.noTake = false; // (a block lasts until the hand is seen open)
+		return { guard, dropped: false };
+	}
+	const guard = fistGuard(rec, events, near, closing, dt);
+	let dropped = false;
+	if (aiming && has('fist') && !has('open')) { rec.noTake = true; events.push({ type: 'open' }); dropped = true; } // (a pinch that started no aim never withholds the fist that follows: the model grab, a key, the waist)
+	if (rec.noTake) {
+		for (let i = events.length - 1; i >= 0; i--) if (events[i].type === 'fist') events.splice(i, 1);
+		if (has('fistEnd') || has('lost')) rec.noTake = false;
+	}
+	return { guard, dropped };
+}

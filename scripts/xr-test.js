@@ -1199,6 +1199,35 @@ check('B closes the board', (await state()).menu === null);
 		const aimFor = async () => { await page.waitForFunction(() => window.__arc.at !== null || window.__arc.t > 1.5, null, { timeout: 8000, polling: 'raf' }).catch(() => {}); await gesture('right', { type: 'open' }); await frames(4); return {}; };
 		const far = await guard(0.18, aimFor), close = await guard(0.10, aimFor);
 		const grab = await guard('grab', async () => { await frames(3); await gesture('right', { type: 'fist' }); await frames(30); await gesture('right', { type: 'pinchEnd' }, { type: 'fistEnd' }); await frames(4); return {}; });
+		// Edge 6 (the Designer, 28 Nov): a pinch past the guard, its arc shown, that then closes into a fist on a tool: the arc
+		// drops, nothing jumps, nothing is taken; the hand must be seen open before a fist takes.
+		const edge6 = await guard('grab', async () => {
+			await page.waitForFunction(() => window.__arc.at !== null || window.__arc.t > 1.5, null, { timeout: 8000, polling: 'raf' }).catch(() => {});
+			const head0 = await page.evaluate(() => window.__casawalk.xr.headWorld().toArray());
+			await gesture('right', { type: 'fist' }); await frames(30);
+			const mid = await page.evaluate(() => { const x = window.__casawalk.xr; return { tele: !!x.modes.walk.tele, held: x.tools.held?.tool.name ?? null }; });
+			await gesture('right', { type: 'pinchEnd' }, { type: 'fistEnd' }); await frames(10);
+			const head1 = await page.evaluate(() => window.__casawalk.xr.headWorld().toArray());
+			return { mid, moved: +Math.hypot(head1[0] - head0[0], head1[2] - head0[2]).toFixed(3) };
+		});
+		// S6/S8 (the Tester's finding): Meta's menu while the guard holds a pinch back: the hold ends there; no aim after it.
+		const menu = await guard('grab', async () => {
+			await page.evaluate(() => { const x = window.__casawalk.xr, i = x.input.controllers.find((c) => c.handedness === 'right').index, own = x.guardPinches;
+				x.guardPinches = function (dt) { own.call(this, dt); if (window.__hid === undefined && this.guards[i].wait !== null) window.__hid = this.guards[i].wait; };
+				// (Covered at the end of the very frame the guard holds the pinch, after everything was placed and drawn: the
+				// session's event comes between frames on the headset. Not IWER's visibility event here: round it the emulator
+				// re-adds the hands, and their new gesture readers would drop this test's injected gestures from then on.)
+				const rules = x.rules.update; x.rules.update = function (dt) { rules.call(this, dt); if (window.__hid !== undefined && !x.hidden) x.setHidden(true); }; });
+			await page.waitForFunction(() => window.__casawalk.xr.hidden, null, { timeout: 5000, polling: 'raf' }).catch(() => {});
+			await frames(5);
+			await page.evaluate(() => { const x = window.__casawalk.xr; delete x.guardPinches; delete x.rules.update; x.setHidden(false); }); await frames(40);
+			const r = await page.evaluate(() => { const x = window.__casawalk.xr, c = x.input.controllers.find((c) => c.handedness === 'right'); return { held0: window.__hid ?? null, tele: !!x.modes.walk.tele, wait: x.guards[c.index].wait }; });
+			await page.evaluate(() => { const x = window.__casawalk.xr, c = x.input.controllers.find((c) => c.handedness === 'right'); c.gesture.blocked = false; delete window.__hid; }); // (the emulator's gesture stub never sees the hand open: a real hand would be, before its next pinch)
+			await gesture('right', { type: 'pinchEnd' }); await frames(4);
+			return r;
+		});
+		check('rule 5, edge 6: a pinch past the guard (its arc shown) that closes into a fist on a tool drops the arc: no jump, no take (the hand must be seen open first)', edge6.at !== null && !edge6.mid.tele && !edge6.mid.held && !edge6.held && edge6.moved < 0.01, JSON.stringify(edge6));
+		check('rule 5 and S6: Meta\'s menu while the fist guard holds a pinch ends the hold; no arc after the menu', menu.held0 !== null && !menu.tele && menu.wait === null && menu.frames === 0, JSON.stringify(menu));
 		check('rule 5, the fist guard: a pinch 16-20 cm beside the waiting tools aims at once (its arc the frame the pinch arrives)', far.near >= 0.15 && far.near <= 0.2 && far.at === 0, JSON.stringify(far));
 		check('rule 5, the fist guard: a pinch 10 cm from a waiting tool aims once held 0.15 s more (0.25 s in all)', close.near < 0.15 && close.at !== null && close.at >= 0.15 - 1e-3 && close.at < 0.6, JSON.stringify(close));
 		check('rule 5, the fist guard: a bare hand closing on a tool (pinch, then a fist within 0.25 s) takes it with no arc frame', /@right$/.test(grab.held ?? '') && grab.frames === 0, JSON.stringify(grab));
@@ -1251,12 +1280,14 @@ check('B closes the board', (await state()).menu === null);
 	});
 	await frames(4);
 	const plinthYaw = await page.evaluate(() => window.__casawalk.xr.modes.dollhouse.doll.yaw);
+	await gesture('right', { type: 'pinch' }); await frames(1); // (a real hand closing passes through a pinch first, PINCH_HOLD before FIST_HOLD: the model owns that pinch, no aim begins)
 	await gesture('right', { type: 'fist' }); await frames(4);
 	const held = await page.evaluate(() => window.__casawalk.xr.modes.dollhouse.grab?.kind ?? null);
+	const aimed = await page.evaluate(() => !!window.__casawalk.xr.modes.dollhouse.handAim);
 	await page.evaluate(() => { window.__device.hands.right.position.y += 0.6; }); await frames(20); // (well above the plinth: a bare hand's drop within 30 cm of it settles)
-	await gesture('right', { type: 'fistEnd' }); await frames(4);
+	await gesture('right', { type: 'fistEnd' }, { type: 'pinchEnd' }); await frames(4);
 	const floating = await page.evaluate(() => { const d = window.__casawalk.xr.modes.dollhouse; return { floating: !!d.floating, line: d.dropLine.visible, lifted: d.doll.pos.y > 0.7 }; });
-	check('bare hands: a closed hand on the model holds it; let go in the air it floats', held === 'hand' && floating.floating && floating.line && floating.lifted, JSON.stringify({ held, ...floating, at: grabAt.map((v) => +v.toFixed(2)) }));
+	check('bare hands: a closed hand on the model (through a pinch, as a real hand closes) holds it, with no aim; let go in the air it floats', held === 'hand' && !aimed && floating.floating && floating.line && floating.lifted, JSON.stringify({ held, aimed, ...floating, at: grabAt.map((v) => +v.toFixed(2)) }));
 	await steadyDoll();
 	await shot('hands-floating');
 	await page.evaluate(() => { const d = window.__casawalk.xr.modes.dollhouse; d.doll.yaw += Math.PI / 2; d.apply(); }); // (turned a quarter in the air: build 215's A6)
@@ -2669,7 +2700,7 @@ fs.writeFileSync(path.join(out, `xr-fingerprint-${DEVICE}.json`), JSON.stringify
 		console.log(`CLOCK: frame times held: ${JSON.stringify(clock)}`);
 		check('S11: a frame time never steps back but at Enter VR (the page\'s clock and the session\'s meeting); held at 0 there', clock && clock.elsewhere === 0, JSON.stringify(clock));
 	}
-	for (const [id, what] of [['I5', 'the resting tools never in the main hand\'s area, but held out over the tool hand to the reaching main hand (V3, step 7(b))'], ['I11','no fixed interface past +10° or −60° (the doors: a re-place never glides through the limit, C7d)'], ['I18', 'no live door or level key, or the Levels title, covered by a full-size resting tool past 0.4 s (C7d)']])
+	for (const [id, what] of [['I17', 'nothing of ours that follows a hand drawn under Meta\'s menu'], ['I5', 'the resting tools never in the main hand\'s area, but held out over the tool hand to the reaching main hand (V3, step 7(b))'], ['I11','no fixed interface past +10° or −60° (the doors: a re-place never glides through the limit, C7d)'], ['I18', 'no live door or level key, or the Levels title, covered by a full-size resting tool past 0.4 s (C7d)']])
 		check(`${id}: ${what}, all run long`, !broken?.some((l) => new RegExp(`\\b${id}\\b`).test(l)), broken?.filter((l) => new RegExp(`\\b${id}\\b`).test(l)).slice(0, 3).join(' | '));
 	{ // C5.3 (step 7(b)): a grip takes the selected tool only, and nothing while the tools move; the watch refuses no change into holding.
 		const taken = await page.evaluate(() => { const f = window.__casawalk.xr.fan; return { ...f.taken, wrong: f.taken.wrong, last: f.takes.filter((t) => !t.still || (!t.swap && t.name !== t.selected)).slice(-3) }; });
