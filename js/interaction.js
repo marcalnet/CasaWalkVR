@@ -123,6 +123,8 @@ export function shellOf(d) { return d < 0.30 ? 'face' : d < 0.70 ? 'touch' : d <
 // is broken, or null. Checked every frame in development only.
 //   snap = {
 //     phase,                    one of PHASES
+//     veiled,                   the view fully covered (the veil at full
+//                               strength: nothing behind it can be seen)
 //     hands: [{ side, state, drawnFor (s the hand model, laser or aim ray has
 //              been drawn while the hand is absent or arriving), atOnce,
 //              selectBreak, began (stepHand's), unblocked (a controller's
@@ -167,10 +169,12 @@ export const INVARIANTS = {
 	/**
 	 * I11: nothing placed above +10°, below −60° or inside 0.30 m (things that follow a hand go where the hand puts them).
 	 * Not during a move between places: Walk in's zoom carries the whole plinth, its doors with it, and nothing takes a press then (§2.6).
+	 * Not while the veil covers the view fully (the pause's dark): nothing behind it can be seen or pressed; from the first frame it
+	 * lets anything through, I11 holds (the doors catch up under it: js/dollhouse-doors.js catchUpDoors).
 	 * Not for a key group under a press, only while the press lasts (a key never moves under a finger: the person's own
 	 * pose, build 247's C7d); the frame after, it holds again.
 	 */
-	I11: (s) => { if (s.phase === 'moving') return null; const p = s.placed.find((p) => p.fixed && !(p.group && s.pressed?.includes(p.group)) && (p.deg > INV.ABOVE + INV.BAND_SLACK || p.deg < INV.BELOW - INV.BAND_SLACK)); return p ? `${p.what} at ${p.deg.toFixed(0)}°` : null; },
+	I11: (s) => { if (s.phase === 'moving' || s.veiled) return null; const p = s.placed.find((p) => p.fixed && !(p.group && s.pressed?.includes(p.group)) && (p.deg > INV.ABOVE + INV.BAND_SLACK || p.deg < INV.BELOW - INV.BAND_SLACK)); return p ? `${p.what} at ${p.deg.toFixed(0)}°` : null; },
 	/** I12: the Settings card at the scale model stays at its place (60°, beside the plinth), except during a switch or a recentre. */
 	I12: (s) => (s.card && s.card.free && s.card.moved > INV.CARD_STILL ? `the card moved ${(s.card.moved * 100).toFixed(1)} cm` : null),
 	/** I13: only the free, fresh main hand selects. */

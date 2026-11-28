@@ -86,6 +86,9 @@ export class Veil {
 		this.vignette.material.opacity = amount * 0.8;
 	}
 
+	/** Whether the view is fully covered now (a request at full strength): nothing behind the veil can be seen. */
+	opaque() { for (const r of this.requests.values()) if (r.opacity >= 1) return true; return false; }
+
 	/** How much who is covering the view now (0 when it asks for nothing). */
 	amount(who) { return this.requests.get(who)?.opacity ?? 0; }
 

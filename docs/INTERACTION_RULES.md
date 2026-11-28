@@ -122,7 +122,7 @@ The handbook's caution about 0.5–0.8 m (too far to touch comfortably, near for
 
 | Phase | What may happen | What may not |
 |---|---|---|
-| **The pause** (Enter VR, Walk in, ← Back: the dark moment with a tip) | Watching the tip; practising the teleport and the turn; ending the dark part early after 2 s | Anything acting on the place behind the dark: keys, tools and lasers are hidden and inert |
+| **The pause** (Enter VR, Walk in, ← Back: the dark moment with a tip) | Watching the tip; practising the teleport and the turn; ending the dark part early after 2 s | Anything acting on the place behind the dark: keys, tools and lasers are hidden and inert. At the scale model the doors and levels stay drawn under the veil, hidden by it and inert (no laser, touch or press reaches them), and catch up with the head there: the first frame the veil lets anything through shows them in their place, never gliding into it |
 | **A move between places** (fades, the Walk in zoom) | Nothing | Every input. A press during the move is ignored, and must be let go and pressed again afterwards |
 | **The Settings card open** | Using the card. A pinch or trigger outside it closes it | Teleport, grab, draw, measure (the open card owns both hands) |
 | **The main-hand switch** (4 s) | Everything except the Main hand cell | A second switch. Pressing the card while it travels |
@@ -522,7 +522,7 @@ The recording (section 16.3) has the rest.
 | I8 | A portal never appears in the ladder's answer: a hand in a portal can still aim | "Teleport fails in a portal" |
 | I9 | In a move, under Meta's menu or while leaving: no action is emitted | Phases |
 | I10 | No state outlasts its watchdog | Section 7 |
-| I11 | No interface above +10°, below −60°, or inside 0.30 m, except a held tool, and a key group under a press (only the pressed key's group, only while the press lasts: a key never moves under a finger). On release that group re-places at once (gliding only if every frame stays inside, else at its end place in one frame), and the first frame after release is inside | Bands and shells. Not during a move between places: Walk in's zoom carries the plinth and its doors, and nothing takes a press then. The press exception: build 247's C7d (the person's own pose, not a placement) |
+| I11 | No interface above +10°, below −60°, or inside 0.30 m, except a held tool, and a key group under a press (only the pressed key's group, only while the press lasts: a key never moves under a finger). On release that group re-places at once (gliding only if every frame stays inside, else at its end place in one frame), and the first frame after release is inside | Bands and shells. Not during a move between places: Walk in's zoom carries the plinth and its doors, and nothing takes a press then. The press exception: build 247's C7d (the person's own pose, not a placement). Not while the veil covers the view fully (the pause's dark): nothing behind it is seen or pressed. It holds again from the first frame the veil is less than fully opaque, and the doors are in their place by then (they catch up under the veil, with no glide; the fuzz's finding, 28 Nov) |
 | I12 | The Settings card at the scale model is at its fixed place (60°, beside the plinth), except during a switch | B9 |
 | I13 | The selected (spinning) tool is the one a grip would take, and only the free, fresh main hand selects | C5 |
 | I14 | A button down when a hand becomes Free is Blocked until let go | S5, S6 |

@@ -125,10 +125,11 @@ export class InteractionCheck {
 			const r = stepHand(skip ? (seen.present && seen.fresh ? seen.doing[0] ?? 'free' : was) : was, seen, phase);
 			const side = c.handedness === 'left' ? 'L' : c.handedness === 'right' ? 'R' : `#${i}`;
 			const away = r.state === 'absent' || r.state === 'arriving';
-			// Buttons held since before the controller was away (I14): marked while away, kept while held down.
-			const through = prev?.through ?? {};
+			// Buttons held since before the controller was away (I14): marked while away, or on its first frame back (a
+			// controller back with a button down proves itself fresh at once, so it is never seen arriving), kept while held down.
+			const through = prev?.through ?? {}, back = !prev || prev.state === 'absent' || prev.state === 'arriving' || prev.source !== c.source;
 			const gp = c.isController ? c.source?.gamepad : null;
-			for (const k of BUTTONS) { const down = !!gp?.buttons[PAD[k]]?.pressed; through[k] = down && (through[k] || away); }
+			for (const k of BUTTONS) { const down = !!gp?.buttons[PAD[k]]?.pressed; through[k] = down && (through[k] || away || back); }
 			const h = { state: r.state, side, area: xr.areas?.hands?.[i] ?? null, band: null, shell: null, owner: null, through,
 				drawnFor: away && this.drawn(c) ? (prev?.drawnFor ?? 0) + dt : 0, atOnce: r.atOnce, selectBreak: r.selectBreak, began: r.began,
 				unblocked: away ? [] : BUTTONS.filter((k) => through[k] && c.state[k]), source: c.source };
@@ -195,7 +196,7 @@ export class InteractionCheck {
 	/** One frame's snapshot for the invariants (js/interaction.js INVARIANTS). */
 	snapshot(phase, head) {
 		const xr = this.xr, fan = xr.fan;
-		const snap = { phase, hands: this.hands, placed: this.placed(head), covered: null, keyCover: this.keyCover(head), doubled: this.doubled(),
+		const snap = { phase, veiled: !!xr.veil?.opaque(), hands: this.hands, placed: this.placed(head), covered: null, keyCover: this.keyCover(head), doubled: this.doubled(),
 			pressed: xr.mode === 'dollhouse' && xr.modes.dollhouse.doorPress ? ['doors'] : [], // (I11's press exception: the door and level keys, one group, while a key of theirs is pressed)
 			tools: (fan?.slots ?? []).map((s) => ({ name: s.name, slot: !s.held, hand: xr.tools.held?.tool === s.tool })),
 			fan: fan?.group.visible && fan.alpha > 0.5 ? { shown: true, area: this.areaAt(fan.group.getWorldPosition(this._q), head), mainSide: xr.mainHand } : null,
@@ -245,7 +246,7 @@ export class InteractionCheck {
 	where() {
 		const xr = this.xr, r = (v) => v ? v.toArray().map((n) => +n.toFixed(3)) : null;
 		const hands = xr.input.controllers.map((c) => { const p = c.isHand ? xr.input.joint(c, 'wrist', new THREE.Vector3()) : c.isController ? c.grip.getWorldPosition(new THREE.Vector3()) : null; return { side: c.handedness ?? null, kind: c.isHand ? 'hand' : c.isController ? 'controller' : null, at: r(p) }; });
-		return { step: globalThis.__step ?? null, mode: xr.mode, head: r(xr.headWorld()), hands,
+		return { step: globalThis.__step ?? null, mode: xr.mode, phase: this.phase(), head: r(xr.headWorld()), hands,
 			tools: xr.fan?.group.visible ? { at: r(xr.fan.group.getWorldPosition(new THREE.Vector3())), mode: xr.fan.mode ?? null } : null };
 	}
 

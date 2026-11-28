@@ -185,6 +185,22 @@ export const doorsPart = {
 		}
 	},
 
+	/**
+	 * Under the veil (the pause's dark, the fade of a move between places:
+	 * fully opaque), once a frame: the doors catch up with the head at once,
+	 * no glide, by followDoors' rule (moved 8 cm, past 56° below, or a key
+	 * outside I11's bands). So the first frame the veil lets anything through
+	 * shows them in their place, never gliding up from where the head left
+	 * them (the Designer's ruling on the fuzz's finding, 28 Nov). Nothing can
+	 * press them then (the modes wait: js/xr.js).
+	 */
+	catchUpDoors() {
+		const eyes = this.xr.headWorld(), head = this.xr.stage.worldToLocal(eyes.clone());
+		if (head.y <= 0.5) return; // (no pose yet, or nonsense)
+		const moved = Math.abs(head.y - this.doorEyes) > DOOR_FOLLOW || Math.abs(head.z - this.doorHeadZ) > DOOR_FOLLOW;
+		if (moved || this.doorGlide || belowEyes(head, this.doorGroup.position) > DOOR_MAX_BELOW || !this.doorsInside(eyes)) this.placeDoors(head.y, head.z);
+	},
+
 	/** Whether every shown door and level key is inside I11's bands (+10° to −60°) seen from the eyes (world). */
 	doorsInside(eyes) {
 		const p = this._dp ??= new THREE.Vector3();

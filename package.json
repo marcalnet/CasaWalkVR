@@ -16,6 +16,7 @@
     "serve": "node scripts/serve.js",
     "shots": "node scripts/screenshots.js",
     "xr-test": "node scripts/xr-test.js",
+    "xr-fuzz": "node scripts/xr-fuzz.js",
     "ui-assets": "node scripts/make-ui-assets.js",
     "pond-house": "node scripts/make-pond-house.js",
     "apartment": "node scripts/make-apartment.js",

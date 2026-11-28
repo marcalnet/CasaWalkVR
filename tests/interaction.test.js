@@ -106,9 +106,13 @@ test('every invariant (§14): a snapshot that keeps it, and one that breaks it',
 	assert.deepEqual(breaches({ ...good, hands: [hand({ state: 'absent', drawnFor: 0.2 })] }), [], 'I1: a lost hand may fade out');
 	assert.deepEqual(breaches({ ...good, placed: [{ what: 'the meter', d: 0.1, deg: 0, held: true, fixed: false }] }), [], 'I2: a held tool may come to the eye');
 	assert.deepEqual(breaches({ ...good, phase: 'moving', placed: [{ what: 'the in key', d: 0.5, deg: -65, held: false, fixed: true }] }), [], 'I11: Walk in\'s zoom carries the doors with the plinth (nothing takes a press in a move)');
+	// Under the veil at full strength (the pause's dark) nothing is seen: I11 waits; the first frame it lets anything through, I11 holds.
+	assert.deepEqual(breaches({ ...good, phase: 'pause', veiled: true, placed: [{ what: 'the in key', d: 0.5, deg: -63, held: false, fixed: true, group: 'doors' }] }), [], 'I11: under the opaque veil, unseen');
+	assert.deepEqual(breaches({ ...good, phase: 'pause', veiled: false, placed: [{ what: 'the in key', d: 0.5, deg: -63, held: false, fixed: true, group: 'doors' }] }).map((b) => b.id), ['I11'], 'I11: the veil fading (no longer fully opaque): it holds, still in the pause');
 	// I11's press exception (build 247's C7d): only the pressed key's group, only while pressed.
 	const low = { what: 'the in key', d: 0.6, deg: -68, held: false, fixed: true, group: 'doors' };
 	assert.deepEqual(breaches({ ...good, placed: [low], pressed: ['doors'] }), [], 'I11: the door keys under a press stay where the finger is');
 	assert.deepEqual(breaches({ ...good, placed: [low], pressed: [] }).map((b) => b.id), ['I11'], 'I11: let go, it holds again');
 	assert.deepEqual(breaches({ ...good, placed: [low, { what: 'the card', d: 0.6, deg: 25, held: false, fixed: true, group: null }], pressed: ['doors'] }).map((b) => b.why), ['the card at 25°'], 'I11: a press spares its own group only');
 });
+

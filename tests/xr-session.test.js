@@ -438,6 +438,40 @@ test('the levels out of the laser\'s way to the house (build 247\'s C7b, C7c): f
 	for (let n = 0; n < 72 * 6 && x.handSwitch.busy; n++) frame();
 });
 
+test('under the veil the doors catch up with the head, with no glide; they take no laser, touch or press there; I11 waits only while it is fully opaque (the fuzz\'s finding, 28 Nov)', async () => {
+	const { x, frame } = await setup();
+	const { Veil } = await import('../js/veil.js');
+	const v = new Veil(new THREE.Object3D());
+	assert.equal(v.opaque(), false);
+	v.set('layer', 0.99); assert.equal(v.opaque(), false, 'fading: some of the place shows through');
+	v.set('layer', 1); assert.equal(v.opaque(), true);
+	v.set('flash', 0.5); assert.equal(v.opaque(), true, 'the strongest request decides');
+	v.set('layer', 0); assert.equal(v.opaque(), false);
+	const d = x.modes.dollhouse, V = THREE.Vector3;
+	frame();
+	const base = x.stage.worldToLocal(x.headWorld());
+	d.placeDoors(base.y, base.z); frame();
+	// The pause's dark (a pretend move between places, the veil at full strength): the eyes rise 35 cm and lean in.
+	let padRuns = 0;
+	const update = d.doors.update.bind(d.doors);
+	d.doors.update = (...a) => { padRuns++; return update(...a); };
+	let fx = { pause: { t: 0 } };
+	Object.defineProperty(x, 'layerFx', { get: () => fx, configurable: true }); // (a getter on XRExperience: stubbed on the instance)
+	x.veil.set('layer', 1);
+	const e = x.stage.localToWorld(base.clone().add(new V(0, 0.35, -0.10)));
+	x.camera.position.copy(x.rig.worldToLocal(e)); x.camera.updateMatrix(); x.camera.updateMatrixWorld(true);
+	frame();
+	assert.ok(!d.doorGlide && d.doorsInside(x.headWorld()) && Math.abs(d.doorGroup.position.y - (base.y + 0.35 - 0.5)) < 0.06, `caught up at once, no glide: ${d.doorGroup.position.y.toFixed(3)}`);
+	assert.equal(padRuns, 0, 'inert under the veil: the doors\' keys never run (no laser, touch or press)');
+	// The veil starts to clear: the first visible frame shows them in their place, not gliding.
+	x.veil.set('layer', 0.9); fx = null;
+	frame();
+	assert.ok(!d.doorGlide && d.doorsInside(x.headWorld()), 'the first visible frame: in their place');
+	assert.ok(padRuns > 0, 'the place shows: the keys run again');
+	x.veil.set('layer', 0); delete d.doors.update; delete x.layerFx;
+	x.camera.position.set(0, 1.6, 0); x.camera.updateMatrix();
+});
+
 test('the doors and level keys: never a corner past 60° below the eyes, the head up to 8 cm higher and leaning 10 cm forward (build 247, C7)', async () => {
 	const { x, frame } = await setup();
 	const { belowEyes } = await import('../js/dollhouse-doors.js');
@@ -3294,4 +3328,31 @@ test('S11, one hand, one input shown: a frame time that steps back (the page\'s 
 	const r = x.rules.breaches.filter((e) => e.id === 'I19').slice(n0);
 	assert.ok(r.length === 1 && /right side for 0\.[34]/.test(r[0].why), JSON.stringify(r));
 	x.handViews[1].hide();
+});
+
+test('a press held through a loss (S5, I14): the app reads it as let go until released and pressed again; the watch agrees, and catches the app when its block is broken', async () => {
+	const { InteractionCheck } = await import('../js/interaction-check.js');
+	for (const broken of [false, true]) {
+		const { x, frame, hands } = await setup();
+		x.rules = new InteractionCheck(x);
+		if (broken) x.input.block = () => {}; // (the fuzz's XR_FUZZ_BREAK=block)
+		frame();
+		hands.left.grip.position.set(-0.45, 1.2, -0.3); hands.right.grip.position.set(0.35, 1.2, -0.3);
+		for (let i = 0; i < 10; i++) frame();
+		const R = hands.right, pad = R.source.gamepad;
+		pad.buttons[0].pressed = true; frame(); // (the trigger down, then tracking lost with it held)
+		R.ray.dispatchEvent({ type: 'disconnected' }); for (let i = 0; i < 5; i++) frame();
+		R.ray.dispatchEvent({ type: 'connected', data: { gamepad: pad, handedness: 'right', profiles: [] } }); // (back, the trigger still down: js/xr-input.js's own 'connected')
+		R.grip.position.x += 0.01;
+		let read = false;
+		for (let i = 0; i < 5; i++) { frame(); read ||= R.state.trigger || R.state.down.trigger; }
+		const i14 = x.rules.breaches.filter((b) => b.id === 'I14');
+		if (broken) { assert.ok(read && i14.length === 1 && /R trigger held from before/.test(i14[0].why), `the block skipped: read as pressed, and caught\n${JSON.stringify(i14)}`); continue; }
+		assert.equal(read, false, 'back with the trigger down: never read as pressed');
+		assert.equal(i14.length, 0, 'the watch agrees: nothing to catch');
+		pad.buttons[0].pressed = false; frame();
+		assert.equal(R.state.up.trigger, false, 'let go: no up edge either (it never went down)');
+		pad.buttons[0].pressed = true; frame();
+		assert.ok(R.state.trigger && R.state.down.trigger, 'pressed again: a press');
+	}
 });

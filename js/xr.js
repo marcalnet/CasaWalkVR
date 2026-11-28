@@ -864,6 +864,7 @@ export class XRExperience {
 		this.claims = this.claimSnapshot(); // (what can claim a hand, read once this frame: js/hand-owner.js)
 		const moving = !!this.layerFx;
 		this.pause.update(dt); // a move between places (the modes wait), the room's name, the first-target ring
+		if (moving && this.mode === 'dollhouse' && this.veil.opaque()) this.modes.dollhouse.catchUpDoors(); // (unseen under the veil: the doors in their place before it clears, never gliding into view)
 		this.moveCard.update(dt); // (a tip waiting for its move in the place)
 		if (!moving) this.modes[this.mode]?.update(dt);
 		if (!isOff('portal')) this.portals.update(this, dt); // the wall portal: after the mode, so a jump this frame shuts it (?off=portal)
