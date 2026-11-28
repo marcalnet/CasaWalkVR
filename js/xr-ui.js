@@ -371,7 +371,7 @@ export class XRUI {
 		const xr = this.xr, input = xr.input, raycaster = xr.raycaster;
 		let hover = null;
 		let { action } = this.wrist.update(dt);
-		const active = input.active();
+		const active = input.pointers(); // (proved real: a controller seen again points at nothing until it moves or a button changes, §12.1)
 		let panels = this.xr.handSwitch?.moving ? [] : this.openPanels(); // (the card on its way in the main-hand switch: inert, build 247's B10)
 		let closable = panels.length > 0;
 		for (const c of active) {

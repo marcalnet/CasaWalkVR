@@ -381,13 +381,13 @@ There is no single place. The rules are in at least these:
 | `js/zones.js` | Left / centre / right, the body's direction, where the tools wait, their reach (0.25 / 0.35 m) |
 | `js/touch.js` | One key press: away, hover, contact, pressed, blocked; front-only, speed, gaps |
 | `js/gestures.js` | Bare-hand gestures: pinch, pinchEnd, open, flick, tap, fist, lost |
-| `js/xr-input.js` | Freshness's measurements (the rules themselves, `staleStep`, `lostStep`, `restStep`, moved into `js/interaction.js` in step 6); per-frame claims on each button (`c.claim`), cleared every frame; `block()` for presses from before |
+| `js/xr-input.js` | Freshness's measurements (the rules themselves, `staleStep`, `lostStep`, `restStep`, moved into `js/interaction.js` in step 6; a controller's proof, `proofStep`, since 7(g): `pointers()` lists the controllers that may point, aim and grab); per-frame claims on each button (`c.claim`), cleared every frame; `block()` for presses from before |
 | `js/xr-tools.js` | A held tool claims its hand's buttons first (through the gate, `claim(…, 'tool')`, since step 7(a)); the trigger's up on loss |
 | `js/tool-fan.js` | The fan's claim on a grip (`'fan'`, through the gate since 7(b); a closing bare hand's too since 7(f), as its grip), and on a controller's trigger while its tip selects a tool (its laser stands aside); selection; take, swap, put back |
 | `js/hold.js` | Dock and use modes, the magnet, lost-hold |
 | `js/xr-ui.js` | The card's claim on a trigger and the "spent" trigger that closed it, and every grip while the card is open (`'card'`, through the gate since 7(d)); ← Back's hold on B / Y (`'hand keys'`, since 7(c)) |
 | `js/wrist-menu.js`, `js/keys.js` | The main hand's keys, held keys and their ring; a laser on a key claims the trigger for the pad's owner (`'hand keys'`; the door and level keys `'key'`, rung 4, since 7(e)), through the gate since 7(c) |
-| `js/xr-dollhouse.js`, `js/xr-walk.js` | Grab, room aim, lasers, teleport: each with its own checks of `c.claim` (the doors pad, `js/dollhouse-doors.js`, claims through the gate as `'key'` since 7(e); the model's grab, by grip or a closing bare hand, as `'model'` since 7(f)) |
+| `js/xr-dollhouse.js`, `js/xr-walk.js` | Grab, room aim, lasers, teleport: each with its own checks of `c.claim` (the doors pad, `js/dollhouse-doors.js`, claims through the gate as `'key'` since 7(e); the model's grab, by grip or a closing bare hand, as `'model'` since 7(f); the teleport and the room aim ask `isFree` (rung 7), for proved controllers only, since 7(g)) |
 | `js/pause.js` | Input during the pause (it claims every trigger) |
 | `js/portal.js` | The wall portal |
 | `js/xr.js` | The frame order (which part claims first), `claimSnapshot`, `aimBlock`, `hidden` |
@@ -547,6 +547,7 @@ All times are seconds; all lengths metres. Most exist today; new ones are marked
 | Freshness: a frozen bare hand | It counts once its wrist moves; it stops after 0.3 s perfectly still | `interaction.js` `STALE`, `staleStep` (step 6) |
 | A controller put down | Still within 2 mm and 1.5° for 1.5 s while a bare hand is tracked | `interaction.js` `REST`, `restStep` (step 6) |
 | A controller out of sight | Its position only estimated for 0.25 s | `interaction.js` `LOST`, `lostStep` (step 6) |
+| A controller seen again (Arriving) | Proved real once it moves 0.01 mm, or a button is down or changes, or a stick is pushed; until then drawn, with no laser, and it points, aims and grabs nothing (its laser presses no key) | `interaction.js` `PROOF`, `proofStep`, `isFresh` (7(g)) |
 | Area hysteresis (scale model) | 5° | `zones.js` |
 | Area hysteresis (inside) | 12 cm in, 8 cm out | `zones.js` |
 | Tools' reach | 0.25 in, 0.35 out | `zones.js` |

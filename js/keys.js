@@ -132,7 +132,7 @@ export class KeyPad {
 			const faces = this._faces;
 			faces.length = 0;
 			for (const k of keys) if (k.out && k.group.visible) faces.push(k.face);
-			for (const c of input.active()) {
+			for (const c of input.pointers()) { // (proved real: a controller seen again points at nothing until it moves or a button changes, §12.1)
 				if (c === exclude || skip?.(c) || !isFree(c, 'trigger') || !faces.length) { this.armed[c.index] = null; if (this.hover[c.index]) this.hover[c.index].k = null; continue; } // (a trigger anyone owns already this frame, at the gate. A laser standing aside rests anew when it comes back: a press needs its 0.2 s on the key again)
 				input.setRaycaster(c, xr.raycaster);
 				const hits = this._hits;

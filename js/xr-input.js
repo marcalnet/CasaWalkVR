@@ -74,7 +74,7 @@ import { TOUCH } from './touch.js';
 import { KEY } from './theme.js';
 import { HandGestures, JOINTS } from './gestures.js';
 import { loadControllerModel, LOOK } from './controller-model.js';
-import { staleStep, freshStale, lostStep, freshLost, restStep, restStirred } from './interaction.js'; // (freshness: the rulebook's, §17 step 6)
+import { staleStep, freshStale, lostStep, freshLost, restStep, restStirred, proofStep, isFresh } from './interaction.js'; // (freshness: the rulebook's, §17 step 6)
 
 const DEADZONE = 0.2;
 const RAY_LENGTH = 5;
@@ -142,6 +142,7 @@ export class XRInput {
 				c.touch = emptyTouch();
 				c.stale = freshStale(); // (a hand just connected counts once seen moving)
 				c.lost = false; c.lostRec = freshLost(); c.mask = {};
+				c.proof = null; c.proved = false; // (a controller connected proves itself anew, whatever it was in an earlier session: the runtime may hand back the same source; §13, Enter VR)
 				c.gesture = c.isHand ? new HandGestures(c.handedness) : null;
 				this.block(c); // (a source that comes with a button or pinch already closed (the trigger that pressed Enter VR; back from Meta's menu, which drops and re-adds them): no press until let go)
 				c.gestures = [];
@@ -231,12 +232,14 @@ export class XRInput {
 		} else if (c.isController) {
 			c.grip.updateMatrixWorld(true);
 			this.updateResting(c);
+			this.updateProof(c);
 			t.tracked = c.grip.visible !== false && !c.resting && !c.lost;
 			t.tip.copy(c.tipOffset).applyMatrix4(c.grip.matrixWorld);
 			t.radius = TIP_RADIUS;
 			sel.value = c.source?.gamepad?.buttons[0]?.value ?? (c.state.trigger ? 1 : 0);
 			held = c.state.trigger;
 		} else t.tracked = false;
+		if (!c.isController) { c.proved = false; if (c.proof) c.proof.source = null; } // (a controller seen again, after a bare hand: it proves itself anew)
 		if (!t.tracked) {
 			// Lost: a pinch in progress ends without a click.
 			if (was) sel.lost = true;
@@ -332,6 +335,29 @@ export class XRInput {
 	}
 
 	/**
+	 * A controller seen again (Enter VR, found after a loss, picked up, a new
+	 * source) proves itself real before it points, aims or grabs (§12.1,
+	 * Arriving → Free; js/interaction.js proofStep): it has moved since it was
+	 * first seen again, or a button is down or changed. Sets c.proved.
+	 */
+	updateProof(c) {
+		const r = c.proof ??= { source: null, at: new THREE.Vector3(), ok: false };
+		const p = _v.setFromMatrixPosition(c.grip.matrixWorld), scale = c.grip.matrixWorld.getMaxScaleOnAxis() || 1; // (real metres, whatever the rig's scale)
+		const seen = !!c.source && !c.resting && !c.lost;
+		if (!seen || r.source !== c.source) { r.source = seen ? c.source : null; r.at.copy(p); r.ok = false; }
+		c.proved = proofStep(r, seen, p.distanceTo(r.at) / scale, buttonChanged(c.state) || BUTTONS.some((k) => c.state[k]) || c.state.stick.lengthSq() > 0); // (a stick pushed is in use too, as for the put-down check)
+		if (!c.proved) { c.line.visible = false; c.dot.visible = false; } // (no laser before it is proved: §14 I1)
+	}
+
+	/**
+	 * Active controllers that may point, aim, grab and press this frame:
+	 * proved real since they were seen again (isFresh, §12.1). A controller
+	 * not yet proved is drawn, and counts as present (active(): the layouts
+	 * for controllers), but does nothing.
+	 */
+	pointers() { return this.active().filter(isFresh); }
+
+	/**
 	 * True while the Quest reports bare hands without joints (hand tracking not
 	 * given) and no controller: the "Pick up your controllers" note (C0.1).
 	 */
@@ -376,7 +402,7 @@ export class XRInput {
 
 	/** Shows or hides one controller's laser (walk mode hides it unless pointing at the menu). */
 	setLaser(c, v) {
-		c.line.visible = v && c.isController && !c.resting && !c.lost;
+		c.line.visible = v && c.isController && !c.resting && !c.lost && !!c.proved; // (a controller not yet proved real draws no laser: §14 I1)
 		if (!v) c.dot.visible = false;
 	}
 

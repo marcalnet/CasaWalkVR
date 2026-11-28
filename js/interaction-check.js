@@ -14,13 +14,13 @@
 // who owns its point (§16.1). Never in photos.
 
 import * as THREE from 'three';
-import { stepHand, bandOf, shellOf, breaches, pointsAtInterface } from './interaction.js';
+import { stepHand, bandOf, shellOf, breaches, pointsAtInterface, isFresh } from './interaction.js';
 import { aimOwner } from './hand-owner.js';
-import { BUTTONS, buttonChanged } from './xr-input.js';
+import { BUTTONS } from './xr-input.js';
 import { areaOf, yawTo, bodyAreaOf, sideOf, TOOLS } from './zones.js';
 import { Label } from './panel.js';
 
-export const CHECK = { KEEP: 200, LOG: 20000, PROVE_MOVE: 1e-5, BEFORE: 2, LABEL_H: 0.022, ABOVE: 0.2, LOST_SLACK: 0.1 }; // (LOST_SLACK: s past the tools' lost-hold and fade, I5) the disagreements kept; a controller has proved itself once moved this far (m: a bare hand's rule, js/interaction.js STALE.MOVE) or a button changed (§12.1); the state changes kept with a breach (s); the ?rules label's height and its place over the wrist (m)
+export const CHECK = { KEEP: 200, LOG: 20000, BEFORE: 2, LABEL_H: 0.022, ABOVE: 0.2, LOST_SLACK: 0.1 }; // (LOST_SLACK: s past the tools' lost-hold and fade, I5) the disagreements kept; the state changes kept with a breach (s); the ?rules label's height and its place over the wrist (m)
 const PAD = { trigger: 0, grip: 1, stickPress: 3, a: 4, b: 5 }; // (the xr-standard gamepad's buttons: js/xr-input.js)
 /** Whether o is really drawn: it and every parent visible. */
 const shown = (o) => { for (let a = o; a; a = a.parent) if (!a.visible) return false; return !!o; };
@@ -35,7 +35,6 @@ export class InteractionCheck {
 		this.breaches = []; // every invariant breach in full: { t, id, why, before (the state changes 2 s before) }
 		this.changes = []; // the state changes: { t, line }
 		this.log = []; // this session's state changes and disagreements, as lines (the last CHECK.LOG): a replay of its recording must give the same (js/record.js)
-		this.proof = []; // per entry: a controller's proof (§12.1: moved or a button changed since it arrived)
 		this.t = 0;
 		this.count = 0;
 		this.was = new Set(); // (the invariants broken last frame: a breach is noted once, when it begins)
@@ -55,21 +54,13 @@ export class InteractionCheck {
 		return 'normal';
 	}
 
-	/** Whether controller c has proved itself real since it arrived (moved, or a button changed). */
-	proved(c) {
-		const r = this.proof[c.index] ??= { source: null, at: new THREE.Vector3(), ok: false };
-		c.grip.updateMatrixWorld(true);
-		const p = this._p.setFromMatrixPosition(c.grip.matrixWorld), scale = c.grip.matrixWorld.getMaxScaleOnAxis() || 1;
-		if (r.source !== c.source) { r.source = c.source; r.at.copy(p); r.ok = false; }
-		if (!r.ok && (p.distanceTo(r.at) / scale > CHECK.PROVE_MOVE || buttonChanged(c.state) || BUTTONS.some((k) => c.state[k]))) r.ok = true;
-		return r.ok;
-	}
+	/** Whether controller c has proved itself real since it arrived (moved, or a button changed): the rulebook's one verdict (js/interaction.js proofStep, kept by js/xr-input.js since 7(g)). */
+	proved(c) { return isFresh(c); }
 
 	/** What today's app shows entry c doing this frame (stepHand's `seen`). */
 	seen(c) {
 		const xr = this.xr, held = xr.tools?.held, doll = xr.mode === 'dollhouse' ? xr.modes.dollhouse : null, walk = xr.mode === 'walk' ? xr.modes.walk : null;
 		const present = c.isHand ? !!c.source && c.hand.visible && !!c.hand.joints?.wrist?.visible : c.isController && !c.lost && !c.resting;
-		if (!present && this.proof[c.index]) this.proof[c.index].source = null; // (lost or put down: seen again, it proves itself anew, §12.1)
 		const fresh = present && (c.isHand ? c.touch.tracked : this.proved(c));
 		const doing = [];
 		if (held?.c === c) doing.push(held.pressed ? 'using' : 'holding');
@@ -296,5 +287,5 @@ export class InteractionCheck {
 	keep(line) { this.log.push(line); if (this.log.length > CHECK.LOG) this.log.shift(); }
 
 	/** The session ends (js/xr.js handleEnd): the hands forgotten, the session's log with them (what was broken stays, for the page and the tests). */
-	end() { this.log = []; this.hands = []; this.proof = []; this.changes = []; this.was = new Set(); this.card = null; this.cover = null; this._doubled = null; this.t = 0; for (const l of this.labels) l.set(''); }
+	end() { this.log = []; this.hands = []; this.changes = []; this.was = new Set(); this.card = null; this.cover = null; this._doubled = null; this.t = 0; for (const l of this.labels) l.set(''); }
 }

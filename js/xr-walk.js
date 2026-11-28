@@ -28,7 +28,7 @@ import { handAimRay, momentBefore } from './gestures.js';
 import { hotspots, snapTo, HOTSPOT } from './hotspots.js';
 import { Label } from './panel.js';
 import { nearestRoom, roomLanding, alongAxis } from './rooms.js';
-import { laserYields, pointsAtInterface } from './interaction.js'; // (the gate: who owns a button this frame)
+import { laserYields, pointsAtInterface, isFree, isFresh } from './interaction.js'; // (the gate: who owns a button this frame)
 
 const WALK_SPEED = 0.75; // m/s at full stick
 const WALL_TOO_NEAR = 0.6; // a wall the arc meets this close to you (m, horizontally): red, nothing happens
@@ -409,7 +409,7 @@ export class Walk {
 		}
 		// Lasers only show while the wing is open or one points at a key (never
 		// on a hand holding a tool).
-		for (const c of input.active()) {
+		for (const c of input.pointers()) { // (proved real: §12.1)
 			const show = pointsAtInterface(c) || (xr.boardOpen && !laserYields(c));
 			input.setLaser(c, show);
 			if (!show) input.showHit(c, null);
@@ -422,9 +422,9 @@ export class Walk {
 		// release to go.
 		if (!this.tele && !xr.boardOpen && !this.fade) {
 			const rs = right?.state.stick;
-			if (rs && rs.y < -0.6 && Math.abs(rs.y) > Math.abs(rs.x)) this.tele = { c: right, via: 'stick' };
+			if (rs && isFresh(right) && rs.y < -0.6 && Math.abs(rs.y) > Math.abs(rs.x)) this.tele = { c: right, via: 'stick' }; // (a fresh controller only: §12.1)
 			else {
-				const c = input.active().find((c) => c.state.down.trigger && c.claim.trigger === null);
+				const c = input.pointers().find((c) => c.state.down.trigger && isFree(c, 'trigger')); // (the gate: no rung above owns it; rung 7, the teleport)
 				if (c) this.tele = { c, via: 'trigger' };
 			}
 		}

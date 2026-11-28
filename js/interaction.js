@@ -203,6 +203,31 @@ export function restStep(r, stirred, handIn, now) {
 	return handIn && now - r.since > REST.AFTER;
 }
 
+/** A controller seen again proves itself real once it moves this far (m: a bare hand's rule, STALE.MOVE), or a button is down or changes, or a stick is pushed (§12.1, Arriving → Free). */
+export const PROOF = { MOVE: STALE.MOVE };
+
+/**
+ * One frame of a controller's proof (§12.1: Arriving → Free; 7(g), "pointing
+ * while absent or arriving"). r: its record ({ ok }); seen: it is there and
+ * in use this frame (a source, not lost, not put down: absent otherwise, and
+ * seen again it proves itself anew); moved: how far (real metres) it is from
+ * where it was first seen again; pressed: a button is down or changed, or a
+ * stick pushed, this frame. Returns whether it is proved: until then it is drawn but points,
+ * aims and grabs nothing (its laser presses no key).
+ */
+export function proofStep(r, seen, moved, pressed) {
+	if (!seen) { r.ok = false; return false; }
+	if (!r.ok && (moved > PROOF.MOVE || pressed)) r.ok = true;
+	return r.ok;
+}
+
+/**
+ * Whether input entry c is fresh this frame (§3: neither Absent nor
+ * Arriving): a bare hand tracked and live (staleStep), a controller there, in
+ * use and proved (proofStep). Only a fresh hand points, aims or grabs (§12.1).
+ */
+export function isFresh(c) { return c.isController ? !!c.proved : !!(c.isHand && c.touch?.tracked); }
+
 // ---------------------------------------------------------------------------
 // The gate (§1's "one gate", §4's ladder, §17 step 7): who owns each of a
 // controller's buttons this frame. A part that acts on a button asks here

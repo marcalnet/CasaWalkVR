@@ -1154,6 +1154,7 @@ test('a held tool owns its hand\'s trigger, grip and A; the other hand and the m
 	x.tools.add(tool);
 	assert.ok(x.photoHidden.has(tool.object), 'a tool is never in a photo');
 	x.tools.take(tool, hands.right);
+	frame(); hands.left.grip.position.x -= 0.01; // (the left controller in use: moved since it arrived, so proved real and its laser drawn, §12.1)
 	// The right trigger goes to the tool: no step inside, whatever it points at.
 	press('right', 'trigger'); frame();
 	assert.equal(hands.right.claim.trigger, 'tool');
@@ -3432,10 +3433,23 @@ test('the rulebook watches (docs/INTERACTION_RULES.md §17, step 2): ordinary us
 	x.rules.update(1 / 72);
 	x.modes.dollhouse.grab = null; x.tools.putBack();
 	assert.ok(x.rules.broken.some((l) => /R holding and grabbing at once$/.test(l)), x.rules.broken.join('\n'));
-	// A controller that has not moved since it arrived: arriving, never acting.
-	const r = new InteractionCheck(x);
-	r.update(1 / 72);
-	assert.ok(r.hands.every((h) => h.state === 'arriving'), 'a fresh watch: neither controller has proved itself yet');
+	// A controller seen again (a new source, as after it reconnects) that has not moved since: arriving, never acting (§12.1;
+	// the proof is the rulebook's, kept by js/xr-input.js since 7(g): the watch reads it). No laser, no pointing, no grab.
+	const r = x.rules = new InteractionCheck(x);
+	for (const c of [hands.left, hands.right]) c.source = { ...c.source };
+	frame();
+	assert.ok(r.hands.every((h) => h.state === 'arriving'), `seen again, neither controller has proved itself yet: ${r.hands.map((h) => h.state)}`);
+	assert.ok(!hands.left.line.visible && !hands.right.line.visible && !x.input.pointers().length, 'not yet proved: no laser, and nothing points');
+	for (let i = 0; i < 5; i++) frame();
+	assert.ok(r.hands.every((h) => h.state === 'arriving') && !x.modes.dollhouse.grab, 'still: still arriving');
+	hands.right.grip.position.x += 0.01; frame();
+	assert.ok(r.hands[1].state !== 'arriving' && r.hands[0].state === 'arriving' && hands.right.line.visible && !hands.left.line.visible, 'the right one moved: proved, its laser back; the left still waits');
+	hands.left.grip.position.x -= 0.01; frame();
+	assert.ok(r.hands.every((h) => h.state !== 'arriving') && hands.left.line.visible, 'both moved: both proved');
+	// Connected again with the very same source (a new session: the runtime may hand back the object it had): it proves itself anew.
+	hands.left.ray.dispatchEvent({ type: 'connected', data: hands.left.source }); frame();
+	assert.ok(['absent', 'arriving'].includes(r.hands[0].state) && !hands.left.proved && !hands.left.line.visible, `connected again: not yet real (${r.hands[0].state}), whatever it proved before`);
+	assert.deepEqual(r.broken, [], `nothing acted before it was proved:\n${r.broken.join('\n')}`);
 });
 
 test('the rulebook\'s invariants (§17, step 3): under Meta\'s menu nothing of ours is drawn (I17); a breach is noted once, with the state changes before it', async () => {

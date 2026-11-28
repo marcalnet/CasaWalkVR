@@ -2714,6 +2714,11 @@ fs.writeFileSync(path.join(out, `xr-fingerprint-${DEVICE}.json`), JSON.stringify
 		const g = await page.evaluate(() => { const x = window.__casawalk.xr; return { ...x.guarded, waiting: (x.guards ?? []).filter((r) => r.wait !== null).length, fanAims: window.__fanAims ?? 0 }; });
 		check('rule 5: no pinch claimed by the tools without an action, all run long (the fist guard\'s every hold ended)', g.fanAims === 0 && g.held === g.released + g.closed + g.opened + g.waiting && g.held > 0, JSON.stringify(g));
 	}
+	{ // 7(g), the stale-input class (§12.1, S1, S3, S5): a hand absent or arriving (lost, frozen, put down, or a controller seen
+		// again before it moved or a button changed) points, aims, grabs, touches and selects nothing: no such refused change.
+		const stale = broken?.filter((l) => / while (absent|arriving)\b/.test(l) && !/ {2}I[0-9]+ /.test(l)) ?? [];
+		check('7(g): nothing acts for a hand absent or arriving (pointing, aiming, grabbing...), all run long', !!broken && stale.length === 0, stale.slice(0, 3).join(' | '));
+	}
 	check('I19 (S11): never a hand model and a controller drawn for the same side, all run long', !broken?.some((l) => /\bI19\b/.test(l)), broken?.filter((l) => /\bI19\b/.test(l)).slice(0, 3).join(' | '));
 	// (A report, not a check, while it only watches (the invariants' breaches too): each finding is a place where today's app and the rulebook differ, for steps 6-7 to settle; all of them in xr-rules-<device>.json.)
 	console.log(`RULEBOOK (watching): ${broken?.length ?? 0} findings${broken?.length ? `: ${[...new Set(broken.map((l) => l.replace(/^[0-9.]+ s  /, '').replace(/[0-9.]+ (s|cm)/g, 'n $1')))].join(' | ')}` : ''}`);

@@ -5,7 +5,7 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { STATES, NEXT, ACTIVE, moveAllowed, stepHand, PHASES, bandOf, shellOf, INVARIANTS, breaches, OWNERS, ownerOf, isFree, claim, holdsTool, laserYields, pointsAtInterface } from '../js/interaction.js';
+import { STATES, NEXT, ACTIVE, moveAllowed, stepHand, PHASES, bandOf, shellOf, INVARIANTS, breaches, OWNERS, ownerOf, isFree, claim, holdsTool, laserYields, pointsAtInterface, proofStep, isFresh, PROOF } from '../js/interaction.js';
 
 test('the table names every state, and only states (§3, §12.1)', () => {
 	assert.deepEqual(Object.keys(NEXT).sort(), [...STATES].sort(), 'a row per state');
@@ -185,7 +185,7 @@ test('the gate\'s questions (7(b), 7(c)): a laser stands aside for a held tool o
 	assert.ok(!pointsAtInterface(c('model')) && !laserYields(c('model')), 'the model\'s grab is no interface and leaves the laser (7(f))');
 });
 
-test('the gate: the parts moved to it no longer write a source\'s owners themselves (7(a)-(f))', async () => {
+test('the gate: the parts moved to it no longer write a source\'s owners themselves (7(a)-(g))', async () => {
 	const fs = await import('node:fs'), path = await import('node:path');
 	const src = (f) => fs.readFileSync(path.resolve(import.meta.dirname, '../js', f), 'utf8').replace(/^\s*\/\/.*$/gm, '');
 	const writes = (f, b) => new RegExp(`\\.claim\\.${b}\\s*=(?!=)`).test(src(f));
@@ -204,4 +204,20 @@ test('the gate: the parts moved to it no longer write a source\'s owners themsel
 	assert.match(src('xr-dollhouse.js'), /claim\(c, 'grip', 'model'\)\) this\.startGrab\(c\)/, 'a controller\'s grip grabs only if the gate gives it to the model');
 	assert.match(src('dollhouse-aim.js'), /claim\(c, 'grip', 'model'\)\) \{ this\.cancelHandAim\(\); this\.startGrab\(c\)/, 'a closing bare hand grabs only if the gate gives it to the model');
 	assert.ok(!/claimsFist|fistTaken/.test(src('tool-fan.js')), 'the fan claims a closing bare hand at the gate, as its grip');
+	// 7(g): the teleport and the room aim ask the gate (rung 7: a trigger no one owns), and only a proved controller points.
+	for (const f of ['xr-dollhouse.js', 'xr-walk.js', 'dollhouse-aim.js']) assert.ok(!/\.claim\.(trigger|grip)/.test(src(f)), `${f}: no owner read past the gate`);
+	for (const f of ['xr-dollhouse.js', 'xr-walk.js', 'keys.js']) assert.ok(!/for \(const c of input\.active\(\)\) \{\s*(input\.setLaser|const show|if \(c === exclude)/.test(src(f)), `${f}: lasers loop over proved controllers (pointers())`);
+});
+
+test('freshness: a controller seen again proves itself real before it acts (§12.1, Arriving → Free; 7(g))', () => {
+	const r = { ok: false };
+	assert.equal(proofStep(r, true, 0, false), false, 'seen, still, nothing pressed: arriving');
+	assert.equal(proofStep(r, true, PROOF.MOVE / 2, false), false, 'a jitter under the bare hand\'s rule: still arriving');
+	assert.equal(proofStep(r, true, PROOF.MOVE * 2, false), true, 'moved: proved');
+	assert.equal(proofStep(r, true, 0, false), true, 'proved stays proved while seen');
+	assert.equal(proofStep(r, false, 1, true), false, 'out of sight or put down: absent');
+	assert.equal(proofStep(r, true, 0, false), false, 'seen again: it proves itself anew');
+	assert.equal(proofStep(r, true, 0, true), true, 'a button down or changed, or a stick pushed: proved at once');
+	assert.ok(isFresh({ isController: true, proved: true }) && !isFresh({ isController: true, proved: false }), 'a controller: its proof');
+	assert.ok(isFresh({ isHand: true, touch: { tracked: true } }) && !isFresh({ isHand: true, touch: { tracked: false } }) && !isFresh({}), 'a bare hand: tracked and live; nothing: never');
 });

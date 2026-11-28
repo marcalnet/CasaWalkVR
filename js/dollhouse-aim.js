@@ -10,7 +10,7 @@ import { CLAIM } from './xr-targets.js';
 import { HAND } from './theme.js';
 import { handAimRay, pinchGate, momentBefore } from './gestures.js';
 import { HOLD_REACH, WAIST } from './dollhouse-hold.js';
-import { claim } from './interaction.js'; // (the gate: a closing fist starts the grab only if its grip is free, rung 6)
+import { claim, isFresh } from './interaction.js'; // (the gate: a closing fist starts the grab only if its grip is free, rung 6)
 
 // A bare hand steps inside on letting go once the ray has shown SHOWN_FOR, at the landing it showed LOOK_BACK before
 // (against the flick of opening fingers): the same rule as walking inside (B6; the interaction harmony's conflict 5).
@@ -43,6 +43,7 @@ export const aimPart = {
 	hoverAim(dt, spots, busy, box) {
 		const xr = this.xr, head = xr.headWorld();
 		const h = this.hover ??= { c: null, frames: 0, gone: 0, spot: null, slip: 0 };
+		if (h.c && !isFresh(h.c)) this.endHover(); // (its hand lost or frozen: the ray and the room's marker go at once, never lingering on a hand that isn't there; §12.1, 7(g))
 		// (The pinch gate: palm not towards you, 20 cm in front, between the waist and the eyes; the harmony's conflict 4.)
 		const zone = (c) => {
 			const shape = c.gesture?.shape, through = shape?.pinchAt;
