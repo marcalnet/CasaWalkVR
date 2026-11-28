@@ -13,7 +13,7 @@ import { RAMP, CAP, capDeg, pxFor, kalamEm } from '../js/type-ramp.js';
 import { PX_H, labelRange } from '../js/keys.js';
 import { KEYS } from '../js/wrist-menu.js';
 import { TAG } from '../js/tool-fan.js';
-import { DOOR_TYPE, DOOR_IN, LEVEL_KEY, LEVEL_KEY_MANY, LEVEL_W, levelKeyWidth } from '../js/xr-dollhouse.js';
+import { DOOR_TYPE, DOOR_IN, LEVEL_KEY, LEVEL_KEY_MANY, LEVEL_W, levelKeyWidth } from '../js/dollhouse-doors.js';
 import { NOTE_W, LABEL_H as LABEL_CANVAS_H, PANEL_TYPE } from '../js/panel.js';
 import { NOTES, LABEL_PX_LASER } from '../js/xr-ui.js';
 import { PRINT, PRINT_TEXT } from '../js/street-camera.js';

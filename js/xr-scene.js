@@ -22,6 +22,7 @@ export const PLINTH_MARGIN = 0.3; // table left around the model (at most 1.2 m 
 // keep their back edge 3 cm or more in front of the plinth (60 cm before, at the user's request; 30 cm put the model too close).
 export const PLINTH_FRONT_GAP = 0.45;
 export const EYE_BELOW_TOP = 0.11; // eyes are about this far below the top of the head
+export const DOLLHOUSE_PERSON = 2.0; // metres: at the scale model you look down at it as a person this tall would (js/xr-dollhouse.js), whatever your own height
 
 /**
  * Outside the gallery: a soft gradient sky and a pale ground, seen through

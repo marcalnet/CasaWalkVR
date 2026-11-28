@@ -26,7 +26,7 @@ import * as THREE from 'three';
 import { NoteCard, Label } from './panel.js';
 import { BUILD } from './version.js';
 import { buildLabel } from './build-label.js';
-import { headHeading } from './xr-dollhouse.js';
+import { headHeading } from './dollhouse-landing.js';
 import { TOUCH, touchState, stepTouch, reset as resetTouch, ringSize } from './touch.js';
 import { KEY } from './theme.js';
 import { WING, placeWing, plinthWing, zoneOf } from './wings.js';

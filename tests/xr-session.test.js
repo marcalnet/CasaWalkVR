@@ -768,7 +768,7 @@ test('holding the model: rolling the hand from palm down to palm up never turns 
 });
 
 test('the plinth faces where you look, even looking straight down or up', async () => {
-	const { headHeading } = await import('../js/xr-dollhouse.js');
+	const { headHeading } = await import('../js/dollhouse-landing.js');
 	const m = (pitch, yaw) => new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(pitch, yaw, 0, 'YXZ'));
 	for (const yaw of [0, 1, -2.5]) for (const pitch of [0, -0.8, -Math.PI / 2 + 1e-4, -Math.PI / 2, 0.8, Math.PI / 2]) {
 		const h = headHeading(m(pitch, yaw));
@@ -1710,7 +1710,7 @@ test('the plinth: one height, 1.24 m, for controllers and bare hands, 30 cm of t
 });
 
 test('going home turns the model back to its heading on the plinth, the short way (build 215, A6)', async () => {
-	const { homeYaw } = await import('../js/xr-dollhouse.js');
+	const { homeYaw } = await import('../js/dollhouse-hold.js');
 	const q = Math.PI / 2, near = (a, b) => Math.abs(a - b) < 1e-9;
 	assert.ok(near(homeYaw(q, 0), 0) && near(Math.cos(homeYaw(Math.PI, 0)), 1), 'a quarter or half turn in the air: undone');
 	assert.ok(near(homeYaw(0.3, 0), 0) && near(homeYaw(-0.3, 0), 0), 'a small turn: undone too');
