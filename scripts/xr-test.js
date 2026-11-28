@@ -2397,6 +2397,27 @@ await page.evaluate(() => window.__casawalk.xr.modes.dollhouse.recentre()); awai
 }
 await page.evaluate(() => window.__casawalk.xr.end()); await frames(5);
 check('leaving VR pauses the sound', await page.evaluate(() => new Promise((ok) => setTimeout(() => ok(window.__casawalk.xr.sound.ctx?.state), 200))) === 'suspended');
+{ // Recording and replay (docs/INTERACTION_RULES.md §16.3, §17 step 4): a session recorded here, played back into the next one, makes the same state changes at the same moments.
+	await restLeft();
+	await enterVR.click(); await waitXR(); await frames(10);
+	await aim('right', [0.25, 1.3, -0.3], [0, 1.0, -1.2]); await frames(10); // (onto the model: pointing)
+	await button('right', 'squeeze', 1); await frames(15); // (a grab)
+	await aim('right', [0.1, 1.35, -0.3], [-0.1, 1.0, -1.2]); await frames(15); // (turning it)
+	await button('right', 'squeeze', 0); await frames(10);
+	await aim('right', [0.45, 1.0, 0.1], [0.6, 0.5, -0.5]); await frames(10); // (away, at the floor)
+	await page.evaluate(() => window.__casawalk.xr.end()); await frames(5);
+	const rec = await page.evaluate(() => { const r = window.__casawalk.xr.recorder?.result; return r ? { frames: r.frames.length, seconds: r.seconds, log: r.rules?.log ?? [], bytes: JSON.stringify(r).length } : null; });
+	await page.evaluate(() => { const x = window.__casawalk.xr; window.__replayLog = null; x.replay(x.recorder.result, () => { window.__replayLog = [...x.rules.log]; }); });
+	await enterVR.click();
+	await page.waitForFunction(() => !!window.__replayLog, null, { timeout: 90000, polling: 'raf' }).catch(() => {});
+	const log = await page.evaluate(() => window.__replayLog);
+	await page.evaluate(() => window.__casawalk.xr.end()); await frames(5);
+	const first = log ? log.findIndex((l, i) => l !== rec?.log[i]) : -2;
+	console.log(`RECORDING: ${rec?.frames} frames, ${rec?.seconds?.toFixed(1)} s, ${((rec?.bytes ?? 0) / 1024).toFixed(0)} KB, ${rec?.log.length} state changes`);
+	check('recording and replay (§16.3, step 4): a session recorded in the emulator replays identically (the same state changes at the same moments)',
+		!!rec && rec.frames > 50 && rec.log.some((l) => /grabbing/.test(l)) && !!log && first === -1 && log.length === rec.log.length,
+		first >= 0 ? `first difference at line ${first}: recorded "${rec.log[first]}", replayed "${log[first]}"` : JSON.stringify({ frames: rec?.frames, lines: rec?.log.length, replayed: log?.length }));
+}
 
 const { landings = null, landingsReplayed = null } = STEADY ? await page.evaluate(() => ({ landings: window.__landings ?? null, landingsReplayed: window.__landingsReplayed ?? null })).catch(() => ({})) : {};
 if (STEADY && baseline) {

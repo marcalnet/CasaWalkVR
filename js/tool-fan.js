@@ -162,7 +162,7 @@ export class ToolFan {
 		// Where the fan floats: above the fan hand, facing you. (Reused vectors: nothing allocated per frame.)
 		const head = xr.headWorld();
 		const anchor = this._anchor ??= new THREE.Vector3(), at = this._at ??= new THREE.Vector3(), wrist = this._wr ??= new THREE.Vector3();
-		if (fan && xr.session) {
+		if (fan && xr.session && xr.headLive) { // (not before the session's own head: js/xr.js takeHead)
 			this.lost = 0;
 			input.wristOf(fan).getWorldPosition(wrist);
 			// Home: above the fan hand and to its outer side (across the view).
@@ -175,7 +175,7 @@ export class ToolFan {
 			if (this.flight) this.fly(this.flight);
 		} else this.lost = (this.lost ?? 0) + dt;
 		// (The pause's dark covers it between places: js/pause.js. Tracking lost: it stays LOST_HOLD, then fades.)
-		const open = !!xr.session && this.lost < TOOLS.LOST_HOLD;
+		const open = !!xr.session && !!this.pos && this.lost < TOOLS.LOST_HOLD; // (never before aim() has placed them this session: no stale place)
 		this.alpha = THREE.MathUtils.clamp(this.alpha + (open ? dt : -dt) / (open ? FADE : TOOLS.LOST_FADE), 0, 1);
 		this.group.visible = this.alpha > 0;
 		if (this.group.visible) this.place(head);

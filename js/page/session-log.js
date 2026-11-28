@@ -2,8 +2,10 @@
 // decision of 27 Nov: development only, with ?rules): after leaving VR, the
 // headset's log of that session (js/dev-log.js: warnings, ownership and state
 // changes, the rulebook's disagreements and breaches) shows under the files
-// card, with Copy and Save, so a report can quote it. Built from text only
-// (textContent), never from HTML.
+// card, with Copy and Save, so a report can quote it. With ?record, the
+// session's input (js/record.js) is offered beside it as a file to replay in
+// the emulator (scripts/xr-replay.js). Built from text only (textContent),
+// never from HTML.
 
 import { saveFile } from '../photo.js';
 
@@ -28,4 +30,22 @@ export function showSessionLog(lines) {
 	save.addEventListener('click', () => saveFile(new Blob([text], { type: 'text/plain' }), `casawalk-log-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.txt`));
 	section.append(title, pre, copy, save);
 	(document.getElementById('photos-section') ?? document.getElementById('panel')).after(section);
+}
+
+/** ?record: the session's recording (js/record.js Recorder.file()) offered as a file under the files card, replacing the last one. */
+export function showRecording(file) {
+	document.getElementById('session-recording')?.remove();
+	if (!file?.frames?.length) return;
+	const section = document.createElement('section');
+	section.id = 'session-recording';
+	const title = document.createElement('h2');
+	title.textContent = 'Recording (development)';
+	const line = document.createElement('p');
+	line.className = 'hint';
+	line.textContent = `${file.frames.length} frames, ${Math.round(file.seconds)} s of input (poses and buttons only). Replay it with: node scripts/xr-replay.js <file>`;
+	const save = document.createElement('button');
+	save.textContent = 'Save';
+	save.addEventListener('click', () => saveFile(new Blob([JSON.stringify(file)], { type: 'application/json' }), `casawalk-recording-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.json`));
+	section.append(title, line, save);
+	(document.getElementById('session-log') ?? document.getElementById('photos-section') ?? document.getElementById('panel')).after(section);
 }

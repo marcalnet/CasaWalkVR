@@ -21,6 +21,10 @@
 //             each hand its state, area, band, shell and owner; the log card
 //             (as ?log); after leaving VR the session's log on the page, with
 //             Copy and Save (js/page/session-log.js)
+//   ?record   each frame's input kept from Enter VR (poses, buttons, times;
+//             at most 10 minutes), offered as a file on the page after
+//             leaving VR, to replay in the emulator (js/record.js,
+//             scripts/xr-replay.js; docs/INTERACTION_RULES.md §16.3)
 //   ?off=...  one feature (or several, comma-separated) switched off, to ask
 //             "does it still happen without the other?" (OFF below):
 //             tools     the tool fan and the held tools
@@ -36,7 +40,7 @@ export const OFF = ['tools', 'portal', 'keysyield', 'tips'];
 export function devFlags(search = '') {
 	const p = new URLSearchParams(search);
 	const off = new Set(p.getAll('off').flatMap((v) => v.split(',')).map((w) => w.trim().toLowerCase()).filter((w) => OFF.includes(w)));
-	return { test: p.has('test'), hands: p.has('hands'), stats: p.has('stats'), nomerge: p.has('nomerge'), nofold: p.has('nofold'), sw: p.has('sw'), worker: p.has('worker'), tips: p.has('tips'), log: p.has('log'), rules: p.has('rules'), off }; // (?tipwait went with build 247's C4: nothing waits in the dark)
+	return { test: p.has('test'), hands: p.has('hands'), stats: p.has('stats'), nomerge: p.has('nomerge'), nofold: p.has('nofold'), sw: p.has('sw'), worker: p.has('worker'), tips: p.has('tips'), log: p.has('log'), rules: p.has('rules'), record: p.has('record'), off }; // (?tipwait went with build 247's C4: nothing waits in the dark)
 }
 
 /** The switches of this page (all off outside a browser). */

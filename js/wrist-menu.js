@@ -139,7 +139,7 @@ export class WristMenu {
 		if (this.drawnFor !== xr.mode) { this.drawnFor = xr.mode; this.redraw(); } // (← Back's caption: Leave VR at the scale model, Scale model inside)
 		const holder = input.wearers().find((c) => c.handedness === this.side) ?? null;
 		const at = holder ? this.anchorOf(holder, this._a) : null;
-		if (holder && at) { this.holder = holder; this.lost = 0; this.aim(holder, at, head, dt); } else this.lost += dt;
+		if (holder && at && xr.headLive) { this.holder = holder; this.lost = 0; this.aim(holder, at, head, dt); } else this.lost += dt;
 		const shown = !!xr.session && this.holder && this.lost < KEYS.LOST_HOLD + KEYS.LOST_FADE;
 		// (away: the main-hand switch, js/hand-switch.js: out in 0.2 s over the old main hand, back in 0.3 s over the new one.)
 		this.alpha = !shown ? 0 : this.away ? Math.max(0, this.alpha - dt / 0.2) : this.lost > KEYS.LOST_HOLD ? 1 - (this.lost - KEYS.LOST_HOLD) / KEYS.LOST_FADE : Math.min(1, this.alpha + dt / (this.wasAway ? 0.3 : 0.2));

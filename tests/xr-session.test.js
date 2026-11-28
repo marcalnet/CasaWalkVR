@@ -37,6 +37,7 @@ async function setup({ nomerge = false, file = FILE } = {}) {
 	x.setModel({ group, layers, storeys: built.storeys, storeyNames: built.storeyNames, bounds: b, observer: built.observer, multiLevel: home.storeys.length > 1, plan: built.plan });
 	// A pretend session with two controllers (buttons as in the xr-standard mapping).
 	x.session = { end: () => x.handleEnd() };
+	x.headLive = true; // (the pretend session's camera is the head from the start: no page view to replace, js/xr.js takeHead)
 	x.sessionMode = 'ar';
 	x.pause.tipsOn = false; // (no tips but in the pause's own tests: they would hold every move)
 	x.fan.meter.m.units = 'cm'; // (whatever this machine's region: the meter's checks read metres)
@@ -2749,6 +2750,60 @@ test('debugging aids (the architecture re-score, 27 Nov): ?log notes who owns a 
 		assert.ok(!ran, '?off=portal: the portal never runs');
 		y.portals.update = was;
 	} finally { DEV.off.clear(); }
+});
+
+test('recording and replay (docs/INTERACTION_RULES.md §16.3, §17 step 4): a session\'s input played back into a fresh app gives the same state changes, frame by frame', async () => {
+	const { InteractionCheck } = await import('../js/interaction-check.js');
+	const { Recorder, Player, RECORD } = await import('../js/record.js');
+	// The recording: two controllers arrive, move, the right grip grabs the model and lets go, the left goes out of sight and back.
+	const { x, frame, press, hands } = await setup();
+	for (const c of x.input.controllers) { const src = c.source; src.profiles = ['oculus-touch-v3']; src.targetRayMode = 'tracked-pointer'; c.ray.dispatchEvent({ type: 'connected', data: src }); } // (as three.js announces a session's sources)
+	x.rules = new InteractionCheck(x); x.recorder = new Recorder(x); x.recorder.begin();
+	const at = (c, p) => { c.grip.position.set(...p); c.grip.updateMatrix(); c.ray.position.set(...p); c.ray.updateMatrix(); }; // (as three.js sets a source's matrices each frame)
+	for (let i = 0; i < 90; i++) {
+		at(hands.left, [-0.45 + 0.001 * Math.sin(i / 5), 1.2, -0.3]);
+		at(hands.right, [0.35 - 0.002 * i, 1.2, -0.3 - 0.001 * i]);
+		press('right', 'grip', i >= 20 && i < 50);
+		hands.left.grip.visible = !(i >= 60 && i < 70);
+		frame(i % 7 ? 1 / 72 : 1 / 36); // (an uneven frame now and then: the replay keeps each frame's own time step)
+	}
+	x.recorder.end();
+	const file = JSON.parse(JSON.stringify(x.recorder.result)); // (through a file: plain data only)
+	assert.equal(file.version, RECORD.VERSION);
+	assert.ok(file.frames.length === 90 && file.rules.log.some((l) => /R \w+ → grabbing/.test(l)) && file.rules.log.some((l) => /grabbing → \w+/.test(l)), `the recording saw the grab:\n${file.rules.log.join('\n')}`);
+	assert.ok(file.frames.every((f) => f.src.length === 2 && f.head.length === 16) && file.frames[20].src[1].gp.b[1][0] === 1, 'each frame: the head, both entries, the grip down from frame 20');
+	// The replay: a fresh app, its input from the file, frame by frame (its own time steps ignored).
+	const { x: y, frame: f2 } = await setup();
+	y.rules = new InteractionCheck(y);
+	const realNow = performance.now;
+	let done = false;
+	y.player = new Player(y, file, () => { done = true; });
+	for (let i = 0; i < 200 && !done; i++) f2(1 / 90);
+	assert.ok(done && !y.player && performance.now === realNow, 'played to its end, and the clock is the real one again');
+	assert.deepEqual(y.rules.log, file.rules.log, 'the same state changes at the same moments');
+	assert.ok(y.input.controllers.every((c) => c.source?.replay), 'the stand-in sources stay connected until the session ends');
+	assert.throws(() => new Player(y, { version: 99, frames: [] }), /version 99/, 'a recording from another format is refused');
+});
+
+test('Enter VR\'s first frame (found by step 4a\'s replay): the head is the session\'s own before anything reads it; with no viewer pose yet, no areas, no tools, no keys', async () => {
+	const { x, frame, hands } = await setup();
+	hands.left.grip.visible = hands.right.grip.visible = true;
+	hands.left.grip.position.set(-0.3, 1.1, -0.3); hands.right.grip.position.set(0.3, 1.1, -0.3);
+	// As Enter VR leaves it: three.js has not drawn yet, so the camera still holds the 2D page's orbit view, metres away.
+	x.headLive = false; x.fan.reset(); x.ui.wrist.reset();
+	x.camera.position.set(5, 8.4, 6.3); x.camera.lookAt(0, 0, 0); x.camera.updateMatrix();
+	x.viewerMatrix = () => null; // (no viewer pose yet)
+	frame();
+	assert.ok(!x.headLive && x.areas === null && !x.fan.group.visible && x.fan.pos === null && !x.ui.wrist.group.visible, 'no head of the session\'s yet: no areas, the tools and the keys wait unshown');
+	// The first viewer pose: it goes into the camera this frame, so nothing is placed from the page's view.
+	const head = new THREE.Matrix4().makeTranslation(0, 1.6, 0);
+	x.viewerMatrix = () => head.clone();
+	let far = 0;
+	for (let i = 0; i < 40; i++) { frame(); if (x.fan.pos) far = Math.max(far, x.fan.pos.distanceTo(x.headWorld())); }
+	assert.ok(x.headLive && new THREE.Vector3().setFromMatrixPosition(x.camera.matrix).distanceTo(new THREE.Vector3(0, 1.6, 0)) < 1e-6, 'the camera holds the head (its pose in the rig) from the first frame with a pose');
+	assert.ok(x.fan.group.visible && far < 0.8, `the tools placed from the head and the hand, never from the page's view (at most ${far.toFixed(2)} m from the eyes)`);
+	x.handleEnd();
+	assert.equal(x.headLive, false, 'leaving VR: the next session waits for its own head again');
 });
 
 test('the rulebook\'s watch, the Tester\'s review of steps 2-3: the log keeps the first frame, the watch follows the ladder, a breach says where and when', async () => {

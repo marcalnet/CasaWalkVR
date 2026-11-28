@@ -20,7 +20,7 @@ import { BUTTONS, buttonChanged } from './xr-input.js';
 import { areaOf, yawTo, bodyAreaOf, sideOf } from './zones.js';
 import { Label } from './panel.js';
 
-export const CHECK = { KEEP: 200, PROVE_MOVE: 1e-5, BEFORE: 2, LABEL_H: 0.022, ABOVE: 0.2 }; // the disagreements kept; a controller has proved itself once moved this far (m: a bare hand's rule, js/xr-input.js STALE.MOVE) or a button changed (§12.1); the state changes kept with a breach (s); the ?rules label's height and its place over the wrist (m)
+export const CHECK = { KEEP: 200, LOG: 20000, PROVE_MOVE: 1e-5, BEFORE: 2, LABEL_H: 0.022, ABOVE: 0.2 }; // the disagreements kept; a controller has proved itself once moved this far (m: a bare hand's rule, js/xr-input.js STALE.MOVE) or a button changed (§12.1); the state changes kept with a breach (s); the ?rules label's height and its place over the wrist (m)
 const PAD = { trigger: 0, grip: 1, stickPress: 3, a: 4, b: 5 }; // (the xr-standard gamepad's buttons: js/xr-input.js)
 
 export class InteractionCheck {
@@ -31,6 +31,7 @@ export class InteractionCheck {
 		this.broken = []; // every disagreement: "12.3 s  R holding and grabbing at once"
 		this.breaches = []; // every invariant breach in full: { t, id, why, before (the state changes 2 s before) }
 		this.changes = []; // the state changes: { t, line }
+		this.log = []; // this session's state changes and disagreements, as lines (the last CHECK.LOG): a replay of its recording must give the same (js/record.js)
 		this.proof = []; // per entry: a controller's proof (§12.1: moved or a button changed since it arrived)
 		this.t = 0;
 		this.count = 0;
@@ -219,6 +220,7 @@ export class InteractionCheck {
 
 	/** A hand's state change, kept 2 s for a breach's report and in the full log. */
 	change(line) {
+		this.keep(`${this.t.toFixed(3)} s  ${line}`);
 		this.changes.push({ t: this.t, line });
 		while (this.changes.length && this.changes[0].t < this.t - CHECK.BEFORE) this.changes.shift();
 		this.xr.devLog?.keep?.(line);
@@ -234,12 +236,16 @@ export class InteractionCheck {
 	/** A disagreement: kept (the last CHECK.KEEP), and on the log card with ?log or ?rules. */
 	note(text) {
 		const line = `${this.t.toFixed(1)} s  ${text}`;
+		this.keep(`${this.t.toFixed(3)} s  ${text}`);
 		this.broken.push(line);
 		if (this.broken.length > CHECK.KEEP) this.broken.shift();
 		this.count++;
 		this.xr.devLog?.add(`rules: ${text} (frame time ${this.t.toFixed(1)} s)`); // (two clocks, labelled: the log's lines are wall time since Enter VR; the watch's own list and the breaches are frame time, which stops under Meta's menu)
 	}
 
-	/** The session ends (js/xr.js handleEnd): the hands forgotten (what was broken stays, for the page and the tests). */
-	end() { this.hands = []; this.proof = []; this.changes = []; this.was = new Set(); this.card = null; this.t = 0; for (const l of this.labels) l.set(''); }
+	/** A line of this session's log (state changes and disagreements, frame time to the millisecond). */
+	keep(line) { this.log.push(line); if (this.log.length > CHECK.LOG) this.log.shift(); }
+
+	/** The session ends (js/xr.js handleEnd): the hands forgotten, the session's log with them (what was broken stays, for the page and the tests). */
+	end() { this.log = []; this.hands = []; this.proof = []; this.changes = []; this.was = new Set(); this.card = null; this.t = 0; for (const l of this.labels) l.set(''); }
 }

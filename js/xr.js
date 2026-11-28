@@ -47,6 +47,7 @@ import { HandReadout } from './hand-readout.js';
 import { FrameStats } from './frame-stats.js';
 import { DevLog } from './dev-log.js';
 import { InteractionCheck } from './interaction-check.js';
+import { Recorder, Player, RECORD } from './record.js';
 import { DEV, isOff } from './dev.js';
 import { attachTransientPointer } from './transient-pointer.js';
 import { SeeThrough, SEE_THROUGH_MAX } from './walls.js';
@@ -127,7 +128,9 @@ export class XRExperience {
 		this.readout = DEV.hands ? new HandReadout(this) : null; // (?hands: the bare-hand tuning readout, for development)
 		this.frameStats = DEV.stats ? new FrameStats(this) : null; // (?stats: fps and draw calls in the headset, for measuring)
 		this.devLog = DEV.log || DEV.rules ? new DevLog(this) : null; // (?log: the last warnings and ownership changes on a card, for development)
-		this.rules = DEV.log || DEV.rules || DEV.test ? new InteractionCheck(this, { labels: DEV.rules }) : null; // (the rulebook watching and its invariants, docs/INTERACTION_RULES.md §17 steps 2-3: development only, it changes nothing)
+		this.rules = DEV.log || DEV.rules || DEV.record || DEV.test ? new InteractionCheck(this, { labels: DEV.rules }) : null; // (the rulebook watching and its invariants, docs/INTERACTION_RULES.md §17 steps 2-3: development only, it changes nothing)
+		this.recorder = DEV.record || DEV.test ? new Recorder(this) : DEV.rules ? new Recorder(this, { seconds: RECORD.RING }) : null; // (?record: each frame's input, from Enter VR, for the page and the replay, js/record.js; ?rules alone: the last 60 s, for the report)
+		this.player = null; this.replayNext = null; // (a recording played back from the next Enter VR: replay())
 		// The safety net (js/safety.js): errors show a calm card; repeated ones end the session.
 		this.safety = new SafetyNet({
 			showCard: (ending) => this.ui?.showError(ending),
@@ -298,12 +301,22 @@ export class XRExperience {
 		// anywhere in your play area), so place the plinth in front of the
 		// head as soon as the first head pose arrives.
 		this.pendingRecentre = true;
+		this.headLive = false; // (the camera still holds the 2D page's view until this session's first viewer pose: takeHead())
 		this.store.start(); // (each Enter VR starts fresh: the headset passes from person to person)
+		this.recorder?.begin(); // (development: ?record, ?rules, ?test)
+		if (this.replayNext) { this.player = this.replayNext; this.replayNext = null; } // (development: a recording takes the headset's place from this session's first frame)
 		this.personHeight = readSetting('height');
 		this.pause.enter(); // the pause from the first frame: the dark until the room draws smoothly (js/pause.js)
 	}
 
 	end() { this.session?.end()?.catch?.(() => {}); } // (ending twice, or a session already gone, is not an error)
+
+	/**
+	 * Development (js/record.js; the emulator and scripts/xr-replay.js): the next
+	 * Enter VR plays recording `rec` (Recorder.file()) instead of the headset's
+	 * input, frame by frame from its first; onDone() after its last frame.
+	 */
+	replay(rec, onDone = null) { this.replayNext = new Player(this, rec, onDone); }
 
 	/**
 	 * The session is covered (Meta's menu) or shown again. While covered, no
@@ -351,9 +364,11 @@ export class XRExperience {
 		this.hidden = false;
 		this.mode = null;
 		this.pendingRecentre = false;
-		this.body = null; this.areas = null;
+		this.body = null; this.areas = null; this.headLive = false;
 		this.photoPending = false;
 		this.shadowsBusy = false; // (its tween goes below: the switch would read "Shadows …" and ignore presses: the audit's C2)
+		if (this.player && !this.player.done) this.player.finish(); // (a replay cut short: the headset's own input back)
+		this.player = null;
 		for (const part of this.endingParts()) part?.end(); // (each part puts itself away: a new part joins the list)
 		this.applySeeThrough(); // the 2D page shows the model as modelled
 		this.walkSky.visible = false;
@@ -382,7 +397,7 @@ export class XRExperience {
 	 * was one more line here by hand: the audits' S5, C1, C2.)
 	 */
 	endingParts() {
-		return [this.depth, this.ui, this.pause, this.veil, ...this.handViews, this.readout, this.frameStats, this.devLog, this.rules, this.handSwitch, this.moveCard, this.tools, this.fan, this.glow, this.tweens, this.haptics, this.sound, this.input];
+		return [this.depth, this.ui, this.pause, this.veil, ...this.handViews, this.readout, this.frameStats, this.devLog, this.recorder, this.rules, this.handSwitch, this.moveCard, this.tools, this.fan, this.glow, this.tweens, this.haptics, this.sound, this.input];
 	}
 
 	/**
@@ -410,6 +425,7 @@ export class XRExperience {
 	 * this.areas = { centre, hands: [area per input entry] }.
 	 */
 	updateAreas(dt) {
+		if (!this.headLive) { this.areas = null; return; } // (no head of this session's yet: no areas, so none is kept for the next frame's hysteresis)
 		const head = this.headWorld(), prev = this.areas?.hands ?? [];
 		let centre = null;
 		if (this.mode === 'dollhouse' && this.model) {
@@ -453,6 +469,26 @@ export class XRExperience {
 		const space = this.renderer.xr.getReferenceSpace?.();
 		const pose = frame && space ? frame.getViewerPose(space) : null;
 		return pose ? new THREE.Matrix4().fromArray(pose.transform.matrix) : null;
+	}
+
+	/**
+	 * Enter VR's first frames: three.js puts the viewer pose into the camera
+	 * only when it draws (after update), so on the session's first frame the
+	 * camera still holds the 2D page's orbit view, metres from the head. This
+	 * frame's viewer pose goes into the camera instead (three.js then draws
+	 * with the same). True once the camera holds this session's head; until
+	 * then the areas, the tools and the main hand's keys wait (step 4a's replay
+	 * found it: the tools started from the page's view and glided through the
+	 * face, at a place that depended on the page, not on the input).
+	 */
+	takeHead() {
+		const v = this.viewerMatrix();
+		if (!v) return false;
+		const cam = this.camera;
+		cam.matrix.copy(v);
+		cam.matrix.decompose(cam.position, cam.quaternion, cam.scale);
+		cam.matrixWorldNeedsUpdate = true;
+		return true;
 	}
 
 	/** True when the opaque VR world is shown (always, in a VR-only session). */
@@ -726,6 +762,9 @@ export class XRExperience {
 
 	update(dt) {
 		if (!this.session || !this.model) return;
+		if (this.player) { dt = this.player.step(dt); if (this.player.done) this.player = null; } // (development: a recording in the headset's place, js/record.js)
+		if (!this.headLive) this.headLive = this.takeHead(); // (Enter VR's first frame: the head is this session's before anything reads it)
+		this.recorder?.capture(dt); // (development: this frame's input, before anything reads it)
 		if (this.hidden) { this.rules?.covered(); return; } // (Meta's menu covers the app: nothing reads input behind it; the rulebook checks nothing of ours is drawn)
 		this.frameDt = dt;
 		this.input.update(this.camera.matrix); // (also clears every controller's claims; the head pose tells a frozen hand: build 215's A1, A2)
