@@ -421,7 +421,7 @@ What stays where it is:
 | Absent | Arriving | The source reports a pose |
 | Arriving | Free | Proved fresh: a bare hand's wrist moved; a controller moved or a button changed |
 | Arriving | Absent | Lost again |
-| Free | Selecting | Main hand only, holding nothing, within 12.5 cm of a resting tool's place, the tools in the left area |
+| Free | Selecting | Main hand only, holding nothing, within 12.5 cm of a resting tool's place. The tools at rest in the left area: the selected tool spins. The tools at rest at the centre's edge: the same selection, silent, no spin. Never while the tools fly or one glides (see below) |
 | Free | Touching | A fingertip or tip enters a key's hover zone from the front |
 | Free | Pointing | Controllers: the laser on a key, card, door or room. Hands: the aim ray on a room or door |
 | Free | Aiming | Pinch held 0.1 s (or trigger held) with no owner at that point (the ladder) |
@@ -443,6 +443,8 @@ What stays where it is:
 | Grabbing | Free | Let go, tracking lost, watchdog |
 | Blocked | Free | Everything that was down is let go |
 | Any | Absent | Tracking lost, or the controller lost or put down |
+
+**No grip on moving tools:** while the tools fly (between home and the edge, or in the main-hand switch) or one glides home, nothing is selected, so a grip takes nothing. That grip is spent: it never takes a tool that arrives under it later; the hand goes Blocked until it lets go (build 247's C5.3). Development check: a take of any tool other than the selected one counts 0.
 
 **Holding through a loss:** when a hand holding a tool goes Absent, the tool keeps that hand as its owner. Coming back, the hand goes Absent → Arriving → Holding (its mode recomputed), never through Free, so nothing else can take its place in between.
 
