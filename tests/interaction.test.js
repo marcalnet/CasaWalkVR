@@ -83,8 +83,8 @@ test('every invariant (§14): a snapshot that keeps it, and one that breaks it',
 	const hand = (o = {}) => ({ side: 'R', state: 'free', drawnFor: 0, atOnce: null, selectBreak: null, began: null, unblocked: [], ...o });
 	const good = { phase: 'normal', hands: [hand(), hand({ side: 'L' })], tools: [{ name: 'meter', slot: true, hand: false }, { name: 'camera', slot: false, hand: true }],
 		placed: [{ what: 'the card', d: 0.55, deg: -20, held: false, fixed: true }, { what: 'the hand\'s keys', d: 0.45, deg: -70, held: false, fixed: false }],
-		fan: { shown: true, area: 'left', mainSide: 'right' }, card: { moved: 0, free: true }, covered: null };
-	assert.deepEqual(breaches(good), [], 'the good snapshot keeps them all (keys carried low by the hand are where the hand put them)');
+		fan: { shown: true, area: 'left', mainSide: 'right' }, card: { moved: 0, free: true }, covered: null, doubled: { side: 'left', for: 0.1 } };
+	assert.deepEqual(breaches(good), [], 'the good snapshot keeps them all (keys carried low by the hand are where the hand put them; a hand fading out as its controller arrives)');
 	const bad = {
 		I1: { hands: [hand({ state: 'arriving', drawnFor: 0.5 })] },
 		I2: { placed: [{ what: 'the card', d: 0.2, deg: 0, held: false, fixed: true }] },
@@ -97,6 +97,7 @@ test('every invariant (§14): a snapshot that keeps it, and one that breaks it',
 		I13: { hands: [hand({ selectBreak: 'selecting by the tool hand' })] },
 		I14: { hands: [hand({ unblocked: ['trigger'] })] },
 		I17: { covered: { drawn: ['a laser'] } },
+		I19: { doubled: { side: 'left', for: 0.5 } },
 	};
 	assert.deepEqual(Object.keys(bad).sort(), Object.keys(INVARIANTS).sort(), 'a breaking snapshot for every invariant');
 	for (const [id, change] of Object.entries(bad)) assert.deepEqual(breaches({ ...good, ...change }).map((b) => b.id), [id], `${id} breaks alone`);

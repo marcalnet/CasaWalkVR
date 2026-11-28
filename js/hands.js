@@ -94,7 +94,7 @@ export class HandView {
 			this.depthMesh.visible = this.colourMesh.visible = this.tip.visible = this.thumbTip.visible = !want;
 		}
 		if (tracked) this.model ? this.model.userData.pose(c.hand.joints) : this.rebuild();
-		this.alpha = tracked ? 1 : Math.max(0, this.alpha - dt / HAND.fade);
+		this.alpha = tracked ? 1 : Math.min(1, Math.max(0, this.alpha - Math.max(0, dt) / HAND.fade)); // (a fade only ever goes down: S11)
 		this.group.visible = this.alpha > 0;
 		if (!this.group.visible) return;
 		this.colourMat.opacity = (passthrough ? HAND.passthroughOpacity : HAND.opacity) * this.alpha;

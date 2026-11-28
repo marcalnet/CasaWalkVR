@@ -203,7 +203,7 @@ function vrTrouble() {
 const timer = new THREE.Timer();
 renderer.setAnimationLoop((time) => {
 	timer.update(time);
-	const dt = Math.min(timer.getDelta(), 0.1);
+	const dt = Math.min(timer.getDelta(), 0.1); // (in VR the headset holds it to 0–0.1 s itself: js/xr.js frame())
 	if (renderer.xr.isPresenting) {
 		// (Inside the safety net: an error shows a calm card instead of freezing the view.)
 		xr.frame(dt, () => depth.tick(4)); // (a little depth bake per frame, so the headset stays smooth)

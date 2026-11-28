@@ -99,7 +99,10 @@ await page.addInitScript((name) => {
 	// A stick held for exactly n frames, each frame's time one fixed step (window.__stickFrames(hand, x, y, n), for XR_STEADY):
 	// the stick walk moves by its speed times the frame time, so held from outside (round trips spanning a varying number of
 	// frames of varying length) its stop moved by up to 4 cm between runs (the Tester, on 4f9be8a). Every later frame's time
-	// is shifted by what the fixed steps took, so the app's clock never runs backwards.
+	// is shifted by what the fixed steps took, so within a session the clock never runs backwards. The shift stays for later
+	// sessions, so each Enter VR after it steps the clock back by |shift| against the page's own (whose frames carry no
+	// shift): the app must take that, as a headset whose two clocks cross would need it to (js/xr.js frameStep, S11).
+	// The emulator counts those held steps (xr.clock) and allows them only at a session's first frame.
 	let holding = null, shift = 0, lastT = null;
 	window.__stickFrames = (hand, x, y, n, step = 1000 / 72) => new Promise((done) => { holding = { hand, x, y, n, step, done }; });
 	const holdStick = (t) => {
@@ -463,7 +466,22 @@ const steadyDoll = async () => {
 	steadyDolls.push(own); steadyDollsReplayed.push(was ?? own);
 };
 /** Records the fingerprint at a named moment; with XR_BASELINE, checks it against the recorded one. */
+// S11 (the stale-input class: a hand model drawn beside its own controller at an entry): at every fingerprint, the
+// input sources as the session reports them, the emulator's mode, and what the app made of each entry and draws.
+// Printed only (kept out of the fingerprint, so baselines still compare).
+const inputLog = (label) => page.evaluate((label) => {
+	const x = window.__casawalk?.xr, d = window.__device, s = x?.session;
+	const shown = (o) => { for (let a = o; a; a = a.parent) if (!a.visible) return false; return !!o; };
+	const src = s ? [...s.inputSources].map((i) => `${i.handedness}:${i.hand ? 'hand' : 'pad'}`).join(' ') : '-';
+	const app = x ? x.input.controllers.map((c, i) => `#${i} ${c.handedness ?? '?'}:${c.isHand ? 'hand' : c.isController ? 'pad' : '-'}${shown(x.handViews[i]?.group) ? ' HAND' : ''}${shown(c.body) || shown(c.model) ? ' PAD' : ''}`).join(' | ') : '-';
+	const skins = [];
+	window.__casawalk?.scene?.traverseVisible((o) => { if (o.isSkinnedMesh) { const p = []; for (let a = o; a && a.parent; a = a.parent) p.unshift(a.name || a.type); skins.push(p.join('/')); } });
+	const side = (k) => x ? x.input.controllers.map((c, i) => c.handedness === k ? { hand: shown(x.handViews[i]?.group), pad: shown(c.body) || shown(c.model) } : null).filter(Boolean) : [];
+	const doubled = ['left', 'right'].filter((k) => side(k).some((e) => e.hand) && side(k).some((e) => e.pad));
+	return { line: `INPUT ${label}: mode ${d?.primaryInputMode ?? '?'}; session [${src}]; app ${app}; skinned ${skins.length ? skins.join(', ') : 'none'}`, doubled };
+}, label).then(({ line, doubled }) => { console.log(line); check(`S11: one hand, one input shown at "${label}" (never a hand model and a controller for the same side)`, !doubled.length, `${doubled.join(', ')}: ${line}`); }, () => {});
 const fingerprint = async (label) => {
+	await inputLog(label);
 	const fp = prints[label] = await page.evaluate(FINGERPRINT);
 	if (baseline) { const d = diffs(baseline.prints[label], fp); check(`fingerprint "${label}" unchanged`, d.length === 0, d.slice(0, 4).join('; ')); }
 	return fp;
@@ -2526,6 +2544,12 @@ fs.writeFileSync(path.join(out, `xr-fingerprint-${DEVICE}.json`), JSON.stringify
 	const broken = await page.evaluate(() => window.__casawalk.xr.rules?.broken ?? null);
 	fs.writeFileSync(path.join(out, `xr-rules-${DEVICE}.json`), JSON.stringify({ broken, breaches: await page.evaluate(() => window.__casawalk.xr.rules?.breaches ?? null) }, null, 1)); // (all of it, to read)
 	check('the rulebook watched the whole run', Array.isArray(broken));
+	{ // S11, time running backwards: a frame time stepped back is held at 0, and only where the clocks meet (Enter VR).
+		const clock = await page.evaluate(() => window.__casawalk.xr.clock);
+		console.log(`CLOCK: frame times held: ${JSON.stringify(clock)}`);
+		check('S11: a frame time never steps back but at Enter VR (the page\'s clock and the session\'s meeting); held at 0 there', clock && clock.elsewhere === 0, JSON.stringify(clock));
+	}
+	check('I19 (S11): never a hand model and a controller drawn for the same side, all run long', !broken?.some((l) => /\bI19\b/.test(l)), broken?.filter((l) => /\bI19\b/.test(l)).slice(0, 3).join(' | '));
 	// (A report, not a check, while it only watches (the invariants' breaches too): each finding is a place where today's app and the rulebook differ, for steps 6-7 to settle; all of them in xr-rules-<device>.json.)
 	console.log(`RULEBOOK (watching): ${broken?.length ?? 0} findings${broken?.length ? `: ${[...new Set(broken.map((l) => l.replace(/^[0-9.]+ s  /, '').replace(/[0-9.]+ (s|cm)/g, 'n $1')))].join(' | ')}` : ''}`);
 }

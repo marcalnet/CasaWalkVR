@@ -135,6 +135,8 @@ export function shellOf(d) { return d < 0.30 ? 'face' : d < 0.70 ? 'touch' : d <
 //     fan: { shown, area, mainSide },
 //     card: { moved (m since last frame), free (no switch or recentre) },
 //     covered: { drawn: [what of ours is drawn while covered] } | null,
+//     doubled: { side, for (s) }: a hand model and a controller both drawn
+//              for the same side (S11) | null,
 //   }
 // I6, I7 and I8 are about one press or one jump: the emulator's scripted
 // regressions check them (§16.2), not a frame's picture. I10 comes with the
@@ -170,6 +172,8 @@ export const INVARIANTS = {
 	I14: (s) => { const h = s.hands.find((h) => h.unblocked?.length); return h ? `${h.side} ${h.unblocked.join(', ')} held from before, read as pressed` : null; },
 	/** I17: under Meta's menu nothing of ours that follows a hand is drawn. */
 	I17: (s) => (s.covered?.drawn.length ? `drawn while covered: ${s.covered.drawn.join(', ')}` : null),
+	/** I19: one hand, one input shown: never a hand model and a controller drawn for the same side (S11), past the moment a hand takes to fade out as its controller arrives. */
+	I19: (s) => (s.doubled && s.doubled.for > INV.DRAWN_GRACE ? `a hand and a controller drawn for the ${s.doubled.side} side for ${s.doubled.for.toFixed(1)} s` : null),
 };
 
 /** Every invariant the snapshot breaks: [{ id, why }]. */

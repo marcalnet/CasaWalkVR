@@ -529,6 +529,7 @@ The recording (section 16.3) has the rest.
 | I15 | Nothing in the interface layer appears in a photo or the viewfinder | Photos |
 | I16 | One closing hand, one result: a fist or grip starts at most one take or grab per frame, and every rule reads the same distance (measured once, in the rulebook) | The double take |
 | I17 | Under Meta's menu (the session covered), nothing of ours that follows a hand is drawn: hands, controllers, lasers, the main hand's keys, the tools and what a hand holds | Phases; the user, 27 Nov |
+| I19 | One hand, one input shown: never a hand model and a controller drawn for the same side, past 0.3 s (a hand fading out as its controller arrives) | S11 |
 
 ## 15. Numbers
 
@@ -667,6 +668,7 @@ Each case names what the headset may wrongly report and what the rules do with i
 | S8 | The headset was taken off and put back | The same as S1, S5 and S6 together | Clean-up table |
 | S9 | The main-hand switch was interrupted (loss, input switch, ← Back) | Card and tools finish at, or jump to, their end places. Never stranded | Switch watchdog; I10 |
 | S10 | A frozen main hand is near a tool | Only a fresh main hand selects, so nothing spins forever | Selection rule; I13 |
+| S11 | Time runs backwards (or stalls): the page's clock and the session's meet at Enter VR, and a frame time steps back or jumps | A frame's time is held to 0–0.1 s (`frameStep`), so nothing moves or fades the wrong way; a step back is counted, logged in development, and allowed only at a session's first frame | `js/xr.js` frame(); I19 |
 
 **Any new way in** (a new tool, gesture or key) must come with its freshness rule, its state transitions and its invariant before it is merged. The Node test of the transition table fails if a new action has no row.
 

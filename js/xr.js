@@ -127,6 +127,8 @@ export class XRExperience {
 		this.handViews = this.input.controllers.map((c) => new HandView(c)); // bare hands, drawn (milestone C0.2)
 		this.readout = DEV.hands ? new HandReadout(this) : null; // (?hands: the bare-hand tuning readout, for development)
 		this.frameStats = DEV.stats ? new FrameStats(this) : null; // (?stats: fps and draw calls in the headset, for measuring)
+		this.sessionFrames = 0; // frames of this session so far (frame())
+		this.clock = { back: 0, atEntry: 0, elsewhere: 0, long: 0, where: [] }; // frame times held by frameStep, all page long (noteClock)
 		this.devLog = DEV.log || DEV.rules ? new DevLog(this) : null; // (?log: the last warnings and ownership changes on a card, for development)
 		this.rules = DEV.log || DEV.rules || DEV.record || DEV.test ? new InteractionCheck(this, { labels: DEV.rules }) : null; // (the rulebook watching and its invariants, docs/INTERACTION_RULES.md §17 steps 2-3: development only, it changes nothing)
 		this.recorder = DEV.record || DEV.test ? new Recorder(this) : DEV.rules ? new Recorder(this, { seconds: RECORD.RING }) : null; // (?record: each frame's input, from Enter VR, for the page and the replay, js/record.js; ?rules alone: the last 60 s, for the report)
@@ -358,14 +360,37 @@ export class XRExperience {
 		}
 	}
 
-	/** One headset frame, inside the safety net: errors show the card instead of freezing the view. */
+	/**
+	 * One headset frame, inside the safety net: errors show the card instead of freezing the view.
+	 * dt is held to 0–FRAME_MAX s: a frame time from the page's clock or the session's can step back at the change between
+	 * them (Enter VR), and a backward step ran every frame-time fade backwards. Seen as both hand models drawn beside the
+	 * controllers at an entry (the stale-input class, S11: a hand view's fade grew past 1 and took half a second to fade).
+	 */
 	frame(dt, more) {
+		const raw = dt, first = !this.sessionFrames++; // (a session's first frame: Enter VR, where the two clocks meet)
+		dt = frameStep(raw);
+		if (dt !== raw && !this.player) this.noteClock(raw, first); // (while a recording plays, its own clock stands in, performance.now with it, and its own time steps are used: js/record.js Player.step)
 		this.safety.frame(dt, () => { this.update(dt); more?.(); });
+	}
+
+	/**
+	 * A frame time the headset held (frameStep): counted (this.clock, which the emulator reads), and with ?log or ?rules
+	 * one line in the log, so a report shows whether the page's clock and the session's ever cross at Enter VR.
+	 * back: times stepped back, at a session's first frame (atEntry) or any other (elsewhere); long: stalls past FRAME_MAX.
+	 */
+	noteClock(raw, first) {
+		const c = this.clock;
+		if (raw > FRAME_MAX) { c.long++; return; } // (a stall: common and harmless, counted, never logged)
+		c.back++;
+		if (first) c.atEntry++;
+		else { c.elsewhere++; if (c.where.length < 10) c.where.push({ frame: this.sessionFrames, dt: +raw.toFixed(4), step: globalThis.__step ?? null }); } // (where: to find it again; the emulator's step name, js/interaction-check.js where())
+		this.devLog?.add(`dt < 0 held: ${Number.isNaN(raw) ? 'NaN' : `${raw.toFixed(3)} s`}${first ? ' (Enter VR)' : ''}`);
 	}
 
 	handleEnd() {
 		for (const m of Object.values(this.modes)) m.exit(); // (drops grabs, aims, pulls and any teleport)
 		this.session = null;
+		this.sessionFrames = 0; // (the next session's first frame: js/xr.js frame())
 		this.hidden = false;
 		this.mode = null;
 		this.pendingRecentre = false;
@@ -821,6 +846,11 @@ export class XRExperience {
 }
 
 const TOOL_SIGHT_R = 0.06; // a tool in the fan, as a live key for the main hand's keys' line of sight: its size at fan scale (m)
+/** The longest frame time the headset takes in one step (s): a stall counts as this much, never more. */
+export const FRAME_MAX = 0.1;
+/** A frame's time as the headset takes it: never backwards (0), never more than FRAME_MAX; NaN as 0. */
+export function frameStep(dt) { return dt > 0 ? Math.min(dt, FRAME_MAX) : 0; }
+
 const _fwd = new THREE.Vector3();
 /** Yaw of a matrix's forward (-Z) direction. */
 function yawOfMatrix(m) {

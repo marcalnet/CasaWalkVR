@@ -3114,3 +3114,48 @@ test('the rulebook\'s invariants (§17, step 3): under Meta\'s menu nothing of o
 	const b = x.rules.breaches.filter((e) => e.id === 'I17');
 	assert.ok(b.length === 1 && /a laser/.test(b[0].why) && Array.isArray(b[0].before), JSON.stringify(x.rules.breaches));
 });
+
+test('S11, one hand, one input shown: a frame time that steps back (the page\'s clock and the session\'s at Enter VR) never draws a hand beside its controller; I19 catches a hand and a controller drawn for one side', async () => {
+	const { InteractionCheck } = await import('../js/interaction-check.js');
+	const { frameStep } = await import('../js/xr.js');
+	assert.deepEqual([frameStep(-0.6), frameStep(NaN), frameStep(1 / 72), frameStep(3)], [0, 0, 1 / 72, 0.1], 'the headset\'s frame time: never backwards, never more than 0.1 s');
+	const { x, frame, hands } = await setup();
+	x.rules = new InteractionCheck(x);
+	frame();
+	hands.left.grip.position.set(-0.45, 1.2, -0.3); hands.right.grip.position.set(0.35, 1.2, -0.3);
+	for (let i = 0; i < 5; i++) frame();
+	// The clock steps back 0.6 s (the emulator's shifted session clock after its steady stick walk; once 2 runs in 4).
+	x.frame(-0.6);
+	for (let i = 0; i < 9; i++) x.frame(1 / 72);
+	assert.ok(x.handViews.every((v) => !v.group.visible && v.alpha === 0), `no hand drawn for a controller: alpha ${x.handViews.map((v) => v.alpha)}`);
+	assert.ok(x.handViews.every((v) => { v.update(-0.6); return v.alpha === 0 && !v.group.visible; }), 'a hand view\'s fade never grows backwards, even stepped alone');
+	assert.deepEqual(x.rules.breaches.filter((b) => b.id === 'I19'), [], 'I19 kept');
+	assert.deepEqual({ ...x.clock, where: undefined }, { back: 1, atEntry: 1, elsewhere: 0, long: 0, where: undefined }, 'the held step is counted, at the session\'s first frame() (setup steps with update())');
+	x.frame(-0.05);
+	assert.deepEqual({ ...x.clock, where: x.clock.where.map((w) => w.frame) }, { back: 2, atEntry: 1, elsewhere: 1, long: 0, where: [11] }, 'a step back past the first frame: counted elsewhere (the emulator fails on it)');
+	const seen = [], safe = x.safety.frame.bind(x.safety);
+	x.safety.frame = (dt, run) => { seen.push(dt); safe(dt, run); };
+	x.player = { done: false, step: () => 1 / 72 }; x.frame(-5);
+	assert.equal(x.clock.back, 2, 'a recording playing back has its own clock (js/record.js): its steps are not the headset\'s');
+	assert.deepEqual(seen, [0], 'under a player too, the frame time is held before anything sees it (only the count is skipped)');
+	x.player = null; delete x.safety.frame;
+	// What the recorder keeps is the held time step, so a replay never hands back a step below 0.
+	const { Recorder } = await import('../js/record.js');
+	x.recorder = new Recorder(x); x.recorder.begin();
+	x.frame(-0.6); x.frame(1 / 72);
+	x.recorder.end();
+	assert.deepEqual(x.recorder.result.frames.map((f) => f.dt), [0, 1 / 72], 'recorded: 0 for the step back, then 1/72');
+	x.recorder = null;
+	// The other edge: a 5 s stall moves a fade by 0.1 s's worth at most.
+	const { HAND } = await import('../js/theme.js');
+	x.handViews[1].alpha = 1;
+	x.frame(5);
+	assert.ok(Math.abs(x.handViews[1].alpha - (1 - 0.1 / HAND.fade)) < 1e-9 && x.clock.long === 1, `a 5 s frame fades a hand by 0.1 s's worth: alpha ${x.handViews[1].alpha}`);
+	for (let i = 0; i < 20; i++) x.frame(1 / 72);
+	// Forced: the left hand's view drawn beside its drawn controller for 0.5 s: I19, once. (In Node the pretend controllers start hidden.)
+	const pad = hands.left;
+	for (let i = 0; i < 36; i++) { pad.grip.visible = pad.body.visible = true; x.handViews[0].alpha = 1; x.handViews[0].group.visible = true; x.rules.update(1 / 72); }
+	const b = x.rules.breaches.filter((e) => e.id === 'I19');
+	assert.ok(b.length === 1 && /left side/.test(b[0].why), JSON.stringify(x.rules.breaches.map((e) => `${e.id} ${e.why}`)));
+	x.handViews[0].hide();
+});

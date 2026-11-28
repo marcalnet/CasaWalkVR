@@ -107,6 +107,9 @@ test('the log keeps a warning\'s own words and an Error\'s message, never its ot
 	assert.equal(logText(['Model failed', 'chair.obj', { name: 'kitchen.sh3d' }]), 'Model failed');
 	assert.equal(logText([new Error('boom'), 'extra']), 'boom');
 	assert.equal(logText([{ file: 'home.sh3d' }]), '(not text)');
+	// Vendored code quotes what it names, which can be text from inside a model (the Tester, on d685a4d): the quoted run goes.
+	assert.equal(logText(['Model failed', new Error('Failed to load buffer "Private folder/kitchen.bin"')]), 'Model failed: Failed to load buffer "…"');
+	assert.equal(logText([new Error('THREE.GLTFLoader: Failed to load buffer “kitchen.bin” (and "more.bin")')]), 'THREE.GLTFLoader: Failed to load buffer "…" (and "…")');
 	const src = fs.readFileSync(new URL('../js/sh3d.js', import.meta.url), 'utf8');
 	assert.ok(!/console\.warn\('Model failed', piece\.model/.test(src), 'the failed model\'s warning names no entry');
 });
@@ -124,6 +127,16 @@ test('no error message carries a path or a file\'s name (an Error\'s message rea
 	// formats.js's own: an entry the archive lacks names nothing.
 	const { loadModelEntry } = await import('../js/formats.js');
 	await assert.rejects(loadModelEntry({ get: () => undefined }, 'Private folder/kitchen.obj'), (e) => !/Private|kitchen/.test(e.message));
+	// End to end, the way it reaches the log: the example home built with every furniture entry missing (under a
+	// private-looking folder), sh3d.js's "Model failed" warning, through the log's own text (logText).
+	const { parseHome, buildHome } = await import('../js/sh3d.js');
+	const entries = unzipSync(new Uint8Array(fs.readFileSync(fileURLToPath(new URL('../examples/example-home.sh3d', import.meta.url)))));
+	const home = parseHome(new TextDecoder().decode(entries['Home.xml']));
+	const warned = [], warn = console.warn;
+	console.warn = (...args) => warned.push(logText(args));
+	try { await buildHome(home, { loadModel: (ref) => loadModelEntry({ get: () => undefined }, `Private folder/${ref}`) }); } finally { console.warn = warn; }
+	assert.ok(warned.some((l) => /^Model failed: /.test(l)), `the failure is logged: ${warned[0]}`);
+	assert.ok(warned.every((l) => !/Private/.test(l) && !home.pieces.some((p) => p.model && l.includes(p.model))), `no path or entry name in the log: ${[...new Set(warned)].join(' | ')}`);
 });
 
 test('a normal session never loads report.js: nothing the page imports statically reaches it (it loads only with ?record, ?rules or ?test, or on a Download)', () => {

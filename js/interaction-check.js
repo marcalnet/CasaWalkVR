@@ -22,6 +22,8 @@ import { Label } from './panel.js';
 
 export const CHECK = { KEEP: 200, LOG: 20000, PROVE_MOVE: 1e-5, BEFORE: 2, LABEL_H: 0.022, ABOVE: 0.2 }; // the disagreements kept; a controller has proved itself once moved this far (m: a bare hand's rule, js/xr-input.js STALE.MOVE) or a button changed (§12.1); the state changes kept with a breach (s); the ?rules label's height and its place over the wrist (m)
 const PAD = { trigger: 0, grip: 1, stickPress: 3, a: 4, b: 5 }; // (the xr-standard gamepad's buttons: js/xr-input.js)
+/** Whether o is really drawn: it and every parent visible. */
+const shown = (o) => { for (let a = o; a; a = a.parent) if (!a.visible) return false; return !!o; };
 
 export class InteractionCheck {
 	/** xr: the XRExperience. labels: the ?rules label over each hand. */
@@ -115,6 +117,7 @@ export class InteractionCheck {
 		const xr = this.xr;
 		if (!xr.session) return;
 		this.t += dt;
+		this.dt = dt;
 		const phase = this.phase(), head = xr.headWorld();
 		const hands = xr.input.controllers.map((c, i) => {
 			const seen = this.seen(c), prev = this.hands[i], skip = prev?.skip;
@@ -147,10 +150,28 @@ export class InteractionCheck {
 		this.drawLabels(head);
 	}
 
+	/**
+	 * I19 (S11): a side drawn twice, a bare hand's model and a controller at once, and for how long; null when none.
+	 * (The hand model of entry i is drawn for that entry's side, as is its controller: js/hands.js, js/xr-input.js.)
+	 */
+	doubled() {
+		const xr = this.xr, last = this._doubled, sides = {};
+		xr.input.controllers.forEach((c, i) => {
+			const side = c.handedness;
+			if (side !== 'left' && side !== 'right') return;
+			const s = sides[side] ??= { hand: false, pad: false };
+			if (shown(xr.handViews[i]?.group)) s.hand = true;
+			if (shown(c.body) || shown(c.model)) s.pad = true;
+		});
+		const side = ['left', 'right'].find((k) => sides[k]?.hand && sides[k]?.pad) ?? null;
+		this._doubled = side ? { side, for: (last?.side === side ? last.for : 0) + (this.dt ?? 0) } : null;
+		return this._doubled;
+	}
+
 	/** One frame's snapshot for the invariants (js/interaction.js INVARIANTS). */
 	snapshot(phase, head) {
 		const xr = this.xr, fan = xr.fan;
-		const snap = { phase, hands: this.hands, placed: this.placed(head), covered: null,
+		const snap = { phase, hands: this.hands, placed: this.placed(head), covered: null, doubled: this.doubled(),
 			tools: (fan?.slots ?? []).map((s) => ({ name: s.name, slot: !s.held, hand: xr.tools.held?.tool === s.tool })),
 			fan: fan?.group.visible && fan.alpha > 0.5 ? { shown: true, area: this.areaAt(fan.group.getWorldPosition(this._q), head), mainSide: xr.mainHand } : null,
 			card: null };
@@ -168,7 +189,6 @@ export class InteractionCheck {
 	/** While Meta's menu covers the app (js/xr.js runs nothing else): I17, nothing of ours that follows a hand is drawn. */
 	covered() {
 		const xr = this.xr, drawn = [];
-		const shown = (o) => { for (let a = o; a; a = a.parent) if (!a.visible) return false; return !!o; }; // (with every parent: what is really drawn)
 		xr.input.controllers.forEach((c, i) => {
 			if (shown(xr.handViews[i]?.group)) drawn.push('a hand');
 			if (shown(c.line)) drawn.push('a laser');
@@ -176,7 +196,7 @@ export class InteractionCheck {
 		});
 		if (shown(xr.ui.wrist.group)) drawn.push('the hand\'s keys');
 		if (shown(xr.fan?.group)) drawn.push('the tools');
-		this.checkInvariants({ phase: 'covered', hands: [], placed: [], tools: [], fan: null, card: null, covered: { drawn } });
+		this.checkInvariants({ phase: 'covered', hands: [], placed: [], tools: [], fan: null, card: null, covered: { drawn }, doubled: null });
 	}
 
 	/** The invariants on one snapshot: each breach noted once, as it begins. */
@@ -247,5 +267,5 @@ export class InteractionCheck {
 	keep(line) { this.log.push(line); if (this.log.length > CHECK.LOG) this.log.shift(); }
 
 	/** The session ends (js/xr.js handleEnd): the hands forgotten, the session's log with them (what was broken stays, for the page and the tests). */
-	end() { this.log = []; this.hands = []; this.proof = []; this.changes = []; this.was = new Set(); this.card = null; this.t = 0; for (const l of this.labels) l.set(''); }
+	end() { this.log = []; this.hands = []; this.proof = []; this.changes = []; this.was = new Set(); this.card = null; this._doubled = null; this.t = 0; for (const l of this.labels) l.set(''); }
 }

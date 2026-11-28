@@ -45,8 +45,18 @@ export function ownership(xr) {
  */
 export function logText(args) {
 	const [first, ...rest] = args, err = rest.find((x) => x instanceof Error);
-	const text = typeof first === 'string' ? first : first instanceof Error ? first.message : '(not text)';
-	return err ? `${text}: ${err.message}` : text;
+	const text = typeof first === 'string' ? first : first instanceof Error ? unquoted(first.message) : '(not text)';
+	return err ? `${text}: ${unquoted(err.message)}` : text;
+}
+
+/**
+ * An Error's message without its quoted runs ("…", “…”): messages built by
+ * vendored code quote what they name, and that can be text from inside a
+ * model file, such as a file name (GLTFLoader's 'Failed to load buffer
+ * "<uri>"'). Our own messages name no path or file (tests/report.test.js).
+ */
+export function unquoted(message) {
+	return String(message ?? '').replace(/"[^"]*"|“[^”]*”/g, '"…"');
 }
 
 /** The changes from snapshot `was` to `now`, as log lines ("R trigger: — → ui"). */
