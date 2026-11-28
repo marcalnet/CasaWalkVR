@@ -153,14 +153,14 @@ test('the gate (§17 step 7): the first claim of a button stands, a later owner 
 	assert.equal(ownerOf(c, 'trigger'), 'tool');
 	assert.ok(holdsTool(c), 'its trigger is the tool\'s: the hand holds a tool');
 	assert.equal(claim(c, 'trigger', 'tool'), true, 'already its own: still its own');
-	assert.equal(claim(c, 'trigger', 'ui'), false, 'another owner\'s: refused');
+	assert.equal(claim(c, 'trigger', 'pause'), false, 'another owner\'s: refused (the pause leaves a held tool\'s trigger its own)');
 	assert.equal(ownerOf(c, 'trigger'), 'tool', 'the refusal changes nothing');
 	assert.ok(!isFree(c, 'trigger') && isFree(c, 'trigger', 'tool'));
-	assert.equal(claim(c, 'grip', 'ui'), true, 'each button on its own');
-	assert.ok(!holdsTool({ claim: { trigger: 'ui' } }) && !holdsTool({ claim: {} }));
+	assert.equal(claim(c, 'grip', 'model'), true, 'each button on its own');
+	assert.ok(!holdsTool({ claim: { trigger: 'pause' } }) && !holdsTool({ claim: {} }));
 	assert.throws(() => claim(c, 'a', 'nobody'), /unknown owner/);
 	assert.equal(ownerOf(c, 'a'), null, 'an unknown owner takes nothing');
-	assert.ok(OWNERS.includes('tool') && OWNERS.includes('ui'));
+	assert.ok(OWNERS.includes('tool') && OWNERS.includes('pause') && !OWNERS.includes('ui'), 'every part has its own name since 7(h): no \'ui\'');
 });
 
 test('the gate: a held tool is asked of the rulebook, never read from a source (7(a))', async () => {
@@ -178,14 +178,14 @@ test('the gate: a held tool is asked of the rulebook, never read from a source (
 test('the gate\'s questions (7(b), 7(c)): a laser stands aside for a held tool or the fan; it is on the interface for the main hand\'s keys or the parts not yet moved', () => {
 	const c = (trigger) => ({ claim: { trigger } });
 	assert.ok(laserYields(c('tool')) && laserYields(c('fan')) && !laserYields(c('hand keys')) && !laserYields(c(null)));
-	assert.ok(pointsAtInterface(c('hand keys')) && pointsAtInterface(c('ui')) && !pointsAtInterface(c('tool')) && !pointsAtInterface(c('fan')) && !pointsAtInterface(c(null)));
+	assert.ok(pointsAtInterface(c('hand keys')) && pointsAtInterface(c('card')) && !pointsAtInterface(c('pause')) && !pointsAtInterface(c('tool')) && !pointsAtInterface(c('fan')) && !pointsAtInterface(c(null)));
 	assert.ok(OWNERS.includes('hand keys'));
 	assert.ok(pointsAtInterface(c('key')) && !laserYields(c('key')), 'the door and level keys are the interface a laser points at (7(e))');
 	assert.deepEqual(OWNERS.slice(0, 6), ['tool', 'card', 'hand keys', 'key', 'fan', 'model'], 'the owners in the ladder\'s order (§4: rungs 1-6)');
 	assert.ok(!pointsAtInterface(c('model')) && !laserYields(c('model')), 'the model\'s grab is no interface and leaves the laser (7(f))');
 });
 
-test('the gate: the parts moved to it no longer write a source\'s owners themselves (7(a)-(g))', async () => {
+test('the gate: the parts moved to it no longer write a source\'s owners themselves (7(a)-(h))', async () => {
 	const fs = await import('node:fs'), path = await import('node:path');
 	const src = (f) => fs.readFileSync(path.resolve(import.meta.dirname, '../js', f), 'utf8').replace(/^\s*\/\/.*$/gm, '');
 	const writes = (f, b) => new RegExp(`\\.claim\\.${b}\\s*=(?!=)`).test(src(f));
@@ -206,6 +206,10 @@ test('the gate: the parts moved to it no longer write a source\'s owners themsel
 	assert.ok(!/claimsFist|fistTaken/.test(src('tool-fan.js')), 'the fan claims a closing bare hand at the gate, as its grip');
 	// 7(g): the teleport and the room aim ask the gate (rung 7: a trigger no one owns), and only a proved controller points.
 	for (const f of ['xr-dollhouse.js', 'xr-walk.js', 'dollhouse-aim.js']) assert.ok(!/\.claim\.(trigger|grip)/.test(src(f)), `${f}: no owner read past the gate`);
+	assert.ok(!writes('pause.js', 'trigger') && /claim\(c, 'trigger', 'pause'\)/.test(src('pause.js')), 'the pause claims every trigger through the gate (7(h))');
+	// Step 7 done: no module but the rulebook and js/xr-input.js (which clears them each frame) writes a source's owners.
+	for (const f of fs.readdirSync(path.resolve(import.meta.dirname, '../js'), { recursive: true }).filter((n) => n.endsWith('.js') && n !== 'interaction.js' && n !== 'xr-input.js'))
+		assert.ok(!/\.claim\.(trigger|grip|a|b|stickPress)\s*=(?!=)/.test(src(f)), `${f}: writes a source's owner past the gate`);
 	for (const f of ['xr-dollhouse.js', 'xr-walk.js', 'keys.js']) assert.ok(!/for \(const c of input\.active\(\)\) \{\s*(input\.setLaser|const show|if \(c === exclude)/.test(src(f)), `${f}: lasers loop over proved controllers (pointers())`);
 });
 

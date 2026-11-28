@@ -71,7 +71,7 @@ export class InteractionCheck {
 		// In §4's ladder order, with selecting before pointing (the Designer, 28 Nov: while a controller's tip selects a tool its
 		// laser stands aside): a tool selected, pointing at a key or the card (rung 4), pointing at the model (rung 6).
 		if (xr.fan?.selected && xr.fan.hands().take === c) doing.push('selecting');
-		const atKey = c.isController && pointsAtInterface(c) && !xr.layerFx; // (in a move the pause claims every trigger as 'ui' so nothing acts: not pointing)
+		const atKey = c.isController && pointsAtInterface(c) && !xr.layerFx; // (in a move the pause claims every trigger, as 'pause', so nothing acts: not pointing)
 		if (atKey) doing.push('pointing');
 		if (!atKey && (doll?.markers[c.index]?.visible || doll?.hover?.c === c)) doing.push('pointing'); // (the laser or aim ray on a room of the model)
 		return { present, fresh, doing, holdsTool: held?.c === c, main: c.handedness === xr.mainHand };

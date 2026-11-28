@@ -235,8 +235,8 @@ export function isFresh(c) { return c.isController ? !!c.proved : !!(c.isHand &&
 // (ownerOf, holdsTool); none reads or writes a source's owners itself. The
 // owners are named by the ladder's rungs (§4), most binding first; the parts
 // claim in that order each frame (js/xr.js), so the first claim stands and a
-// later one is refused. Moved here part by part (step 7 (a)-(h)); until a part
-// is moved, it claims as 'ui' (the interface: the card, the keys, the pause).
+// later one is refused. Every part claims here since step 7 (a)-(h); rung 7
+// (the teleport and the room aim) claims nothing: it acts on what is free.
 // The owners are kept on the source's own record (c.claim: trigger, grip, a,
 // b, stickPress), cleared by js/xr-input.js at the top of each frame; step 10
 // makes this the only module that reads it. Sticks are never claimed.
@@ -251,12 +251,13 @@ export function isFresh(c) { return c.isController ? !!c.proved : !!(c.isHand &&
  * 5, a resting tool within reach: a grip there takes it, or is spent; never a
  * pinch; and a controller's trigger while its tip selects a tool, so its laser
  * stands aside: laserYields), 'model' (rung 6: a grip or a closed hand that
- * starts the scale model's grab), and
- * 'ui' for the parts not yet moved to the gate (the pause).
+ * starts the scale model's grab), and 'pause' (not a rung: the pause's phase
+ * override, §2.6, §12.2: it claims every free trigger, so nothing else acts
+ * behind the dark; a held tool's stays its own, rung 1).
  * A bare hand's grip is its closed hand (§12.3: grip ↔ fist): the fan and
  * the model claim a closing fist as the hand's 'grip'.
  */
-export const OWNERS = ['tool', 'card', 'hand keys', 'key', 'fan', 'model', 'ui'];
+export const OWNERS = ['tool', 'card', 'hand keys', 'key', 'fan', 'model', 'pause'];
 
 /** Who owns button b of source c this frame ('trigger', 'grip', 'a', 'b', 'stickPress'), or null. */
 export function ownerOf(c, b) { return c.claim?.[b] ?? null; }
@@ -287,8 +288,8 @@ export function holdsTool(c) { return ownerOf(c, 'trigger') === 'tool'; }
  */
 export function laserYields(c) { const o = ownerOf(c, 'trigger'); return o === 'tool' || o === 'fan'; }
 
-/** The owners that are the interface a laser points at (rungs 2-4; 'ui' until the pause has moved to its own name, 7(h)). */
-export const POINTED = new Set(['card', 'hand keys', 'key', 'ui']);
+/** The owners that are the interface a laser points at (rungs 2-4). */
+export const POINTED = new Set(['card', 'hand keys', 'key']);
 /** Whether source c's laser is on the interface this frame (a key or the card owns its trigger). */
 export function pointsAtInterface(c) { return POINTED.has(ownerOf(c, 'trigger')); }
 

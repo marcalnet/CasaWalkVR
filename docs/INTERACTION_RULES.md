@@ -388,7 +388,7 @@ There is no single place. The rules are in at least these:
 | `js/xr-ui.js` | The card's claim on a trigger and the "spent" trigger that closed it, and every grip while the card is open (`'card'`, through the gate since 7(d)); ← Back's hold on B / Y (`'hand keys'`, since 7(c)) |
 | `js/wrist-menu.js`, `js/keys.js` | The main hand's keys, held keys and their ring; a laser on a key claims the trigger for the pad's owner (`'hand keys'`; the door and level keys `'key'`, rung 4, since 7(e)), through the gate since 7(c) |
 | `js/xr-dollhouse.js`, `js/xr-walk.js` | Grab, room aim, lasers, teleport: each with its own checks of `c.claim` (the doors pad, `js/dollhouse-doors.js`, claims through the gate as `'key'` since 7(e); the model's grab, by grip or a closing bare hand, as `'model'` since 7(f); the teleport and the room aim ask `isFree` (rung 7), for proved controllers only, since 7(g)) |
-| `js/pause.js` | Input during the pause (it claims every trigger) |
+| `js/pause.js` | Input during the pause (it claims every trigger, `'pause'`, through the gate since 7(h): a held tool's stays its own) |
 | `js/portal.js` | The wall portal |
 | `js/xr.js` | The frame order (which part claims first), `claimSnapshot`, `aimBlock`, `hidden` |
 | `js/transient-pointer.js` | Vision Pro's look-and-pinch |

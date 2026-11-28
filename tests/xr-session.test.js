@@ -3395,7 +3395,7 @@ test('the rulebook\'s watch, the Tester\'s review of steps 2-3: the log keeps th
 		x.fan.selected = { slot: x.fan.slots[0], rival: null, since: 0 }; const was = x.fan.hands; x.fan.hands = () => ({ take: R });
 		d.markers[R.index] = Object.assign(d.markers[R.index] ?? {}, { visible: true });
 		assert.deepEqual(x.rules.seen(R).doing.filter((s) => s === 'selecting' || s === 'pointing'), ['selecting', 'pointing'], 'a tool in reach ranks over the laser on a room');
-		R.claim.trigger = 'ui';
+		R.claim.trigger = 'key';
 		assert.deepEqual(x.rules.seen(R).doing.filter((s) => s === 'selecting' || s === 'pointing'), ['selecting', 'pointing'], 'a tool selected ranks over the laser on a key or the card too');
 		R.claim.trigger = null; d.markers[R.index].visible = false; x.fan.selected = null; x.fan.hands = was;
 		// A breach says where it came from (the emulator's step, the head, the hands, the tools), and its log line names its clock.

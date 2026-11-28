@@ -11,10 +11,11 @@
 // TeleportArc draws the parabolic teleport arc and its landing ring.
 //
 // Claims: each frame, every controller's c.claim says who owns its trigger,
-// grip and buttons this frame: null (free: the mode uses it), 'ui' (the laser
-// is on the menu or a key) or 'tool' (a hand-held tool, milestones C-F). They
-// are taken in this order: a held tool, then the UI, then the mode, which
-// only uses what is still free. Sticks are never claimed. Cleared by update().
+// grip and buttons this frame: null (free: the mode uses it) or one of the
+// rulebook's owners (js/interaction.js OWNERS: a held tool, the card, the
+// keys, the fan, the model, the pause), taken and asked only through its
+// gate (claim, isFree, ownerOf), in the ladder's order. Sticks are never
+// claimed. Cleared by update().
 //
 // Bare hands: the Quest turns a pinch into a "select" of a hand input source
 // whose gamepad looks like a controller's (the pinch on button 0). Such
