@@ -18,7 +18,8 @@
 // hand's keys and the tools have stopped gliding (inside, the body's
 // direction set to the head's once it rests; a tip's looping hand held at one
 // moment of its loop; a held tool settled in the hand), makes the hands' tremble follow the
-// frame index (no random steps), and sets you where the baseline run stood
+// frame index (no random steps), holds the stick walk's stick for exactly
+// 60 frames of 1/72 s (window.__stickFrames), and sets you where the baseline run stood
 // after each teleport and stick walk, and the model where it stood after each
 // grab (frame timing moves them a little: the run records those places in its
 // fingerprint file; XR_BASELINE replays them). Before replaying one, it checks
@@ -95,10 +96,22 @@ await page.addInitScript((name) => {
 	let pulsing = null;
 	window.__pulse = (hand) => new Promise((done) => { pulsing = { hand, step: 0, done }; });
 	const pulse = () => { if (!pulsing) return; const c = d.controllers[pulsing.hand]; if (pulsing.step === 0) { c.updateButtonValue('trigger', 1); pulsing.step = 1; } else { c.updateButtonValue('trigger', 0); const p = pulsing; pulsing = null; setTimeout(p.done, 0); } };
+	// A stick held for exactly n frames, each frame's time one fixed step (window.__stickFrames(hand, x, y, n), for XR_STEADY):
+	// the stick walk moves by its speed times the frame time, so held from outside (round trips spanning a varying number of
+	// frames of varying length) its stop moved by up to 4 cm between runs (the Tester, on 4f9be8a). Every later frame's time
+	// is shifted by what the fixed steps took, so the app's clock never runs backwards.
+	let holding = null, shift = 0, lastT = null;
+	window.__stickFrames = (hand, x, y, n, step = 1000 / 72) => new Promise((done) => { holding = { hand, x, y, n, step, done }; });
+	const holdStick = (t) => {
+		if (!holding) return t + shift;
+		const c = d.controllers[holding.hand];
+		if (holding.n > 0) { c.updateAxes('thumbstick', holding.x, holding.y); holding.n--; const ft = (lastT ?? t + shift) + holding.step; shift = ft - t; return ft; }
+		c.updateAxes('thumbstick', 0, 0); const h = holding; holding = null; setTimeout(h.done, 0); return t + shift;
+	};
 	const request = navigator.xr.requestSession.bind(navigator.xr);
 	navigator.xr.requestSession = async (...args) => {
 		const session = await request(...args), raf = session.requestAnimationFrame.bind(session);
-		session.requestAnimationFrame = (cb) => raf((t, frame) => { tremble(); pulse(); estimate(session, frame); cb(t, frame); });
+		session.requestAnimationFrame = (cb) => raf((t, frame) => { tremble(); pulse(); estimate(session, frame); const ft = lastT = holdStick(t); cb(ft, frame); });
 		return session;
 	};
 }, DEVICE);
@@ -1470,12 +1483,15 @@ s = await page.evaluate(async (top) => {
 }, s.topPoint);
 check('several levels: the same rule, the ring beside the furniture', s.arcValid === true && s.land !== null && s.land < 0.25, JSON.stringify(s));
 
-// Left stick forward: walk at about 0.75 m/s where the head looks.
+// Left stick forward: walk at about 0.75 m/s where the head looks. (XR_STEADY: held exactly 60 frames of 1/72 s each, inside
+// the session's frame loop, so the walk is 0.75 × 60 / 72 = 0.625 m in every run: held from outside, its stop moved by cm.
+// 60, not 40: the old hold, 40 frames of the test's 20 ms waits, walked 0.61-0.65 m, so older baselines still compare.)
 h0 = (await state()).head;
-await stick('left', 0, -1); await frames(40); await stick('left', 0, 0); await frames(3);
+if (STEADY) { await page.evaluate(() => window.__stickFrames('left', 0, -1, 60)); await frames(3); }
+else { await stick('left', 0, -1); await frames(40); await stick('left', 0, 0); await frames(3); }
 s = await state();
 const walked = Math.hypot(s.head[0] - h0[0], s.head[2] - h0[2]);
-check('left stick walks (about 0.75 m/s)', walked > 0.2 && walked < 1.0, `${walked.toFixed(2)} m`);
+check('left stick walks (about 0.75 m/s)', STEADY ? Math.abs(walked - 0.75 * 60 / 72) < 1e-3 : walked > 0.2 && walked < 1.0, `${walked.toFixed(3)} m`);
 await steadyPlace();
 
 // Hold a grip and pull the hand back: nothing moves (the slide went on 26 Nov 2026; the grip only takes tools).

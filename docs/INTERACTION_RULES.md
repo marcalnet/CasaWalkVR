@@ -91,7 +91,7 @@ How a hand's area is decided:
 | The main hand's keys (← Back, Settings, Skip) | Over the main hand, about 0.40–0.60 m | Touch |
 | The Settings card, bare hands | 0.55 m | Touch |
 | The Settings card, controllers | 0.65 m | Touch, past fingertip reach: it works by laser and by a controller's tip (as it does) |
-| The door and level keys on the plinth | About 0.64–0.75 m (Walk in → 0.64 m, 51° below the eyes, in the middle; the levels outside the off hand's line; build 247's C7–C7c). The level keys never in the line from a hand to the house; Walk in → may be, as its dot shows | Touch, past fingertip reach: they also take the laser |
+| The door and level keys on the plinth | About 0.64–0.75 m (Walk in → 0.64 m, 51° below the eyes, in the middle; the levels outside the off hand's line; build 247's C7–C7c; leaning in, they rise just enough that no key goes into the plinth). The level keys never in the line from a hand to the house; Walk in → may be, as its dot shows | Touch, past fingertip reach: they also take the laser |
 | A waiting tip at the plinth (the move card) | About 0.55 m, on the plinth's front edge | Touch (nothing on it to press: Skip is on the hand) |
 | A waiting tip inside, and the tip in the pause | 1.4 m | Laser (read only) |
 | The photo print over the camera | About 0.45 m | Touch (read only) |

@@ -60,6 +60,30 @@ export const levelsX = (w) => -(LEVELS_IN + w / 2);
 const DOORS_FADE = 0.15; // seconds: the doors fade out while the board is open (they showed through it), and back
 const DOOR_FOLLOW = 0.08; // the doors move to a new head height, or a head further forward or back, once it differs by this much (m)
 
+const PLINTH_CLEAR = 0.02; // (m) any part of a key below the plinth's top stays at least this far in front of its front face
+
+/**
+ * The doors' height y (stage space) raised, if needed, so no key goes into
+ * the plinth (the Tester's finding on 4f9be8a: a tall levels stack, or eyes a
+ * little lower, reaches below the plinth's top, and leaning forward took it
+ * behind the front face, hidden and unpressable). Raised, not held back: held
+ * back, the keys came nearer under the eyes and Walk in →'s corners passed the
+ * rulebook's 60° (§2.2); raised, they are seen less far down. z: the doors'
+ * depth (forward is -z); spans: each key's local height range [low, high] in
+ * the doors' group. The group tilts up towards you by (90° − DOOR_TILT), so a
+ * key's upper part is further from you: every part of a key further than
+ * PLINTH_CLEAR in front of the front face stands at or over the top. Pure.
+ */
+export function overPlinth(y, z, spans, { front, top }, tilt = DOOR_TILT) {
+	const a = THREE.MathUtils.degToRad(90 - tilt), cos = Math.cos(a), sin = Math.sin(a);
+	const behind = (z - front - PLINTH_CLEAR) / sin; // (the local height from which a key's face is less than PLINTH_CLEAR in front of the front face)
+	for (const [low, high] of spans) {
+		if (high <= behind) continue; // (wholly in front of the plinth: free to reach below its top)
+		y = Math.max(y, top - Math.max(low, behind) * cos);
+	}
+	return y;
+}
+
 /** How far below the eye line (degrees) a point is seen from the eyes, both in one space. */
 export const belowEyes = (eye, p) => Math.atan2(eye.y - p.y, Math.hypot(p.x - eye.x, p.z - eye.z)) * 180 / Math.PI;
 
@@ -100,8 +124,19 @@ export const doorsPart = {
 		const n = this.levelCount, h = n > 6 ? LEVEL_KEY_MANY : LEVEL_KEY[1], x = side * levelsX(this.levelW ?? LEVEL_W[0]);
 		for (let i = 0; i < n; i++) this.doors.keys.get(`level${i}`).group.position.set(x, (i - (n - 1) / 2) * (h + LEVEL_GAP), 0);
 		this.levelTitle.mesh.position.set(x, ((n - 1) / 2) * (h + LEVEL_GAP) + h / 2 + 0.02, 0.002);
-		const z = THREE.MathUtils.clamp(headZ, -DOOR_LEAN_MAX, DOOR_LEAN_MAX);
-		this.doorGroup.position.set(0, eyeY - DOOR_BELOW_EYES, z - DOOR_AHEAD);
+		let y = eyeY - DOOR_BELOW_EYES;
+		const z = THREE.MathUtils.clamp(headZ, -DOOR_LEAN_MAX, DOOR_LEAN_MAX) - DOOR_AHEAD;
+		// Never into the plinth: leaning forward with a tall stack (or eyes a little low), the doors
+		// rise just enough for every key over the plinth to stand over its top. Every key counts,
+		// whatever its side: the plinth may still be the last home's here (js/xr.js setModel).
+		// (The levels' title stands over the stack's top key, so it clears the top with it.)
+		if (this.xr.plinthSize) {
+			const front = -(this.xr.plinthDistance - this.xr.plinthSize.D / 2);
+			const slots = ['in', ...Array.from({ length: n }, (_, i) => `level${i}`)];
+			const spans = slots.map((slot) => { const k = this.doors.keys.get(slot), ky = k.group.position.y; return [ky - k.h / 2, ky + k.h / 2]; });
+			y = overPlinth(y, z, spans, { front, top: this.xr.plinthH });
+		}
+		this.doorGroup.position.set(0, y, z);
 		this.doorGroup.rotation.set(-(Math.PI / 2 - THREE.MathUtils.degToRad(DOOR_TILT)), 0, 0);
 		this.doorEyes = eyeY;
 		this.doorHeadZ = headZ;
@@ -120,6 +155,8 @@ export const doorsPart = {
 		const head = this.xr.stage.worldToLocal(this.xr.headWorld());
 		if (head.y <= 0.5) return; // (no pose yet, or nonsense)
 		const moved = Math.abs(head.y - this.doorEyes) > DOOR_FOLLOW || Math.abs(head.z - this.doorHeadZ) > DOOR_FOLLOW;
+		// (A head leaning past DOOR_LEAN_MAX can keep the centre past 56° below: then they are placed
+		// again every frame, at the same place. Harmless: a few multiplications.)
 		if (moved || belowEyes(head, this.doorGroup.position) > DOOR_MAX_BELOW) this.placeDoors(head.y, head.z);
 	},
 

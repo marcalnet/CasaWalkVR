@@ -491,6 +491,54 @@ test('the doors and level keys: never a corner past 60° below the eyes, the hea
 	x.camera.position.set(0, 1.6, 0); x.camera.updateMatrix();
 });
 
+test('a tall levels stack never goes into the plinth: 2 to 7 levels, the head up to 15 cm forward and 5 cm lower; never a corner past 60° below: raised, not held back (the Tester, on 4f9be8a)', async () => {
+	const { x, frame } = await setup();
+	const { belowEyes, overPlinth } = await import('../js/dollhouse-doors.js');
+	const d = x.modes.dollhouse, V = THREE.Vector3, s20 = Math.sin(20 * Math.PI / 180), c20 = Math.cos(20 * Math.PI / 180);
+	// Pure: a key wholly in front of the plinth may reach below its top; one over the plinth is raised just enough.
+	const P = { front: -0.45, top: 1.24 };
+	assert.equal(overPlinth(1.30, -0.40, [[-0.176, 0.176]], P), 1.30, 'not leaning: a tall stack reaches below the top only in front of the plinth');
+	assert.equal(overPlinth(1.39, -0.55, [[-0.045, 0.045]], P), 1.39, 'Walk in → over the plinth, over its top');
+	const up = overPlinth(1.30, -0.55, [[-0.176, 0.176]], P);
+	assert.ok(Math.abs(up - (1.24 + 0.176 * c20)) < 1e-9, `leaning 15 cm, a 35 cm stack wholly over the plinth: raised to ${up.toFixed(3)}`);
+	const part = overPlinth(1.30, -0.47, [[-0.176, 0.176]], P), from = (-0.47 + 0.45 - 0.02) / s20;
+	assert.ok(Math.abs(part - (1.24 - from * c20)) < 1e-9 && part > 1.30, `half over the plinth: raised to ${part.toFixed(3)}`);
+	frame();
+	const base = x.stage.worldToLocal(x.headWorld());
+	const headAt = (down, forward) => {
+		const w = x.stage.localToWorld(base.clone().add(new V(0, -down, -forward)));
+		x.camera.position.copy(x.rig.worldToLocal(w)); x.camera.updateMatrix(); x.camera.updateMatrixWorld(true);
+		for (let i = 0; i < 3; i++) frame();
+	};
+	const names = x.model.storeyNames, storeys = x.model.storeys;
+	const long = ['Ground floor', 'Mezzanine le', 'First floor', 'Second floor', 'Third floor', 'Upper floor', 'Attic floors'];
+	const front = -(x.plinthDistance - x.plinthSize.D / 2), top = x.plinthH, halfW = x.plinthSize.W / 2;
+	let raised = 0;
+	for (const n of [2, 3, 4, 5, 6, 7]) for (const named of [false, true]) {
+		x.model.storeys = n; x.model.storeyNames = named ? long.slice(0, n) : names.slice(0, n);
+		headAt(0, 0); d.buildLevels(); d.placeDoors(base.y, base.z); frame();
+		for (const down of [0, 0.05]) for (let cm = 0; cm <= 15; cm++) {
+			headAt(down, cm / 100);
+			const head = x.headWorld();
+			for (const k of d.doors.list) {
+				if (!k.group.visible) continue;
+				// Each key's two upright edges, sampled every tenth of its height (the face is flat: its deepest point below the top is on an edge).
+				for (const sx of [-1, 1]) for (let j = 0; j <= 10; j++) {
+					const w = k.face.localToWorld(new V(sx * k.w / 2, (j / 10 - 0.5) * k.h, 0)), p = x.stage.worldToLocal(w.clone());
+					const inside = p.y < top - 1e-6 && p.z < front - 1e-6 && Math.abs(p.x) < halfW;
+					assert.ok(!inside, `${n} levels${named ? ' (long names)' : ''}, eyes ${down * 100} cm lower, ${cm} cm forward: ${k.slot} at (${p.toArray().map((v) => v.toFixed(3))}) is inside the plinth`);
+					const deg = belowEyes(head, w);
+					assert.ok(deg <= 60, `${n} levels, eyes ${down * 100} cm lower, ${cm} cm forward: ${k.slot}'s corner ${deg.toFixed(1)}° below the eyes`);
+				}
+			}
+			if (d.doorGroup.position.y > d.doorEyes - 0.50 + 1e-6) raised++;
+		}
+	}
+	assert.ok(raised > 0, 'some tall stack was raised over the plinth');
+	x.model.storeys = storeys; x.model.storeyNames = names; d.buildLevels();
+	headAt(0, 0); x.camera.position.set(0, 1.6, 0); x.camera.updateMatrix();
+});
+
 test('the pause, pure: which tip (in order, once a session, per input kind), ready, the practice arc', async () => {
 	const { nextTip, tipKey, isReady, practiceArc, PAUSE } = await import('../js/pause.js');
 	const { SessionStore } = await import('../js/session-store.js');
