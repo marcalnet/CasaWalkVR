@@ -21,7 +21,11 @@
 // frame index (no random steps), and sets you where the baseline run stood
 // after each teleport and stick walk, and the model where it stood after each
 // grab (frame timing moves them a little: the run records those places in its
-// fingerprint file; XR_BASELINE replays them).
+// fingerprint file; XR_BASELINE replays them). Before replaying one, it checks
+// the app's own place against the baseline's and fails beyond the replay's
+// tolerance (STEADY_GAP: a landing or stick-walk stop 5 cm and 2°, the model
+// 2 cm and 2°), so a change that really moves one is never hidden; the file
+// keeps the app's own places, and the replayed ones beside them.
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -404,21 +408,39 @@ const diffs = (a, b, p = '') => {
 };
 const baseline = process.env.XR_BASELINE ? JSON.parse(fs.readFileSync(path.resolve(root, process.env.XR_BASELINE), 'utf8')) : null;
 const prints = {};
-// XR_STEADY: where you stood after each teleport and stick walk, in order (recorded; replayed from XR_BASELINE's).
-const steadyPlaces = [];
-/** After a stick walk (XR_STEADY): you stand where the baseline run stood (frame timing moves you a little), and it is recorded. */
+// XR_STEADY with XR_BASELINE: how far the app's own place may be from the baseline's before the replay sets it there
+// (m, degrees): timing noise is millimetres; a change that moves a landing, a stick-walk stop or the model fails.
+const STEADY_GAP = { place: 0.05, placeDeg: 2, doll: 0.02, dollDeg: 2 };
+/** The gap between the app's own [x, y, z(, yaw)] and the baseline's: { cm, deg }. */
+const steadyGap = (own, was) => ({ cm: Math.hypot(own[0] - was[0], own[1] - was[1], own[2] - was[2]) * 100,
+	deg: own.length > 3 ? Math.abs(Math.atan2(Math.sin(own[3] - was[3]), Math.cos(own[3] - was[3]))) * 180 / Math.PI : 0 });
+/** Checks the app's own place k against the baseline's (XR_BASELINE): within the replay's tolerance, or the run fails. */
+const steadyCheck = (what, k, own, was, maxM, maxDeg) => {
+	if (!was) return;
+	const g = steadyGap(own, was);
+	if (g.cm > maxM * 100 || g.deg > maxDeg) check(`steady replay: ${what} ${k} moved ${g.cm.toFixed(1)} cm, ${g.deg.toFixed(1)}° (beyond ${maxM * 100} cm, ${maxDeg}°)`, false, JSON.stringify({ own, was }));
+	steadyWorst[what] = Math.max(steadyWorst[what] ?? 0, g.cm);
+};
+const steadyWorst = {}; // (the largest gap of each kind, cm: the run's last line reports them)
+// XR_STEADY: where you stood after each teleport and stick walk, in order (the app's own, recorded; replayed from XR_BASELINE's).
+const steadyPlaces = [], steadyPlacesReplayed = [];
+/** After a stick walk (XR_STEADY): you stand where the baseline run stood (frame timing moves you a little), once the app's own stop is checked. */
 const steadyPlace = async () => {
 	if (!STEADY) return;
 	const k = steadyPlaces.length, was = baseline?.places?.[k] ?? null;
-	steadyPlaces.push(await page.evaluate((was) => { const r = window.__casawalk.xr.rig; if (was) { r.position.fromArray(was.slice(0, 3)); r.rotation.y = was[3]; r.updateMatrixWorld(true); } return [...r.position.toArray(), r.rotation.y]; }, was));
+	const own = await page.evaluate((was) => { const r = window.__casawalk.xr.rig, own = [...r.position.toArray(), r.rotation.y]; if (was) { r.position.fromArray(was.slice(0, 3)); r.rotation.y = was[3]; r.updateMatrixWorld(true); } return own; }, was);
+	steadyCheck('place', k, own, was, STEADY_GAP.place, STEADY_GAP.placeDeg);
+	steadyPlaces.push(own); steadyPlacesReplayed.push(was ?? own);
 };
-// XR_STEADY: where the model stood on (or over) the plinth after each grab, in order (recorded; replayed from XR_BASELINE's).
-const steadyDolls = [];
-/** After a grab moves the scale model (XR_STEADY): it stands where the baseline run's did (the grab's timing moves it a little). */
+// XR_STEADY: where the model stood on (or over) the plinth after each grab, in order (the app's own, recorded; replayed from XR_BASELINE's).
+const steadyDolls = [], steadyDollsReplayed = [];
+/** After a grab moves the scale model (XR_STEADY): it stands where the baseline run's did (the grab's timing moves it a little), once the app's own place is checked. */
 const steadyDoll = async () => {
 	if (!STEADY) return;
 	const k = steadyDolls.length, was = baseline?.dolls?.[k] ?? null;
-	steadyDolls.push(await page.evaluate((was) => { const d = window.__casawalk.xr.modes.dollhouse; if (was) { d.doll.pos.fromArray(was.slice(0, 3)); d.doll.yaw = was[3]; d.apply(); } return [...d.doll.pos.toArray(), d.doll.yaw]; }, was));
+	const own = await page.evaluate((was) => { const d = window.__casawalk.xr.modes.dollhouse, own = [...d.doll.pos.toArray(), d.doll.yaw]; if (was) { d.doll.pos.fromArray(was.slice(0, 3)); d.doll.yaw = was[3]; d.apply(); } return own; }, was);
+	steadyCheck('model', k, own, was, STEADY_GAP.doll, STEADY_GAP.dollDeg);
+	steadyDolls.push(own); steadyDollsReplayed.push(was ?? own);
 };
 /** Records the fingerprint at a named moment; with XR_BASELINE, checks it against the recorded one. */
 const fingerprint = async (label) => {
@@ -486,8 +508,8 @@ await waitXR();
 if (STEADY) await page.evaluate((places) => {
 	const x = window.__casawalk.xr, w = x.modes.walk, go = w.go.bind(w), V = x.rig.position.constructor;
 	x.fan.bob = 0;
-	window.__landings = [];
-	w.go = (target) => { const was = places?.[window.__landings.length]; const t = was ? new V(...was) : target; window.__landings.push(t.toArray()); return go(t); };
+	window.__landings = []; window.__landingsReplayed = []; // (the app's own landings, checked at the end; the ones replayed)
+	w.go = (target) => { const was = places?.[window.__landings.length]; const t = was ? new V(...was) : target; window.__landings.push(target.toArray()); window.__landingsReplayed.push(t.toArray()); return go(t); };
 }, baseline?.landings ?? null);
 {
 	// The dark after Enter VR (js/pause.js): how long it really lasted, in wall time and in frames. It ends when the room is
@@ -2369,8 +2391,14 @@ await page.evaluate(() => window.__casawalk.xr.modes.dollhouse.recentre()); awai
 await page.evaluate(() => window.__casawalk.xr.end()); await frames(5);
 check('leaving VR pauses the sound', await page.evaluate(() => new Promise((ok) => setTimeout(() => ok(window.__casawalk.xr.sound.ctx?.state), 200))) === 'suspended');
 
-const landings = STEADY ? await page.evaluate(() => window.__landings ?? null).catch(() => null) : null;
-fs.writeFileSync(path.join(out, `xr-fingerprint-${DEVICE}.json`), JSON.stringify({ fixture: fixture.includes('/private/') ? 'private' : fixture, device: DEVICE, prints, ...(STEADY ? { landings, places: steadyPlaces, dolls: steadyDolls, geometriesAt } : {}) }, null, 1));
+const { landings = null, landingsReplayed = null } = STEADY ? await page.evaluate(() => ({ landings: window.__landings ?? null, landingsReplayed: window.__landingsReplayed ?? null })).catch(() => ({})) : {};
+if (STEADY && baseline) {
+	(landings ?? []).forEach((own, k) => steadyCheck('landing', k, own, baseline.landings?.[k] ?? null, STEADY_GAP.place, STEADY_GAP.placeDeg));
+	check('steady replay: every landing, stick-walk stop and grabbed model where the baseline\'s was (the app\'s own, before the replay)', (landings?.length ?? 0) === (baseline.landings?.length ?? 0) && steadyPlaces.length === (baseline.places?.length ?? 0) && steadyDolls.length === (baseline.dolls?.length ?? 0),
+		`landings ${landings?.length} / ${baseline.landings?.length}, places ${steadyPlaces.length} / ${baseline.places?.length}, models ${steadyDolls.length} / ${baseline.dolls?.length}`);
+	console.log(`STEADY REPLAY: the largest gaps before replaying (cm): ${JSON.stringify(Object.fromEntries(Object.entries(steadyWorst).map(([k, v]) => [k, +v.toFixed(2)])))}`);
+}
+fs.writeFileSync(path.join(out, `xr-fingerprint-${DEVICE}.json`), JSON.stringify({ fixture: fixture.includes('/private/') ? 'private' : fixture, device: DEVICE, prints, ...(STEADY ? { landings, places: steadyPlaces, dolls: steadyDolls, replayed: { landings: landingsReplayed, places: steadyPlacesReplayed, dolls: steadyDollsReplayed }, geometriesAt } : {}) }, null, 1));
 { // The session's log on the page (?rules: docs/INTERACTION_RULES.md §16.1): text only, with Copy and Save.
 	const log = await page.evaluate(async () => { const { showSessionLog } = await import('./js/page/session-log.js'); showSessionLog(['0.0 s  R free \u2192 pointing', '<b>not html</b>']); const s = document.getElementById('session-log'); return s ? { text: s.querySelector('pre').textContent, bold: !!s.querySelector('b'), buttons: [...s.querySelectorAll('button')].map((b) => b.textContent) } : null; });
 	check('?rules: the session log on the page, as text, with Copy and Save', log && log.text.includes('R free') && !log.bold && log.buttons.join() === 'Copy,Save', JSON.stringify(log));
