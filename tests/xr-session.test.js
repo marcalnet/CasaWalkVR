@@ -3162,7 +3162,7 @@ test('a recording\'s size (the Tester\'s finding on step 4a): ten minutes of two
 	const one = unpack(rec.frames.at(-1));
 	assert.ok(one.src[1].j['joint-3'][0] === xr.input.controllers[1].hand.joints['joint-3'].position.x && one.head[13] === xr.camera.matrix.elements[13], 'packed and unpacked: the same numbers, as rounded');
 	// Float32 keeps 0.01 mm only under about 128 m: what is recorded is in the headset's tracking space (a play area), never the home's.
-	// The freshness rule's 0.01 mm step (js/xr-input.js STALE.MOVE) survives at 0, 50 and 100 m; the times are kept as they were (64 bits).
+	// The freshness rule's 0.01 mm step (js/interaction.js STALE.MOVE) survives at 0, 50 and 100 m; the times are kept as they were (64 bits).
 	for (const far of [0, 50, 100]) {
 		const f = { at: 3600.123456789, dt: 1 / 72, now: 86400.123456789, hidden: false, recentre: false, head: Array(16).fill(0), view: null, src: [] };
 		const a = unpack(rec.pack({ ...f, head: Object.assign(Array(16).fill(0), { 12: far + 0.00001 }) })), b = unpack(rec.pack({ ...f, head: Object.assign(Array(16).fill(0), { 12: far + 0.00002 }) }));

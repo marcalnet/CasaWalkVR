@@ -116,3 +116,28 @@ test('every invariant (§14): a snapshot that keeps it, and one that breaks it',
 	assert.deepEqual(breaches({ ...good, placed: [low, { what: 'the card', d: 0.6, deg: 25, held: false, fixed: true, group: null }], pressed: ['doors'] }).map((b) => b.why), ['the card at 25°'], 'I11: a press spares its own group only');
 });
 
+// §17 step 6: freshness moved into the rulebook, unchanged. The put-down rule (S3): still for REST.AFTER while a
+// bare hand is tracked, it rests; any stir (a move past REST.MOVE or REST.TURN, a button) wakes it at once.
+test('freshness: a controller put down rests after REST.AFTER, only while a bare hand is tracked (S3)', async () => {
+	const { REST, restStep, restStirred } = await import('../js/interaction.js');
+	assert.equal(restStirred(REST.MOVE / 2, REST.TURN / 2), false, 'drift within 2 mm and 1.5°: still');
+	assert.equal(restStirred(REST.MOVE * 1.5, 0), true, 'moved');
+	assert.equal(restStirred(0, REST.TURN * 1.5), true, 'turned');
+	const r = { since: 0 };
+	assert.equal(restStep(r, false, true, REST.AFTER - 0.01), false, 'not yet');
+	assert.equal(restStep(r, false, true, REST.AFTER + 0.01), true, `still ${REST.AFTER} s with a hand tracked: put down`);
+	assert.equal(restStep(r, false, false, REST.AFTER + 0.02), false, 'no bare hand tracked: never put down (it is the only input)');
+	assert.equal(restStep(r, true, true, 5), false, 'stirred: awake at once');
+	assert.equal(restStep(r, false, true, 5 + REST.AFTER + 0.01), true, 'and the count starts again');
+});
+
+test('freshness lives in the rulebook only: no module but js/interaction.js defines its numbers or steps', async () => {
+	const fs = await import('node:fs'), path = await import('node:path');
+	const dir = path.resolve(import.meta.dirname, '../js'), found = [];
+	for (const f of fs.readdirSync(dir, { recursive: true })) {
+		if (!f.endsWith('.js') || f === 'interaction.js') continue;
+		const src = fs.readFileSync(path.join(dir, f), 'utf8');
+		if (/\b(?:const|let|var|function)\s+(?:STALE|LOST|REST|REST_\w+|staleStep|lostStep|restStep|restStirred|freshStale|freshLost)\b/.test(src)) found.push(f);
+	}
+	assert.deepEqual(found, [], 'a freshness rule defined outside the rulebook');
+});

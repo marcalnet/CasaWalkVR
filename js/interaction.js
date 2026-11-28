@@ -2,8 +2,8 @@
 // hand (or controller) may do, as data and pure functions. Step 2 of its plan
 // (§17): it watches only; step 3 adds the invariants. Each frame it is told
 // what each hand is doing in today's app (js/interaction-check.js reads it)
-// and says where that breaks a rule; it decides nothing yet. Later steps move
-// the decisions in.
+// and says where that breaks a rule. Step 6 moved the first decisions in:
+// freshness (which sources are real now). Later steps move the rest.
 //
 //   STATES      the one state each hand is in (§3)
 //   NEXT        the only states each state may go to (§12.1)
@@ -18,6 +18,11 @@
 //               interface band, below; §2.2) and its shell (face, touch,
 //               laser, beyond; §2.3)
 //   PHASES      the times when the rules change (§2.6, §12.2)
+//   freshness   whether each source is real now (§10's step 1, §15; moved
+//               here from js/xr-input.js unchanged, §17 step 6): a frozen bare
+//               hand (staleStep), a controller out of sight (lostStep), a
+//               controller put down (restStep). js/xr-input.js measures (the
+//               wrist, the estimated pose, the grip's drift) and asks these
 //
 // Pure: no scene, no page. Node-testable (tests/interaction.test.js).
 
@@ -116,6 +121,84 @@ export function bandOf(deg) { return deg > 10 ? 'above' : deg < -60 ? 'below' : 
 
 /** §2.3: the shell at `d` metres from the eyes. */
 export function shellOf(d) { return d < 0.30 ? 'face' : d < 0.70 ? 'touch' : d < 3 ? 'laser' : 'beyond'; }
+
+// ---------------------------------------------------------------------------
+// Freshness (§10's step 1, §15, §16.5's S1, S3, S5): whether each source is
+// real now. Moved here from js/xr-input.js unchanged (§17 step 6); that file
+// measures (a bare hand's wrist, a controller's estimated pose, its grip's
+// drift and buttons) and these say what the measurements mean. Times are the
+// wall clock's seconds (real time: a frozen hand is frozen whatever the frames).
+// Vectors are three.js's, used through their own methods only (no import).
+// ---------------------------------------------------------------------------
+
+/** A frozen bare hand: its wrist within MOVE (m) of where it was, in the room or relative to the head, for AFTER (s). */
+export const STALE = { MOVE: 1e-5, AFTER: 0.3 };
+/** A controller whose position the headset only estimates (out of its cameras' sight) this long (s) is lost. */
+export const LOST = { AFTER: 0.25 };
+/** A controller this still (MOVE m, TURN rad: 1.5°) this long (AFTER s) while a bare hand is tracked has been put down. */
+export const REST = { MOVE: 0.002, TURN: 1.5 * Math.PI / 180, AFTER: 1.5 };
+
+/** A frozen-hand record that has seen nothing yet (staleStep). */
+export function freshStale() {
+	return { room: null, head: null, since: 0, live: false };
+}
+
+/**
+ * One frame of a bare hand's frozen check (build 215's A1 and A2: the Quest
+ * can go on reporting a hand it does not see, its joints frozen; real tracking
+ * never holds a joint still to the hundredth of a millimetre). s: the hand's
+ * record (freshStale()); room: the wrist in rig space; head: the wrist
+ * relative to the head (or null); now: seconds. Returns whether the hand is
+ * live: it has moved since it was first reported, and not held perfectly
+ * still, in the room or with the head, for STALE.AFTER since.
+ */
+export function staleStep(s, room, head, now) {
+	const still = (a, b) => !!a && a.distanceTo(b) <= STALE.MOVE;
+	if (!s.room) { s.room = room.clone(); s.head = head?.clone() ?? null; s.since = now; return s.live; }
+	if (still(s.room, room) || (head && still(s.head, head))) {
+		if (now - s.since >= STALE.AFTER) s.live = false;
+	} else {
+		s.room.copy(room);
+		if (head) { if (s.head) s.head.copy(head); else s.head = head.clone(); }
+		s.since = now;
+		s.live = true;
+	}
+	return s.live;
+}
+
+/** A lost-controller record that has seen nothing yet (lostStep). */
+export function freshLost() { return { since: null, seen: false }; }
+
+/**
+ * One frame of a controller's out-of-sight check (S5: hidden behind the back
+ * or under a table, the Quest goes on reporting it, its position only
+ * estimated). rec: its record (freshLost()); estimated: its position only
+ * estimated this frame; now: seconds. Returns whether it is lost: estimated
+ * for LOST.AFTER without a break, after it has been seen really tracked (a
+ * runtime that marks every pose estimated, as Meta's emulator does, never
+ * loses one on that word). Seen again: found at once.
+ */
+export function lostStep(rec, estimated, now) {
+	if (!estimated) { rec.seen = true; rec.since = null; return false; }
+	if (!rec.seen) return false;
+	rec.since ??= now;
+	return now - rec.since >= LOST.AFTER;
+}
+
+/** Whether a controller moved (m, real metres) or turned (rad) since its put-down record's pose more than REST allows. */
+export function restStirred(move, turn) { return move > REST.MOVE || turn > REST.TURN; }
+
+/**
+ * One frame of a controller's put-down check (build 120's B3, S3: the Quest
+ * still reports a controller lying on a table). r: its record ({ since });
+ * stirred: it moved or turned (restStirred), or a button is held or changed
+ * this frame; handIn: a bare hand is tracked; now: seconds. Returns whether it
+ * rests: still for more than REST.AFTER while a bare hand is tracked.
+ */
+export function restStep(r, stirred, handIn, now) {
+	if (stirred) r.since = now;
+	return handIn && now - r.since > REST.AFTER;
+}
 
 // ---------------------------------------------------------------------------
 // Invariants (§14, step 3): what must always be true, each a pure function of

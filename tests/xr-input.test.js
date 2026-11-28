@@ -51,7 +51,7 @@ test('the note shows only for bare hands without joints, and only without contro
 // while it holds perfectly still, in the room or with the head.
 test('a hand the headset froze is not tracked; a real one, trembling, is', async () => {
 	const THREE = await import('three');
-	const { staleStep, freshStale, STALE } = await import('../js/xr-input.js');
+	const { staleStep, freshStale, STALE } = await import('../js/interaction.js'); // (freshness moved into the rulebook unchanged, §17 step 6)
 	const V = (x, y, z) => new THREE.Vector3(x, y, z);
 	const dt = 1 / 72;
 	// Reported, never seen moving (the hand at the waist since Enter VR): never live.
@@ -78,7 +78,7 @@ test('a hand the headset froze is not tracked; a real one, trembling, is', async
 /** A connected controller entry as XRInput keeps it, its gamepad's buttons settable (pressed by name). */
 async function rig() {
 	const THREE = await import('three');
-	const { XRInput, freshLost } = await import('../js/xr-input.js');
+	const { XRInput } = await import('../js/xr-input.js'), { freshLost } = await import('../js/interaction.js');
 	const names = ['trigger', 'grip', null, 'stickPress', 'a', 'b'];
 	const buttons = names.map(() => ({ pressed: false, value: 0 }));
 	const press = (name, v) => { const b = buttons[names.indexOf(name)]; b.pressed = v; b.value = v ? 1 : 0; };
@@ -95,7 +95,7 @@ async function rig() {
 }
 
 test('S5: a controller out of sight is lost after LOST.AFTER; its press ends with no up edge; seen again, it waits to be let go', async (t) => {
-	const { LOST, lostStep, freshLost } = await import('../js/xr-input.js');
+	const { LOST, lostStep, freshLost } = await import('../js/interaction.js');
 	const r = freshLost();
 	assert.equal(lostStep(r, true, 0) || lostStep(r, true, 5), false, 'never seen really tracked (a runtime that marks every pose estimated): never lost');
 	assert.equal(lostStep(r, false, 0), false, 'seen');

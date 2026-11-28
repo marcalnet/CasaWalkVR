@@ -51,7 +51,7 @@
 // aim ray pointing at the ceiling. Real tracking never holds a joint still to
 // the hundredth of a millimetre, so a bare hand counts as tracked only once
 // its wrist has been seen moving, and stops counting when it holds perfectly
-// still (in the room, or with the head) for STALE.AFTER: see staleStep().
+// still (in the room, or with the head) for STALE.AFTER: see staleStep() (js/interaction.js).
 //
 // Gestures (C0.4): readGestures() runs each bare hand's gesture reader
 // (js/gestures.js: the pinch-and-hold teleport, the wrist flick, the closed hand) and
@@ -60,7 +60,7 @@
 //
 // A controller out of sight (the stale-input checks, S5): hidden behind the
 // back or under a table, the Quest goes on reporting it, its position only
-// estimated (the pose's emulatedPosition). Held there LOST.AFTER, it is lost
+// estimated (the pose's emulatedPosition). Held there LOST.AFTER (js/interaction.js), it is lost
 // (c.lost): no laser, no keys, not active(), and its buttons read as let go
 // with no up edge (a press ends without acting: a stroke stops, ← Back drains,
 // a teleport is cancelled, never made). What it holds when it is seen again
@@ -74,9 +74,9 @@ import { TOUCH } from './touch.js';
 import { KEY } from './theme.js';
 import { HandGestures, JOINTS } from './gestures.js';
 import { loadControllerModel, LOOK } from './controller-model.js';
+import { staleStep, freshStale, lostStep, freshLost, restStep, restStirred } from './interaction.js'; // (freshness: the rulebook's, §17 step 6)
 
 const DEADZONE = 0.2;
-const REST_MOVE = 0.002, REST_TURN = THREE.MathUtils.degToRad(1.5), REST_AFTER = 1.5; // a controller this still (m, rad) this long (s) while a bare hand is tracked has been put down
 const RAY_LENGTH = 5;
 const NO_EVENTS = Object.freeze([]);
 /** The app's names for a controller's buttons (c.state, c.claim). */
@@ -86,10 +86,6 @@ export const PINCH_OFF = 0.03; // and ends (more than PINCH_ON: hysteresis)
 const PINCH_OPEN = 0.07; // select.value is 0 from here, 1 at PINCH_ON
 const TIP_OFFSET = new THREE.Vector3(0, -0.01, -0.045); // a controller's poke point, in its grip space
 const TIP_RADIUS = TOUCH.RADIUS; // the poke point's size, fingertip and controller tip alike
-/** A frozen hand (see the top of the file): its wrist within MOVE (m) of where it was, in the room or relative to the head, for AFTER s. */
-export const STALE = { MOVE: 1e-5, AFTER: 0.3 };
-/** A controller whose position the headset only estimates (out of its cameras' sight) this long (s) is lost (see the top of the file). */
-export const LOST = { AFTER: 0.25 };
 
 export class XRInput {
 	constructor(renderer, rig) {
@@ -317,19 +313,18 @@ export class XRInput {
 	/**
 	 * A controller put down while a bare hand is tracked (build 120's B3: the
 	 * Quest still reports it for a while; its laser pointed at the ceiling and
-	 * the wrist's orb, since gone, floated where it lay): still within 2 mm and 1.5° for 1.5 s (a held one always drifts more), it
+	 * the wrist's orb, since gone, floated where it lay): still within 2 mm and 1.5° for 1.5 s (REST, js/interaction.js: a held one always drifts more), it
 	 * counts as resting (no laser, no keys over it, not active) until it moves or a button changes.
 	 */
 	updateResting(c) {
 		const now = performance.now() / 1000, r = c.rest ??= { p: new THREE.Vector3(), q: new THREE.Quaternion(), since: now };
 		const p = _v.setFromMatrixPosition(c.grip.matrixWorld), q = _q.setFromRotationMatrix(c.grip.matrixWorld);
 		const scale = c.grip.matrixWorld.getMaxScaleOnAxis() || 1; // (real metres, whatever the rig's scale)
-		if (p.distanceTo(r.p) / scale > REST_MOVE || r.q.angleTo(q) > REST_TURN || c.state.trigger || c.state.grip || c.state.stick.lengthSq() > 0 || buttonChanged(c.state)) { // (moved, held, or any button pressed or let go: in use; the stale-input checks, S3)
-			r.p.copy(p); r.q.copy(q); r.since = now;
-		}
+		const stirred = restStirred(p.distanceTo(r.p) / scale, r.q.angleTo(q)) || c.state.trigger || c.state.grip || c.state.stick.lengthSq() > 0 || buttonChanged(c.state); // (moved, held, or any button pressed or let go: in use; the stale-input checks, S3)
+		if (stirred) { r.p.copy(p); r.q.copy(q); }
 		const handIn = this.controllers.some((h) => h.isHand && h.touch.tracked);
 		const was = c.resting;
-		c.resting = handIn && now - r.since > REST_AFTER;
+		c.resting = restStep(r, stirred, handIn, now);
 		if (c.resting && !was) { c.line.visible = false; c.dot.visible = false; }
 	}
 
@@ -452,50 +447,6 @@ export function isHandSource(source) {
 	return !gp || (gp.axes?.length ?? 0) === 0;
 }
 
-
-/** A frozen-hand record that has seen nothing yet (staleStep). */
-export function freshStale() {
-	return { room: null, head: null, since: 0, live: false };
-}
-
-/**
- * One frame of a bare hand's frozen check (see the top of the file). s: the
- * hand's record (freshStale()); room: the wrist in rig space; head: the wrist
- * relative to the head (or null); now: seconds. Returns whether the hand is
- * live: it has moved since it was first reported, and not held perfectly
- * still, in the room or with the head, for STALE.AFTER since.
- */
-export function staleStep(s, room, head, now) {
-	const still = (a, b) => !!a && a.distanceTo(b) <= STALE.MOVE;
-	if (!s.room) { s.room = room.clone(); s.head = head?.clone() ?? null; s.since = now; return s.live; }
-	if (still(s.room, room) || (head && still(s.head, head))) {
-		if (now - s.since >= STALE.AFTER) s.live = false;
-	} else {
-		s.room.copy(room);
-		if (head) (s.head ??= new THREE.Vector3()).copy(head);
-		s.since = now;
-		s.live = true;
-	}
-	return s.live;
-}
-
-/** A lost-controller record that has seen nothing yet (lostStep). */
-export function freshLost() { return { since: null, seen: false }; }
-
-/**
- * One frame of a controller's out-of-sight check (see the top of the file).
- * rec: its record (freshLost()); estimated: its position only estimated this
- * frame; now: seconds. Returns whether it is lost: estimated for LOST.AFTER
- * without a break, after it has been seen really tracked (a runtime that
- * marks every pose estimated, as Meta's emulator does, never loses one on
- * that word). Seen again: found at once.
- */
-export function lostStep(rec, estimated, now) {
-	if (!estimated) { rec.seen = true; rec.since = null; return false; }
-	if (!rec.seen) return false;
-	rec.since ??= now;
-	return now - rec.since >= LOST.AFTER;
-}
 
 /** Whether a controller's position is only estimated this frame (WebXR's emulatedPosition: out of the headset's sight). */
 function poseEstimated(frame, ref, source) {

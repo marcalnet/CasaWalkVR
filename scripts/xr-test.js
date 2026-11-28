@@ -69,7 +69,7 @@ await page.addInitScript((name) => {
 	d.installRuntime({ forceInstall: true });
 	window.__device = d;
 	// The emulated hands tremble by up to 0.1 mm each frame, as real ones always do: the app counts a hand that holds
-	// perfectly still as one the headset froze, not tracked (js/xr-input.js, STALE: build 215's A1 and A2). Done in the
+	// perfectly still as one the headset froze, not tracked (js/interaction.js, STALE: build 215's A1 and A2). Done in the
 	// session's own frame loop (the page's timers fire only a few times a second while it renders).
 	const was = { left: 0, right: 0 };
 	window.__frozen = false; // (true: the hands hold perfectly still, as when the headset freezes a hand it has lost; 'left' or 'right': that hand only)
@@ -1416,21 +1416,32 @@ check('at the scale model, a short B press does nothing (held, it would leave VR
 					const was = w.pressing, r = own.call(this, door, dt);
 					w.pressing = !!door.pressing;
 					if (door.pressing) { w.lowest = Math.min(w.lowest, low()); if (this.doorGroup.position.distanceTo(w.at) > 1e-6) w.moved = true; }
-					else if (was && !w.release) w.release = { lowest: low(), inside: this.doorsInside(x.headWorld()), snaps: (this.doorSnaps ?? 0) - w.snaps, gliding: !!this.doorGlide };
+					else if (was && !w.release) w.release = { lowest: low(), inside: this.doorsInside(x.headWorld()), snaps: (this.doorSnaps ?? 0) - w.snaps, gliding: !!this.doorGlide, glideFrames: 0, glideOutside: 0 };
+					else if (w.release?.gliding && !w.release.done) { // (a glide from the release: every frame of it judged, until it arrives)
+						w.release.glideFrames++;
+						if (!this.doorsInside(x.headWorld())) w.release.glideOutside++;
+						if (!this.doorGlide) w.release.done = true;
+					}
 					return r;
 				};
 			});
 			await page.evaluate((dy) => window.__device.position.set(0, 1.6 + dy, 0), dy); await frames(10);
 			const mid = await page.evaluate(() => { const x = window.__casawalk.xr, d = x.modes.dollhouse; return { press: !!d.doorPress, inside: d.doorsInside(x.headWorld()) }; });
 			await button('right', 'trigger', 0); await frames(3);
+			await page.waitForFunction(() => !window.__press.release?.gliding || window.__press.release.done, null, { timeout: 5000, polling: 'raf' }).catch(() => {}); // (a glide from the release: until it arrives, 0.25 s)
 			const w = await page.evaluate(() => { const x = window.__casawalk.xr, d = x.modes.dollhouse, w = window.__press; delete d.followDoors; return { lowest: +w.lowest.toFixed(1), moved: w.moved, release: w.release && { ...w.release, lowest: +w.release.lowest.toFixed(1) }, mode: x.mode }; });
 			seen.push({ dy, mid, ...w });
 			await page.evaluate(() => window.__device.position.set(0, 1.6, 0)); await restRight(); await frames(10);
 		}
 		const after = await i11();
 		const [down, up] = seen;
-		check('I11\'s press exception (C7d): a level key held keeps the doors still as the eyes move; from 25 cm higher a key is past −60° while held (the exception used), and on the frame the press ends the doors snap once and every key is inside; I11 counted nothing',
-			!!target && seen.every((e) => e.mid.press && !e.moved && e.release?.inside && e.release.lowest >= -60 && e.mode === 'dollhouse') && up.lowest < -60 && up.release.snaps === 1 && !up.release.gliding && down.release.snaps === 0 && after === before,
+		// On release the rule allows two ways (the Tester, 28 Nov): one snap to the end place, or a glide whose every frame, the
+		// release frame included, keeps every key inside (a long release frame can carry the glide's first step inside). Which one
+		// happened is recorded (`path`); the standing-up step above proves the snap path.
+		const path = (e) => (e.release?.snaps === 1 && !e.release.gliding ? 'snap' : e.release?.snaps === 0 && e.release.gliding && e.release.done && e.release.glideOutside === 0 ? 'glide' : null);
+		for (const e of seen) e.path = path(e);
+		check('I11\'s press exception (C7d): a level key held keeps the doors still as the eyes move; from 25 cm higher a key is past −60° while held (the exception used), and on the frame the press ends every key is inside, the doors snapping once or gliding inside the bands every frame; I11 counted nothing',
+			!!target && seen.every((e) => e.mid.press && !e.moved && e.release?.inside && e.release.lowest >= -60 && e.mode === 'dollhouse') && up.lowest < -60 && !!up.path && down.release.snaps === 0 && after === before,
 			JSON.stringify({ target: target?.slot, seen, i11: [before, after] }));
 	}
 	await restLeft(); await frames(3);

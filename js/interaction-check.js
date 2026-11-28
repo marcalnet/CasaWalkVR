@@ -20,7 +20,7 @@ import { BUTTONS, buttonChanged } from './xr-input.js';
 import { areaOf, yawTo, bodyAreaOf, sideOf } from './zones.js';
 import { Label } from './panel.js';
 
-export const CHECK = { KEEP: 200, LOG: 20000, PROVE_MOVE: 1e-5, BEFORE: 2, LABEL_H: 0.022, ABOVE: 0.2 }; // the disagreements kept; a controller has proved itself once moved this far (m: a bare hand's rule, js/xr-input.js STALE.MOVE) or a button changed (§12.1); the state changes kept with a breach (s); the ?rules label's height and its place over the wrist (m)
+export const CHECK = { KEEP: 200, LOG: 20000, PROVE_MOVE: 1e-5, BEFORE: 2, LABEL_H: 0.022, ABOVE: 0.2 }; // the disagreements kept; a controller has proved itself once moved this far (m: a bare hand's rule, js/interaction.js STALE.MOVE) or a button changed (§12.1); the state changes kept with a breach (s); the ?rules label's height and its place over the wrist (m)
 const PAD = { trigger: 0, grip: 1, stickPress: 3, a: 4, b: 5 }; // (the xr-standard gamepad's buttons: js/xr-input.js)
 /** Whether o is really drawn: it and every parent visible. */
 const shown = (o) => { for (let a = o; a; a = a.parent) if (!a.visible) return false; return !!o; };

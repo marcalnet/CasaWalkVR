@@ -375,7 +375,7 @@ There is no single place. The rules are in at least these:
 | `js/zones.js` | Left / centre / right, the body's direction, where the tools wait, their reach (0.25 / 0.35 m) |
 | `js/touch.js` | One key press: away, hover, contact, pressed, blocked; front-only, speed, gaps |
 | `js/gestures.js` | Bare-hand gestures: pinch, pinchEnd, open, flick, tap, fist, lost |
-| `js/xr-input.js` | Freshness (a frozen hand: `staleStep`; a lost controller: `LOST`; a put-down controller: `REST_*`); per-frame claims on each button (`c.claim`), cleared every frame; `block()` for presses from before |
+| `js/xr-input.js` | Freshness's measurements (the rules themselves, `staleStep`, `lostStep`, `restStep`, moved into `js/interaction.js` in step 6); per-frame claims on each button (`c.claim`), cleared every frame; `block()` for presses from before |
 | `js/xr-tools.js` | A held tool claims its hand's buttons first; the trigger's up on loss |
 | `js/tool-fan.js` | The fan's claim on a grip; selection; take, swap, put back |
 | `js/hold.js` | Dock and use modes, the magnet, lost-hold |
@@ -538,9 +538,9 @@ All times are seconds; all lengths metres. Most exist today; new ones are marked
 
 | What | Value | Where today |
 |---|---|---|
-| Freshness: a frozen bare hand | It counts once its wrist moves; it stops after 0.3 s perfectly still | `xr-input.js` `staleStep` |
-| A controller put down | Still within 2 mm and 1.5° for 1.5 s while a bare hand is tracked | `xr-input.js` `REST_*` |
-| A controller out of sight | Its position only estimated for the LOST time | `xr-input.js` `LOST` |
+| Freshness: a frozen bare hand | It counts once its wrist moves; it stops after 0.3 s perfectly still | `interaction.js` `STALE`, `staleStep` (step 6) |
+| A controller put down | Still within 2 mm and 1.5° for 1.5 s while a bare hand is tracked | `interaction.js` `REST`, `restStep` (step 6) |
+| A controller out of sight | Its position only estimated for 0.25 s | `interaction.js` `LOST`, `lostStep` (step 6) |
 | Area hysteresis (scale model) | 5° | `zones.js` |
 | Area hysteresis (inside) | 12 cm in, 8 cm out | `zones.js` |
 | Tools' reach | 0.25 in, 0.35 out | `zones.js` |
