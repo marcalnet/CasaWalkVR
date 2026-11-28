@@ -18,6 +18,7 @@ import { canvasTexture } from './canvas-card.js';
 import { TOUCH, touchState, stepTouch, reset as resetTouch, ringSize } from './touch.js';
 import { WRIST, DOOR, COLOURS, KEY, FONT } from './theme.js';
 import { pxFor } from './type-ramp.js';
+import { holdsTool } from './interaction.js'; // (the gate: who owns a button this frame)
 
 export const PX_H = 256; // canvas height of a key face; the width follows its proportions
 const RING_GEO = new THREE.RingGeometry(0.4, 0.5, 32); // the hover ring: 1 m across, scaled to ringSize()
@@ -176,7 +177,7 @@ export class KeyPad {
 			const row = this.touches[c.index] ||= {};
 			const ring = this.rings[c.index] ||= makeRing(xr);
 			ring.visible = false;
-			const can = active && c !== exclude && !skip?.(c) && c.touch.tracked && c.claim.trigger !== 'tool' && (tips !== 'hands' || c.isHand);
+			const can = active && c !== exclude && !skip?.(c) && c.touch.tracked && !holdsTool(c) && (tips !== 'hands' || c.isHand);
 			for (const k of keys) {
 				const st = row[k.slot] ||= Object.assign(touchState(), { lx: 0, ly: 0, seen: false });
 				if (!can || !k.out || !k.group.visible) { if (st.phase !== 'away') resetTouch(st); st.seen = false; continue; }

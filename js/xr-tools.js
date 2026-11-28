@@ -4,7 +4,7 @@
 // milestones C-F.
 //
 // While a tool is held, its hand's trigger, grip and second button belong to
-// it (c.claim = 'tool', taken before the menu and the mode each frame): the
+// it (claimed as 'tool' at the gate, js/interaction.js, before the menu and the mode each frame): the
 // trigger uses the tool (in use mode: js/hold.js; near the fan, in dock mode,
 // it does nothing, so taking a tool never fires it), the second button is A
 // on the right hand or Y on
@@ -28,6 +28,7 @@
 import * as THREE from 'three';
 import { HOLD as STICK, nextMode, holdFrame, toolPose } from './hold.js';
 import { handAimRay } from './gestures.js';
+import { claim } from './interaction.js'; // (the gate: who owns a button this frame)
 export const HOLD = 1; // seconds: "hold A for a second"
 // Bare hands (build 215's C2): in use mode the holding hand's pinch is the
 // tool's trigger (the pinch's start, as a controller's trigger goes down; its
@@ -94,9 +95,7 @@ export class ToolSystem {
 	claim() {
 		const h = this.held;
 		if (!h?.c.source) return;
-		const k = h.c.claim;
-		k.trigger = k.grip = 'tool';
-		k[ToolSystem.secondKey(h.c)] = 'tool';
+		for (const b of ['trigger', 'grip', ToolSystem.secondKey(h.c)]) claim(h.c, b, 'tool'); // (the gate, js/interaction.js: rung 1, claimed first each frame)
 		this.xr.input.setLaser(h.c, false);
 	}
 

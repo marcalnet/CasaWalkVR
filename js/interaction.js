@@ -23,6 +23,9 @@
 //               hand (staleStep), a controller out of sight (lostStep), a
 //               controller put down (restStep). js/xr-input.js measures (the
 //               wrist, the estimated pose, the grip's drift) and asks these
+//   the gate    who owns each controller button this frame (§1's one gate,
+//               §4's ladder; §17 step 7, one part at a time): ownerOf, isFree,
+//               claim, holdsTool. The parts ask here, never the source itself
 //
 // Pure: no scene, no page. Node-testable (tests/interaction.test.js).
 
@@ -199,6 +202,44 @@ export function restStep(r, stirred, handIn, now) {
 	if (stirred) r.since = now;
 	return handIn && now - r.since > REST.AFTER;
 }
+
+// ---------------------------------------------------------------------------
+// The gate (§1's "one gate", §4's ladder, §17 step 7): who owns each of a
+// controller's buttons this frame. A part that acts on a button asks here
+// whether it may (isFree), takes it (claim), and other parts see whose it is
+// (ownerOf, holdsTool); none reads or writes a source's owners itself. The
+// owners are named by the ladder's rungs (§4), most binding first; the parts
+// claim in that order each frame (js/xr.js), so the first claim stands and a
+// later one is refused. Moved here part by part (step 7 (a)-(h)); until a part
+// is moved, it claims as 'ui' (the interface: the card, the keys, the pause).
+// The owners are kept on the source's own record (c.claim: trigger, grip, a,
+// b, stickPress), cleared by js/xr-input.js at the top of each frame; step 10
+// makes this the only module that reads it. Sticks are never claimed.
+// ---------------------------------------------------------------------------
+
+/** The owners a button can have (§4's rungs, most binding first), and 'ui' for the parts not yet moved to the gate. */
+export const OWNERS = ['tool', 'ui'];
+
+/** Who owns button b of source c this frame ('trigger', 'grip', 'a', 'b', 'stickPress'), or null. */
+export function ownerOf(c, b) { return c.claim?.[b] ?? null; }
+
+/** Whether button b of source c is free this frame, or already owner `own`'s. */
+export function isFree(c, b, own = null) { const o = ownerOf(c, b); return o === null || o === own; }
+
+/**
+ * Owner `who` takes button b of source c for this frame, if it is free (or
+ * already who's). Returns whether it is who's now. An owner not in OWNERS is
+ * a bug (a part the gate doesn't know): it throws.
+ */
+export function claim(c, b, who) {
+	if (!OWNERS.includes(who)) throw new Error(`the gate: unknown owner "${who}"`);
+	if (!isFree(c, b, who)) return false;
+	c.claim[b] = who;
+	return true;
+}
+
+/** Whether source c holds a tool this frame (§4's rung 1: its trigger is the tool's). */
+export function holdsTool(c) { return ownerOf(c, 'trigger') === 'tool'; }
 
 // ---------------------------------------------------------------------------
 // Invariants (§14, step 3): what must always be true, each a pure function of

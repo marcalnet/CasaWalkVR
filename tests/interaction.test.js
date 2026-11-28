@@ -5,7 +5,7 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { STATES, NEXT, ACTIVE, moveAllowed, stepHand, PHASES, bandOf, shellOf, INVARIANTS, breaches } from '../js/interaction.js';
+import { STATES, NEXT, ACTIVE, moveAllowed, stepHand, PHASES, bandOf, shellOf, INVARIANTS, breaches, OWNERS, ownerOf, isFree, claim, holdsTool } from '../js/interaction.js';
 
 test('the table names every state, and only states (§3, §12.1)', () => {
 	assert.deepEqual(Object.keys(NEXT).sort(), [...STATES].sort(), 'a row per state');
@@ -140,4 +140,34 @@ test('freshness lives in the rulebook only: no module but js/interaction.js defi
 		if (/\b(?:const|let|var|function)\s+(?:STALE|LOST|REST|REST_\w+|staleStep|lostStep|restStep|restStirred|freshStale|freshLost)\b/.test(src)) found.push(f);
 	}
 	assert.deepEqual(found, [], 'a freshness rule defined outside the rulebook');
+});
+
+test('the gate (§17 step 7): the first claim of a button stands, a later owner is refused, an unknown owner throws', () => {
+	const c = { claim: { trigger: null, grip: null, a: null, b: null, stickPress: null } };
+	assert.equal(ownerOf(c, 'trigger'), null);
+	assert.ok(isFree(c, 'trigger'));
+	assert.equal(claim(c, 'trigger', 'tool'), true, 'free: taken');
+	assert.equal(ownerOf(c, 'trigger'), 'tool');
+	assert.ok(holdsTool(c), 'its trigger is the tool\'s: the hand holds a tool');
+	assert.equal(claim(c, 'trigger', 'tool'), true, 'already its own: still its own');
+	assert.equal(claim(c, 'trigger', 'ui'), false, 'another owner\'s: refused');
+	assert.equal(ownerOf(c, 'trigger'), 'tool', 'the refusal changes nothing');
+	assert.ok(!isFree(c, 'trigger') && isFree(c, 'trigger', 'tool'));
+	assert.equal(claim(c, 'grip', 'ui'), true, 'each button on its own');
+	assert.ok(!holdsTool({ claim: { trigger: 'ui' } }) && !holdsTool({ claim: {} }));
+	assert.throws(() => claim(c, 'a', 'nobody'), /unknown owner/);
+	assert.equal(ownerOf(c, 'a'), null, 'an unknown owner takes nothing');
+	assert.ok(OWNERS.includes('tool') && OWNERS.includes('ui'));
+});
+
+test('the gate: a held tool is asked of the rulebook, never read from a source (7(a))', async () => {
+	const fs = await import('node:fs'), path = await import('node:path');
+	const dir = path.resolve(import.meta.dirname, '../js'), found = [];
+	for (const f of fs.readdirSync(dir, { recursive: true })) {
+		if (!f.endsWith('.js') || f === 'interaction.js') continue;
+		const src = fs.readFileSync(path.join(dir, f), 'utf8');
+		if (/claim\.\w+\s*[!=]==?\s*'tool'/.test(src)) found.push(`${f}: reads 'tool'`);
+		if (f === 'xr-tools.js' && /\.claim\b(?!\()/.test(src.replace(/^\s*\/\/.*$/gm, ''))) found.push(`${f}: writes a source's owners itself`);
+	}
+	assert.deepEqual(found, [], 'the held tools go through the gate (holdsTool, claim)');
 });

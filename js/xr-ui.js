@@ -35,6 +35,7 @@ import { WristMenu, BACK_HOLD } from './wrist-menu.js';
 import { handAimRay, pinchGate } from './gestures.js';
 import { CLAIM } from './xr-targets.js';
 import { CLOSE_HINT } from './xr-menus.js';
+import { holdsTool } from './interaction.js'; // (the gate: who owns a button this frame)
 
 const KEEP_CLEAR = CLAIM.near; // a press with the hand this near a live key or a wing is never "empty" (m)
 
@@ -412,7 +413,7 @@ export class XRUI {
 			const row = this.touches[c.index] ||= new Map();
 			for (const panel of panels) {
 				const st = row.get(panel) ?? row.set(panel, this.newTouch()).get(panel);
-				const busy = c.claim.trigger === 'tool';
+				const busy = holdsTool(c); // (the gate: js/interaction.js)
 				if (!c.touch.tracked || busy || st.kind !== c.touch.kind) {
 					// Gone, or switched: nothing in progress completes.
 					resetTouch(st.s);

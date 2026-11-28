@@ -32,6 +32,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { chromium } from 'playwright';
 import { startServer } from './serve.js';
+import { pressPath, releaseOk } from './press-rule.js'; // (the C7d press check's release rule, Node-tested)
 
 const root = path.resolve(import.meta.dirname, '..');
 const privateDir = path.join(root, 'tests/fixtures/private');
@@ -1437,11 +1438,11 @@ check('at the scale model, a short B press does nothing (held, it would leave VR
 		const [down, up] = seen;
 		// On release the rule allows two ways (the Tester, 28 Nov): one snap to the end place, or a glide whose every frame, the
 		// release frame included, keeps every key inside (a long release frame can carry the glide's first step inside). Which one
-		// happened is recorded (`path`); the standing-up step above proves the snap path.
-		const path = (e) => (e.release?.snaps === 1 && !e.release.gliding ? 'snap' : e.release?.snaps === 0 && e.release.gliding && e.release.done && e.release.glideOutside === 0 ? 'glide' : null);
-		for (const e of seen) e.path = path(e);
+		// happened is recorded (`path`); the standing-up step above proves the snap path. A glide with a frame outside the
+		// bands fails in either case (scripts/press-rule.js, tests/press-rule.test.js).
+		for (const e of seen) e.path = pressPath(e);
 		check('I11\'s press exception (C7d): a level key held keeps the doors still as the eyes move; from 25 cm higher a key is past −60° while held (the exception used), and on the frame the press ends every key is inside, the doors snapping once or gliding inside the bands every frame; I11 counted nothing',
-			!!target && seen.every((e) => e.mid.press && !e.moved && e.release?.inside && e.release.lowest >= -60 && e.mode === 'dollhouse') && up.lowest < -60 && !!up.path && down.release.snaps === 0 && after === before,
+			!!target && seen.every((e) => e.mid.press && !e.moved && e.release?.inside && e.release.lowest >= -60 && e.mode === 'dollhouse') && up.lowest < -60 && releaseOk(up, down) && after === before,
 			JSON.stringify({ target: target?.slot, seen, i11: [before, after] }));
 	}
 	await restLeft(); await frames(3);
