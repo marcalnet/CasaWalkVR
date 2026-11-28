@@ -626,41 +626,65 @@ export class XRExperience {
 	 * { p (world centre), r (half-diagonal, m) }.
 	 */
 	liveKeys() {
-		const out = this.padKeys();
+		const l = this.keyList('live');
+		this.padKeys(l);
 		for (const panel of this.ui.openPanels()) {
 			const g = panel.mesh.geometry.parameters;
-			out.push({ p: panel.mesh.getWorldPosition(new THREE.Vector3()), r: Math.hypot(g.width, g.height) / 2 });
+			panel.mesh.getWorldPosition(this.keyAt(l, Math.hypot(g.width, g.height) / 2).p);
 		}
 		// While a hand is within reach of the tools, they are live keys for the main hand's keys' line of sight: those never hide the tool you reach for.
-		if (this.fan?.reach) for (const s of this.fan.slots) if (!s.held) out.push({ p: s.home.getWorldPosition(new THREE.Vector3()), r: SIGHT.TOOL_R });
-		return out;
+		if (this.fan?.reach) for (const s of this.fan.slots) if (!s.held) s.home.getWorldPosition(this.keyAt(l, SIGHT.TOOL_R).p);
+		return l.out;
 	}
 
-	/** The live door and level keys, shown, as round things for a line of sight: { p (world), r, slot } (liveKeys; the resting tools make room for them, js/tool-fan.js, C7d). */
-	padKeys() {
-		const out = [];
+	/**
+	 * One reused list of round things for a line of sight ({ p, r, slot }), emptied: its entries and array come from a
+	 * pool kept per name, so the lists asked for every frame allocate nothing (the Quest 2 budget; the Tester on 6ec2026).
+	 * What it returns is good until the same list is asked for again.
+	 */
+	keyList(name) {
+		const l = (this._keyLists ??= {})[name] ??= { out: [], pool: [], n: 0 };
+		l.out.length = 0; l.n = 0;
+		return l;
+	}
+
+	/** The next entry of list l, radius r (and slot), its p for the caller to fill. */
+	keyAt(l, r, slot = null) {
+		const e = l.pool[l.n++] ??= { p: new THREE.Vector3(), r: 0, slot: null };
+		e.r = r; e.slot = slot;
+		l.out.push(e);
+		return e;
+	}
+
+	/** The live door and level keys, shown, as round things for a line of sight, into list l: { p (world), r, slot } (liveKeys; the resting tools make room for them, js/tool-fan.js, C7d). */
+	padKeys(l = this.keyList('pads')) {
 		for (const pad of this.livePads()) {
 			for (const k of pad.list) {
 				let o = k.group, shown = true;
 				while (o) { if (!o.visible) { shown = false; break; } o = o.parent; }
-				if (shown) out.push({ p: k.face.getWorldPosition(new THREE.Vector3()), r: Math.hypot(k.w, k.h) / 2, slot: k.slot });
+				if (shown) k.face.getWorldPosition(this.keyAt(l, Math.hypot(k.w, k.h) / 2, k.slot).p);
 			}
 		}
-		return out;
+		return l.out;
 	}
 
 	/**
 	 * What the resting tools make room for (build 247's C7d; the Designer: the
 	 * stack and its title as one): the live door and level keys, and the
 	 * Levels title while its keys are live. (The main hand's keys don't make
-	 * room for the title: liveKeys has the keys only.)
+	 * room for the title: liveKeys has the keys only.) Measured once a frame
+	 * (the fan and the rulebook's I18 ask the same frame), into a reused list.
 	 */
 	yieldKeys() {
-		const out = this.padKeys(), t = this.modes.dollhouse.levelTitle?.mesh;
-		let o = t, shown = !!t && out.length > 0;
+		const l = this._keyLists?.yield;
+		if (l && l.frame === this.frameNo) return l.out;
+		const y = this.keyList('yield'), t = this.modes.dollhouse.levelTitle?.mesh;
+		y.frame = this.frameNo;
+		this.padKeys(y);
+		let o = t, shown = !!t && y.out.length > 0;
 		while (shown && o) { if (!o.visible) shown = false; o = o.parent; }
-		if (shown) { const g = t.geometry.parameters; out.push({ p: t.getWorldPosition(new THREE.Vector3()), r: Math.hypot(g.width * t.scale.x, g.height * t.scale.y) / 2, slot: 'Levels title' }); }
-		return out;
+		if (shown) { const g = t.geometry.parameters; t.getWorldPosition(this.keyAt(y, Math.hypot(g.width * t.scale.x, g.height * t.scale.y) / 2, 'Levels title').p); }
+		return y.out;
 	}
 
 	/**
@@ -811,6 +835,7 @@ export class XRExperience {
 	// -----------------------------------------------------------------------
 
 	update(dt) {
+		this.frameNo = (this.frameNo ?? 0) + 1; // (this frame's number: what is measured once a frame, yieldKeys)
 		if (!this.session || !this.model) return;
 		if (this.player) { dt = this.player.step(dt); if (this.player.done) this.player = null; } // (development: a recording in the headset's place, js/record.js)
 		if (!this.headLive) this.headLive = this.takeHead(); // (Enter VR's first frame: the head is this session's before anything reads it)

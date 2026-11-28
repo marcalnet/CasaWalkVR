@@ -42,7 +42,7 @@ import { StreetCamera } from './street-camera.js';
 import { ease } from './tween.js';
 import { Label, LABEL_H } from './panel.js';
 import { RAMP, pxFor } from './type-ramp.js';
-import { TOOLS, edgeSpot, keepFromEyes, dampTowards, SIGHT, YIELD, covers } from './zones.js';
+import { TOOLS, edgeSpot, keepFromEyes, dampTowards, SIGHT, YIELD, covers } from './zones.js'; // (SIGHT: the hysteresis and the 0.4 s clear; covers: a round thing over a key, as seen)
 import { HOLD, magnetStep, toolPose, Stillness } from './hold.js';
 import { TOOL_OUTLINE } from './theme.js';
 import { TOOL_COLOURS } from './tool-models.js';
@@ -123,6 +123,19 @@ export class ToolFan {
 			make('meter', this.meter),
 		];
 		for (const s of this.slots) { s.object.scale.setScalar(s.object.userData.fanScale); s.ghost.scale.setScalar(s.object.userData.fanScale); }
+		// A material more than one tool uses (the tools' plain parts: js/tool-models.js) becomes one copy per tool, so one tool
+		// making room fades only itself (C7d; the Tester's finding on 6ec2026: a shared fade faded all three, and overlapping
+		// fades could leave them all faint). Still one draw call per tool.
+		const users = new Map();
+		for (const s of this.slots) s.object.traverse((o) => { for (const m of [].concat(o.material ?? [])) users.set(m, (users.get(m) ?? new Set()).add(s)); });
+		for (const s of this.slots) {
+			const own = new Map();
+			s.object.traverse((o) => {
+				if (!o.material) return;
+				const copy = (m) => (users.get(m).size > 1 ? own.get(m) ?? own.set(m, m.clone()).get(m) : m);
+				o.material = Array.isArray(o.material) ? o.material.map(copy) : copy(o.material);
+			});
+		}
 		xr.scene.add(this.group);
 		xr.hideFromPhotos(this.group, ...this.slots.map((s) => s.object));
 		this.selected = null; // the tool a grip would take (it turns): { slot, rival, since }
@@ -441,12 +454,10 @@ export class ToolFan {
 		const xr = this.xr;
 		const may = this.alpha > 0.5 && this.rested && !this.flight && !xr.tools?.held && !xr.layerFx && !this.selected; // (at rest, over the fan hand or at the centre's edge: the magnet's own "rests")
 		const keys = may ? xr.yieldKeys?.() ?? [] : []; // (the live door and level keys, and the Levels title with them)
-		const at = this._ya ??= new THREE.Vector3();
 		for (const s of this.slots) {
 			let want = false;
 			if (may && !s.held && !s.glide) { // (no key at all counts as clear: back after SIGHT.CLEAR_FOR, as from any key)
-				s.home.getWorldPosition(at);
-				if (keys.some((k) => covers(head, at, SIGHT.TOOL_R, k.p, k.r, s.sightYield))) { s.sightYield = true; s.sightClear = 0; }
+				if (this.coverOf(s, head, keys, s.sightYield)) { s.sightYield = true; s.sightClear = 0; }
 				else if (s.sightYield && (s.sightClear += dt) >= SIGHT.CLEAR_FOR) s.sightYield = false;
 				want = s.sightYield;
 			} else { s.sightYield = false; s.sightClear = 0; }
@@ -454,6 +465,37 @@ export class ToolFan {
 			if (s.yieldK < 1e-3) s.yieldK = 0;
 			this.fadeSlot(s, s.yieldK);
 		}
+	}
+
+	/**
+	 * The key (of keys: { p, r, slot }) that slot s's tool covers as seen from eye, or null (C7d; the Designer's third
+	 * ruling, 28 Nov: a tool tests as itself, not the main hand's keys' 6 cm disc, which made a tool 13° clear of a key
+	 * fade for nothing). Two discs at full size (making room never makes it clear): the drawn tool, its model's
+	 * half-width as seen, and its label, which hides a key as much. was: it covered last frame (SIGHT's 3° out, not 1° in).
+	 */
+	coverOf(s, eye, keys, was = false) {
+		if (!keys.length) return null;
+		const [tool, label] = this.discsOf(s);
+		return keys.find((k) => covers(eye, tool.p, tool.r, k.p, k.r, was) || covers(eye, label.p, label.r, k.p, k.r, was)) ?? null;
+	}
+
+	/** Slot s's two discs in the world at full size: [{ p, r } the tool, { p, r } its label]. Their sizes measured once, in its place's own frame. */
+	discsOf(s) {
+		if (!s.disc) {
+			s.home.updateWorldMatrix(true, true);
+			const inv = new THREE.Matrix4().copy(s.home.matrixWorld).invert(), m = new THREE.Matrix4(), part = new THREE.Box3();
+			const box = (o) => { const out = new THREE.Box3(); o.traverse((c) => { if (!c.isMesh || !c.geometry) return; if (!c.geometry.boundingBox) c.geometry.computeBoundingBox(); out.union(part.copy(c.geometry.boundingBox).applyMatrix4(m.multiplyMatrices(inv, c.matrixWorld))); }); return out; };
+			const disc = (b) => { const z = b.getSize(new THREE.Vector3()); return { c: b.getCenter(new THREE.Vector3()), r: Math.max(z.x, z.y) / 2 }; }; // (as seen: the place faces you)
+			// The label: its pill as drawn (Label.width; the plane is sized for the longest name), at the label's place.
+			const lm = s.label.mesh, lw = m.multiplyMatrices(inv, lm.matrixWorld), gh = lm.geometry.parameters.height;
+			s.disc = [disc(box(s.object)), { c: new THREE.Vector3().setFromMatrixPosition(lw), r: Math.max(s.label.width || gh, gh) / 2 * new THREE.Vector3().setFromMatrixScale(lw).x }];
+		}
+		const o = s.home.getWorldPosition(this._dO ??= new THREE.Vector3()), k = s.home.scale.x || 1, sc = Math.abs(s.home.parent?.getWorldScale(this._dS ??= new THREE.Vector3()).x ?? 1);
+		return (s.discs ??= [{ p: new THREE.Vector3(), r: 0 }, { p: new THREE.Vector3(), r: 0 }]).map((d, i) => {
+			s.home.localToWorld(d.p.copy(s.disc[i].c)).sub(o).divideScalar(k).add(o); // (the full-size place: undoing the room made, about the place)
+			d.r = s.disc[i].r * sc;
+			return d;
+		});
 	}
 
 	/** Slot s made room by k (0: as it is; 1: YIELD's scale and opacity): its place's group scaled, its tool's and label's materials faded. */

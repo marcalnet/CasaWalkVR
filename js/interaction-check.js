@@ -17,7 +17,7 @@ import * as THREE from 'three';
 import { stepHand, bandOf, shellOf, breaches } from './interaction.js';
 import { aimOwner } from './hand-owner.js';
 import { BUTTONS, buttonChanged } from './xr-input.js';
-import { areaOf, yawTo, bodyAreaOf, sideOf, covers, SIGHT } from './zones.js';
+import { areaOf, yawTo, bodyAreaOf, sideOf } from './zones.js';
 import { Label } from './panel.js';
 
 export const CHECK = { KEEP: 200, LOG: 20000, PROVE_MOVE: 1e-5, BEFORE: 2, LABEL_H: 0.022, ABOVE: 0.2 }; // the disagreements kept; a controller has proved itself once moved this far (m: a bare hand's rule, js/xr-input.js STALE.MOVE) or a button changed (§12.1); the state changes kept with a breach (s); the ?rules label's height and its place over the wrist (m)
@@ -163,7 +163,7 @@ export class InteractionCheck {
 			const keys = xr.yieldKeys();
 			for (const s of fan.slots) {
 				if (s.held || s.glide || s.home.scale.x < 0.75) continue; // (made room, or nearly)
-				const k = keys.find((k) => covers(head, s.home.getWorldPosition(this._p), SIGHT.TOOL_R, k.p, k.r));
+				const k = fan.coverOf(s, head, keys); // (the fan's own test: the drawn tool and its label, js/tool-fan.js)
 				if (k) { what = `the ${s.name} over the ${k.slot}${k.slot === 'Levels title' ? '' : ' key'}`; break; }
 			}
 		}

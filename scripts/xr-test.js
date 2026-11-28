@@ -1080,10 +1080,9 @@ check('B closes the board', (await state()).menu === null);
 	await shot('hands-point-inside');
 	{ // Build 247's C7d: a resting tool in front of a live door or level key, as seen, makes room (half size, faint): the levels stay readable.
 		const cover = await page.evaluate(async () => {
-			const { covers, SIGHT } = await import('./js/zones.js');
 			const x = window.__casawalk.xr, head = x.headWorld(), keys = x.yieldKeys();
 			return { fan: { mode: x.fan.mode, rested: x.fan.rested, flight: !!x.fan.flight, selected: x.fan.selected?.slot?.name ?? null, held: !!x.tools.held },
-				tools: x.fan.slots.filter((s) => !s.held).map((s) => { const p = s.home.getWorldPosition(head.clone()), k = keys.find((k) => covers(head, p, SIGHT.TOOL_R, k.p, k.r)); return { tool: s.name, over: k?.slot ?? null, scale: +s.home.scale.x.toFixed(2) }; }) };
+				tools: x.fan.slots.filter((s) => !s.held).map((s) => { const k = x.fan.coverOf(s, head, keys); return { tool: s.name, over: k?.slot ?? null, scale: +s.home.scale.x.toFixed(2) }; }) };
 		});
 		check('bare hands at the scale model: a resting tool over a door or level key or the Levels title, as seen, has made room, at home or waiting at the centre\'s edge (build 247, C7d)', cover.tools.every((c) => !c.over || c.scale <= 0.6), JSON.stringify(cover));
 	}

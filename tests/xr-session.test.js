@@ -535,6 +535,10 @@ test('the resting tools make room for a live door or level key they cover as see
 	const { YIELD } = await import('../js/zones.js');
 	const fan = x.fan, s = fan.slots[1], V = THREE.Vector3, dt = 1 / 72;
 	frame();
+	// Each list has its own pool (the Tester): liveKeys' result is unchanged by yieldKeys and padKeys after it.
+	const live = x.liveKeys(), was = live.map((e) => [e.p.toArray(), e.r, e.slot]);
+	x.frameNo++; x.yieldKeys(); x.padKeys();
+	assert.ok(live.length > 0 && JSON.stringify(live.map((e) => [e.p.toArray(), e.r, e.slot])) === JSON.stringify(was), 'liveKeys\' list untouched by the others');
 	const slots = x.yieldKeys().map((k) => k.slot);
 	assert.ok(slots.includes('in') && slots.includes('level1') && slots.includes('Levels title') && !x.liveKeys().some((k) => k.slot === 'Levels title'), `the tools make room for the keys and the Levels title (the stack as one); the main hand's keys for the keys only (${slots})`);
 	const head = x.headWorld();
@@ -546,8 +550,7 @@ test('the resting tools make room for a live door or level key they cover as see
 	const mats = []; s.object.traverse((o) => { for (const m of [].concat(o.material ?? [])) mats.push([m, m.opacity]); });
 	for (let i = 0; i < 72; i++) fan.yieldTools(head, dt);
 	assert.ok(Math.abs(s.home.scale.x - YIELD.scale) < 0.01 && mats.every(([m, o]) => Math.abs(m.opacity - o * YIELD.opacity) < 0.01), `made room: scale ${s.home.scale.x.toFixed(2)}`);
-	const { covers, SIGHT } = await import('../js/zones.js');
-	const each = fan.slots.map((o) => ({ tool: o.name, covers: covers(head, o.home.getWorldPosition(new V()), SIGHT.TOOL_R, behind, 0.06, true), scale: +o.home.scale.x.toFixed(2) }));
+	const each = fan.slots.map((o) => ({ tool: o.name, covers: !!fan.coverOf(o, head, keys, true), scale: +o.home.scale.x.toFixed(2) }));
 	assert.ok(each.every((e) => (e.covers ? e.scale < 0.6 : e.scale === 1)), `only the covering tools (each tool's own line of sight): ${JSON.stringify(each)}`);
 	fan.selected = { slot: fan.slots[0] }; fan.yieldTools(head, dt);
 	assert.ok(s.home.scale.x === 1 && mats.every(([m, o]) => m.opacity === o), 'the main hand selects: full at once, its materials as they were');
@@ -570,6 +573,49 @@ test('the resting tools make room for a live door or level key they cover as see
 	for (let i = 0; i < 72; i++) fan.yieldTools(head, dt);
 	assert.ok(Math.abs(s.home.scale.x - YIELD.scale) < 0.01, `at rest at the centre's edge: made room (${s.home.scale.x.toFixed(2)})`);
 	delete x.yieldKeys; fan.reset();
+});
+
+test('making room fades only the tool that does it: no material shared between tools; overlapping fades end exactly as they began (the Tester, on 6ec2026)', async () => {
+	const { x } = await setup();
+	const fan = x.fan;
+	const mats = (sl) => { const l = new Set(); for (const o of [sl.object, sl.label.mesh]) o.traverse((c) => { for (const m of [].concat(c.material ?? [])) l.add(m); }); return [...l]; };
+	const all = fan.slots.map(mats);
+	for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) assert.ok(!all[i].some((m) => all[j].includes(m)), `${fan.slots[i].name} and ${fan.slots[j].name} share no material`);
+	const state = () => all.map((l) => l.map((m) => [m.opacity, m.transparent]));
+	const before = state();
+	const [a, b, c] = fan.slots;
+	fan.fadeSlot(a, 1);
+	assert.deepEqual(state().slice(1), before.slice(1), 'one tool making room leaves the others as they were');
+	assert.ok(all[0].every((m, i) => Math.abs(m.opacity - before[0][i][0] * 0.3) < 1e-9), 'and fades itself to 0.3');
+	// The Tester's repro: one starts, another starts while the first is half way, the first clears, then the second.
+	fan.fadeSlot(a, 0.5); fan.fadeSlot(b, 0.3); fan.fadeSlot(c, 0.7); fan.fadeSlot(a, 0); fan.fadeSlot(b, 0.6); fan.fadeSlot(c, 0); fan.fadeSlot(b, 0);
+	assert.deepEqual(state(), before, 'every tool\'s materials back to their own opacity and transparency');
+});
+
+test('a tool covers a key as itself (C7d, the Designer\'s third ruling): its drawn half-width and its label, each a disc at full size; never the 6 cm disc', async () => {
+	const { x, frame } = await setup();
+	const { covers, SIGHT } = await import('../js/zones.js');
+	const fan = x.fan, V = THREE.Vector3;
+	frame();
+	const head = x.headWorld();
+	for (const s of fan.slots) {
+		const [tool, label] = fan.discsOf(s);
+		assert.ok(tool.r > 0.02 && tool.r < 0.055 && label.r > 0.005 && label.r < tool.r, `${s.name}: drawn ${(tool.r * 100).toFixed(1)} cm, label ${(label.r * 100).toFixed(1)} cm`);
+		// A small key straight behind the tool, then moved sideways until only the old 6 cm disc would cover it: not covered now.
+		const dir = tool.p.clone().sub(head), far = head.clone().add(dir.clone().multiplyScalar(1.6)), side = new V().crossVectors(dir, new V(0, 1, 0)).normalize();
+		assert.ok(fan.coverOf(s, head, [{ p: far, r: 0.01, slot: 'k' }]), `${s.name}: a key behind it is covered`);
+		let k = null;
+		for (let d = 0; d < 0.3 && !k; d += 0.002) { const p = far.clone().addScaledVector(side, d); if (covers(head, tool.p, SIGHT.TOOL_R, p, 0.01) && !covers(head, label.p, label.r, p, 0.01) && !covers(head, tool.p, tool.r, p, 0.01)) k = p; }
+		assert.ok(k && !fan.coverOf(s, head, [{ p: k, r: 0.01, slot: 'k' }]), `${s.name}: a key only the 6 cm disc would reach is clear`);
+		// Making room never makes it clear: the discs are the full-size tool's.
+		s.home.scale.setScalar(0.5);
+		const [half] = fan.discsOf(s);
+		assert.ok(Math.abs(half.r - tool.r) < 1e-9, `${s.name}: the same disc at half size`);
+		s.home.scale.setScalar(1);
+	}
+	// The label is a disc of its own: a key behind the label only is covered.
+	const s = fan.slots[1], [, label] = fan.discsOf(s), behind = head.clone().add(label.p.clone().sub(head).multiplyScalar(1.6));
+	assert.equal(fan.coverOf(s, head, [{ p: behind, r: 0.01, slot: 'k' }])?.slot, 'k', 'a key behind the label is covered');
 });
 
 test('a tall levels stack never goes into the plinth: 2 to 7 levels, the head up to 15 cm forward and 5 cm lower; never a corner past 60° below: raised, not held back (the Tester, on 4f9be8a)', async () => {
