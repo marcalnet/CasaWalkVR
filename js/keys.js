@@ -18,7 +18,7 @@ import { canvasTexture } from './canvas-card.js';
 import { TOUCH, touchState, stepTouch, reset as resetTouch, ringSize } from './touch.js';
 import { WRIST, DOOR, COLOURS, KEY, FONT } from './theme.js';
 import { pxFor } from './type-ramp.js';
-import { holdsTool } from './interaction.js'; // (the gate: who owns a button this frame)
+import { holdsTool, isFree, claim } from './interaction.js'; // (the gate: who owns a button this frame)
 
 export const PX_H = 256; // canvas height of a key face; the width follows its proportions
 const RING_GEO = new THREE.RingGeometry(0.4, 0.5, 32); // the hover ring: 1 m across, scaled to ringSize()
@@ -34,9 +34,10 @@ export class KeyPad {
 	 * the share of its width the word may fill) }. Without one, the sizes of
 	 * before (canvas px).
 	 */
-	constructor(xr, name = 'keys', type = null) {
+	constructor(xr, name = 'keys', type = null, owner = 'ui') {
 		this.xr = xr;
 		this.name = name;
+		this.owner = owner; // (who a laser on these keys claims the trigger for, at the gate: js/interaction.js OWNERS)
 		this.type = type;
 		this.keys = new Map(); // slot -> key
 		this.touches = []; // per input entry: { slot: touch state }
@@ -121,7 +122,7 @@ export class KeyPad {
 	 * over the same key). A key with spec.hold is pressed only once held that
 	 * long, by touch or laser (a ring fills; letting go early does nothing).
 	 */
-	update(dt, { active = true, exclude = null, skip = null, tips = 'all', blockers = null, laserOnRelease = false, rules = TOUCH, own = null, progress = null } = {}) {
+	update(dt, { active = true, exclude = null, skip = null, tips = 'all', blockers = null, laserOnRelease = false, rules = TOUCH, progress = null } = {}) {
 		const xr = this.xr, input = xr.input, now = performance.now() / 1000;
 		let action = null, laserHot = null, laserPress = false;
 		const keys = this.list;
@@ -132,7 +133,7 @@ export class KeyPad {
 			faces.length = 0;
 			for (const k of keys) if (k.out && k.group.visible) faces.push(k.face);
 			for (const c of input.active()) {
-				if (c === exclude || skip?.(c) || (c.claim.trigger && c.claim.trigger !== own) || !faces.length) { this.armed[c.index] = null; if (this.hover[c.index]) this.hover[c.index].k = null; continue; } // (own: a claim this pad's owner made for it, earlier in the frame. A laser standing aside rests anew when it comes back: a press needs its 0.2 s on the key again)
+				if (c === exclude || skip?.(c) || !isFree(c, 'trigger') || !faces.length) { this.armed[c.index] = null; if (this.hover[c.index]) this.hover[c.index].k = null; continue; } // (a trigger anyone owns already this frame, at the gate. A laser standing aside rests anew when it comes back: a press needs its 0.2 s on the key again)
 				input.setRaycaster(c, xr.raycaster);
 				const hits = this._hits;
 				hits.length = 0;
@@ -144,7 +145,7 @@ export class KeyPad {
 					if (hits[0] && hits[0].distance < hit.distance) { this.armed[c.index] = null; continue; } // (the model is in front)
 				}
 				if (!hit) { if (!c.state.trigger) this.armed[c.index] = null; if (this.hover[c.index]) this.hover[c.index].k = null; continue; }
-				c.claim.trigger = 'ui';
+				claim(c, 'trigger', this.owner); // (the gate: free, checked above)
 				input.showHit(c, hit.distance);
 				const k = hit.object.userData.key;
 				laserHot = k;

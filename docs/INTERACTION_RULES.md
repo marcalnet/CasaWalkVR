@@ -380,11 +380,11 @@ There is no single place. The rules are in at least these:
 | `js/touch.js` | One key press: away, hover, contact, pressed, blocked; front-only, speed, gaps |
 | `js/gestures.js` | Bare-hand gestures: pinch, pinchEnd, open, flick, tap, fist, lost |
 | `js/xr-input.js` | Freshness's measurements (the rules themselves, `staleStep`, `lostStep`, `restStep`, moved into `js/interaction.js` in step 6); per-frame claims on each button (`c.claim`), cleared every frame; `block()` for presses from before |
-| `js/xr-tools.js` | A held tool claims its hand's buttons first; the trigger's up on loss |
-| `js/tool-fan.js` | The fan's claim on a grip; selection; take, swap, put back |
+| `js/xr-tools.js` | A held tool claims its hand's buttons first (through the gate, `claim(…, 'tool')`, since step 7(a)); the trigger's up on loss |
+| `js/tool-fan.js` | The fan's claim on a grip (`'fan'`, through the gate since 7(b)), and on a controller's trigger while its tip selects a tool (its laser stands aside); selection; take, swap, put back |
 | `js/hold.js` | Dock and use modes, the magnet, lost-hold |
-| `js/xr-ui.js` | The card's claim on a trigger (`'ui'`), the "spent" trigger that closed it, ← Back's hold on B / Y |
-| `js/wrist-menu.js`, `js/keys.js` | The main hand's keys, held keys and their ring |
+| `js/xr-ui.js` | The card's claim on a trigger (`'ui'`), the "spent" trigger that closed it, ← Back's hold on B / Y (`'hand keys'`, through the gate since 7(c)) |
+| `js/wrist-menu.js`, `js/keys.js` | The main hand's keys, held keys and their ring; a laser on a key claims the trigger for the pad's owner (`'hand keys'`; the doors `'ui'` until 7(e)), through the gate since 7(c) |
 | `js/xr-dollhouse.js`, `js/xr-walk.js` | Grab, room aim, lasers, teleport: each with its own checks of `c.claim` |
 | `js/pause.js` | Input during the pause (it claims every trigger) |
 | `js/portal.js` | The wall portal |

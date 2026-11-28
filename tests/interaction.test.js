@@ -5,7 +5,7 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { STATES, NEXT, ACTIVE, moveAllowed, stepHand, PHASES, bandOf, shellOf, INVARIANTS, breaches, OWNERS, ownerOf, isFree, claim, holdsTool } from '../js/interaction.js';
+import { STATES, NEXT, ACTIVE, moveAllowed, stepHand, PHASES, bandOf, shellOf, INVARIANTS, breaches, OWNERS, ownerOf, isFree, claim, holdsTool, laserYields, pointsAtInterface } from '../js/interaction.js';
 
 test('the table names every state, and only states (§3, §12.1)', () => {
 	assert.deepEqual(Object.keys(NEXT).sort(), [...STATES].sort(), 'a row per state');
@@ -173,4 +173,20 @@ test('the gate: a held tool is asked of the rulebook, never read from a source (
 		if (f === 'xr-tools.js' && /\.claim\b(?!\()/.test(src.replace(/^\s*\/\/.*$/gm, ''))) found.push(`${f}: writes a source's owners itself`);
 	}
 	assert.deepEqual(found, [], 'the held tools go through the gate (holdsTool, claim)');
+});
+
+test('the gate\'s questions (7(b), 7(c)): a laser stands aside for a held tool or the fan; it is on the interface for the main hand\'s keys or the parts not yet moved', () => {
+	const c = (trigger) => ({ claim: { trigger } });
+	assert.ok(laserYields(c('tool')) && laserYields(c('fan')) && !laserYields(c('hand keys')) && !laserYields(c(null)));
+	assert.ok(pointsAtInterface(c('hand keys')) && pointsAtInterface(c('ui')) && !pointsAtInterface(c('tool')) && !pointsAtInterface(c('fan')) && !pointsAtInterface(c(null)));
+	assert.ok(OWNERS.includes('hand keys'));
+});
+
+test('the gate: the parts moved to it no longer write a source\'s owners themselves (7(a)-(c))', async () => {
+	const fs = await import('node:fs'), path = await import('node:path');
+	const src = (f) => fs.readFileSync(path.resolve(import.meta.dirname, '../js', f), 'utf8').replace(/^\s*\/\/.*$/gm, '');
+	const writes = (f, b) => new RegExp(`\\.claim\\.${b}\\s*=(?!=)`).test(src(f));
+	assert.ok(!writes('keys.js', 'trigger'), 'the key pads claim through the gate');
+	assert.ok(!writes('xr-ui.js', 'b'), '← Back held on B or Y claims through the gate');
+	assert.ok(!writes('tool-fan.js', 'grip') && !writes('tool-fan.js', 'trigger'), 'the fan claims through the gate');
 });

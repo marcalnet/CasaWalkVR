@@ -207,6 +207,7 @@ test('B / Y with nothing open: a light tick on the press; held 1 s it is ← Bac
 	const ring = () => x.ui.wrist.keys.back.ring;
 	press('right', 'b'); for (let i = 0; i < 40; i++) frame();
 	assert.ok(ring()?.group.visible && ring().shown > 0.4, 'the ring fills on ← Back');
+	assert.equal(hands.right.claim.b, 'hand keys', 'held, B is the main hand\'s keys\' at the gate (rung 3, step 7(c))');
 	{ // (and its fill is drawn as seen from the front: swept clockwise, one-sided, it never was: build 247's A4)
 		const f = ring().fill, p = f.geometry.attributes.position, i = f.geometry.index, v = (n) => new THREE.Vector3().fromBufferAttribute(p, i.getX(n));
 		const facesYou = new THREE.Triangle(v(0), v(1), v(2)).getNormal(new THREE.Vector3()).z > 0;

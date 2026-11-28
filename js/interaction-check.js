@@ -14,7 +14,7 @@
 // who owns its point (§16.1). Never in photos.
 
 import * as THREE from 'three';
-import { stepHand, bandOf, shellOf, breaches } from './interaction.js';
+import { stepHand, bandOf, shellOf, breaches, pointsAtInterface } from './interaction.js';
 import { aimOwner } from './hand-owner.js';
 import { BUTTONS, buttonChanged } from './xr-input.js';
 import { areaOf, yawTo, bodyAreaOf, sideOf, TOOLS } from './zones.js';
@@ -80,7 +80,7 @@ export class InteractionCheck {
 		// In §4's ladder order, with selecting before pointing (the Designer, 28 Nov: while a controller's tip selects a tool its
 		// laser stands aside): a tool selected, pointing at a key or the card (rung 4), pointing at the model (rung 6).
 		if (xr.fan?.selected && xr.fan.hands().take === c) doing.push('selecting');
-		const atKey = c.isController && c.claim.trigger === 'ui' && !xr.layerFx; // (in a move the pause claims every trigger as 'ui' so nothing acts: not pointing)
+		const atKey = c.isController && pointsAtInterface(c) && !xr.layerFx; // (in a move the pause claims every trigger as 'ui' so nothing acts: not pointing)
 		if (atKey) doing.push('pointing');
 		if (!atKey && (doll?.markers[c.index]?.visible || doll?.hover?.c === c)) doing.push('pointing'); // (the laser or aim ray on a room of the model)
 		return { present, fresh, doing, holdsTool: held?.c === c, main: c.handedness === xr.mainHand };

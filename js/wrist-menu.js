@@ -71,7 +71,7 @@ export class WristMenu {
 		this.group = new THREE.Group();
 		this.group.name = 'hand-keys';
 		this.group.visible = false;
-		this.pad = new KeyPad(xr, 'hand-key', KEYS.TYPE);
+		this.pad = new KeyPad(xr, 'hand-key', KEYS.TYPE, 'hand keys'); // (the ladder's rung 3, at the gate: js/interaction.js)
 		this.keys = { back: this.pad.add('back', WRIST.key, WRIST.key, { round: true }), settings: this.pad.add('settings', WRIST.key, WRIST.key, { round: true }), skip: this.pad.add('skip', WRIST.key, WRIST.key, { round: true }) };
 		this.keys.skip.group.visible = false; // (shown only while a move card waits)
 		if (xr.reportKey) this.keys.report = this.pad.add('report', WRIST.key, WRIST.key, { round: true }); // (development only, with the switch on: js/report.js)

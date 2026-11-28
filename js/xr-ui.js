@@ -35,7 +35,7 @@ import { WristMenu, BACK_HOLD } from './wrist-menu.js';
 import { handAimRay, pinchGate } from './gestures.js';
 import { CLAIM } from './xr-targets.js';
 import { CLOSE_HINT } from './xr-menus.js';
-import { holdsTool } from './interaction.js'; // (the gate: who owns a button this frame)
+import { holdsTool, isFree, claim } from './interaction.js'; // (the gate: who owns a button this frame)
 
 const KEEP_CLEAR = CLAIM.near; // a press with the hand this near a live key or a wing is never "empty" (m)
 
@@ -478,13 +478,13 @@ export class XRUI {
 	buttons() {
 		const xr = this.xr, dt = xr.frameDt ?? 1 / 72;
 		for (const c of xr.input.active()) {
-			if (c.state.down.b && !c.claim.b && this.anyOpen) { this.closeMenu(); return true; }
-			if (c.state.down.b && !c.claim.b) { this.backHold = { c, t: 0 }; xr.haptics.play(c, 'tick'); } // (a light tick on the press: the hold has begun; the UX review's S4)
+			if (c.state.down.b && isFree(c, 'b') && this.anyOpen) { this.closeMenu(); return true; }
+			if (c.state.down.b && isFree(c, 'b')) { this.backHold = { c, t: 0 }; xr.haptics.play(c, 'tick'); } // (a light tick on the press: the hold has begun; the UX review's S4)
 		}
 		const h = this.backHold;
 		if (h && (!h.c.state.b || !h.c.source)) this.backHold = null; // (let go early: it drains back)
 		else if (h) {
-			h.c.claim.b = 'ui';
+			claim(h.c, 'b', 'hand keys'); // (← Back held on B or Y: the main hand's keys, rung 3, at the gate)
 			h.t += dt;
 			if (h.t >= BACK_HOLD) {
 				this.backHold = null;
