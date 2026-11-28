@@ -416,7 +416,12 @@ const STEADY_GAP = { place: 0.05, placeDeg: 2, doll: 0.02, dollDeg: 2 };
 /** The gap between the app's own [x, y, z(, yaw)] and the baseline's: { cm, deg }. */
 const steadyGap = (own, was) => ({ cm: Math.hypot(own[0] - was[0], own[1] - was[1], own[2] - was[2]) * 100,
 	deg: own.length > 3 ? Math.abs(Math.atan2(Math.sin(own[3] - was[3]), Math.cos(own[3] - was[3]))) * 180 / Math.PI : 0 });
-/** Checks the app's own place k against the baseline's (XR_BASELINE): within the replay's tolerance, or the run fails. */
+/**
+ * Where the baseline run's pictures were taken (XR_BASELINE): its replayed places when it was itself a steady replay
+ * (the app's own sit beside them, a few mm or cm away), else its own. kind: 'landings', 'places' or 'dolls'.
+ */
+const baselineUsed = (kind, k) => baseline?.replayed?.[kind]?.[k] ?? baseline?.[kind]?.[k] ?? null;
+/** Checks the app's own place k against the baseline's own (XR_BASELINE): within the replay's tolerance, or the run fails. */
 const steadyCheck = (what, k, own, was, maxM, maxDeg) => {
 	if (!was) return;
 	const g = steadyGap(own, was);
@@ -429,9 +434,9 @@ const steadyPlaces = [], steadyPlacesReplayed = [];
 /** After a stick walk (XR_STEADY): you stand where the baseline run stood (frame timing moves you a little), once the app's own stop is checked. */
 const steadyPlace = async () => {
 	if (!STEADY) return;
-	const k = steadyPlaces.length, was = baseline?.places?.[k] ?? null;
+	const k = steadyPlaces.length, was = baselineUsed('places', k);
 	const own = await page.evaluate((was) => { const r = window.__casawalk.xr.rig, own = [...r.position.toArray(), r.rotation.y]; if (was) { r.position.fromArray(was.slice(0, 3)); r.rotation.y = was[3]; r.updateMatrixWorld(true); } return own; }, was);
-	steadyCheck('place', k, own, was, STEADY_GAP.place, STEADY_GAP.placeDeg);
+	steadyCheck('place', k, own, baseline?.places?.[k] ?? null, STEADY_GAP.place, STEADY_GAP.placeDeg);
 	steadyPlaces.push(own); steadyPlacesReplayed.push(was ?? own);
 };
 // XR_STEADY: where the model stood on (or over) the plinth after each grab, in order (the app's own, recorded; replayed from XR_BASELINE's).
@@ -439,9 +444,9 @@ const steadyDolls = [], steadyDollsReplayed = [];
 /** After a grab moves the scale model (XR_STEADY): it stands where the baseline run's did (the grab's timing moves it a little), once the app's own place is checked. */
 const steadyDoll = async () => {
 	if (!STEADY) return;
-	const k = steadyDolls.length, was = baseline?.dolls?.[k] ?? null;
+	const k = steadyDolls.length, was = baselineUsed('dolls', k);
 	const own = await page.evaluate((was) => { const d = window.__casawalk.xr.modes.dollhouse, own = [...d.doll.pos.toArray(), d.doll.yaw]; if (was) { d.doll.pos.fromArray(was.slice(0, 3)); d.doll.yaw = was[3]; d.apply(); } return own; }, was);
-	steadyCheck('model', k, own, was, STEADY_GAP.doll, STEADY_GAP.dollDeg);
+	steadyCheck('model', k, own, baseline?.dolls?.[k] ?? null, STEADY_GAP.doll, STEADY_GAP.dollDeg);
 	steadyDolls.push(own); steadyDollsReplayed.push(was ?? own);
 };
 /** Records the fingerprint at a named moment; with XR_BASELINE, checks it against the recorded one. */
@@ -512,7 +517,7 @@ if (STEADY) await page.evaluate((places) => {
 	x.fan.bob = 0;
 	window.__landings = []; window.__landingsReplayed = []; // (the app's own landings, checked at the end; the ones replayed)
 	w.go = (target) => { const was = places?.[window.__landings.length]; const t = was ? new V(...was) : target; window.__landings.push(target.toArray()); window.__landingsReplayed.push(t.toArray()); return go(t); };
-}, baseline?.landings ?? null);
+}, baseline ? (baseline.replayed?.landings ?? baseline.landings ?? null) : null); // (where the baseline's pictures were taken: baselineUsed)
 {
 	// The dark after Enter VR (js/pause.js): how long it really lasted, in wall time and in frames. It ends when the room is
 	// ready (its frames steady); the pause's own cap (READY_LIMIT, 3 s of frame time) ending it means they never were.
