@@ -56,7 +56,7 @@ import { TIPS } from './xr-menus.js';
 import { TipDemo, DEMO as TIP_DEMO } from './tip-demo.js';
 import { handAimRay } from './gestures.js';
 import { DEV, isOff } from './dev.js';
-import { claim } from './interaction.js'; // (the gate: the pause claims every trigger, §17 step 7(h))
+import { claim, isFresh } from './interaction.js'; // (the gate: the pause claims every trigger, §17 step 7(h))
 
 /** The pause's timings (seconds) and places (metres, degrees). */
 export const PAUSE = {
@@ -548,7 +548,7 @@ export class Pause {
 		const xr = this.xr, p = this.fx.pause, input = xr.input;
 		const canSkip = p.t >= PAUSE.SKIP_AFTER;
 		if (p.tip?.id === 'turn' && !p.ending && this.practiseTurn()) return; // (the turn: a flick swings the void)
-		if (p.aim?.c.lost) { p.aim = null; this.arc.visible = false; } // (the controller out of sight: the practice ends without a jump; the stale-input checks, S5)
+		if (p.aim && !isFresh(p.aim.c)) { p.aim = null; this.arc.visible = false; } // (the hand or controller gone, out of sight, put down or not yet real: the practice ends without a jump; the stale-input checks, S5; the fuzz, 7(g))
 		for (const c of input.active()) {
 			claim(c, 'trigger', 'pause'); // (nothing else acts during the pause; at the gate, a held tool's trigger stays its own, rung 1)
 			if (c.state.down.trigger) p.aim = { c, age: 0 };

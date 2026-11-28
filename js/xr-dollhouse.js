@@ -46,7 +46,7 @@ import { doorsPart } from './dollhouse-doors.js';
 import { landingPart, houseBounds, headHeading } from './dollhouse-landing.js';
 import { holdPart } from './dollhouse-hold.js';
 import { aimPart } from './dollhouse-aim.js';
-import { laserYields, claim, isFree } from './interaction.js'; // (the gate: who owns a button this frame)
+import { laserYields, claim, isFree, isFresh } from './interaction.js'; // (the gate: who owns a button this frame)
 
 const DOLLHOUSE_LIFT_START = 0.25; // used for the first frames, before the head height is known
 const DOLLHOUSE_LIFT_MAX = 1.4; // (lying on the floor is not a case to support)
@@ -143,6 +143,19 @@ export class Dollhouse {
 		for (const m of this.markers) m.visible = false;
 		for (const l of this.labels) l.mesh.visible = false;
 		this.xr.stage.visible = false;
+	}
+
+	/**
+	 * While the mode waits (a move between places: update() doesn't run), a
+	 * hand that leaves (lost, put down, gone, frozen) takes what it pointed at
+	 * with it: its room's marker and name, a bare hand's hover ray or aim. A
+	 * fresh hand's stay as they were (the room you walk into, under the zoom).
+	 */
+	dropStale() {
+		const input = this.xr.input;
+		if (this.hover?.c && !isFresh(this.hover.c)) this.endHover();
+		if (this.handAim && !isFresh(this.handAim.c)) this.cancelHandAim();
+		this.markers.forEach((m, i) => { if (m.visible && !isFresh(input.controllers[i])) { m.visible = false; this.labels[i].mesh.visible = false; } });
 	}
 
 	/** Meta's menu covered the app: a held model is let go (it floats, then goes home), an aim is dropped, a touch on a door or level forgotten. */

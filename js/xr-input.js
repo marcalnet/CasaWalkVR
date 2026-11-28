@@ -234,7 +234,7 @@ export class XRInput {
 			c.grip.updateMatrixWorld(true);
 			this.updateResting(c);
 			this.updateProof(c);
-			t.tracked = c.grip.visible !== false && !c.resting && !c.lost;
+			t.tracked = c.grip.visible !== false && !c.resting && !c.lost && c.proved; // (a controller not yet proved real touches nothing either: §12.1; the fuzz, 7(g))
 			t.tip.copy(c.tipOffset).applyMatrix4(c.grip.matrixWorld);
 			t.radius = TIP_RADIUS;
 			sel.value = c.source?.gamepad?.buttons[0]?.value ?? (c.state.trigger ? 1 : 0);

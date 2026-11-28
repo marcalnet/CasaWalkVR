@@ -547,7 +547,7 @@ All times are seconds; all lengths metres. Most exist today; new ones are marked
 | Freshness: a frozen bare hand | It counts once its wrist moves; it stops after 0.3 s perfectly still | `interaction.js` `STALE`, `staleStep` (step 6) |
 | A controller put down | Still within 2 mm and 1.5° for 1.5 s while a bare hand is tracked | `interaction.js` `REST`, `restStep` (step 6) |
 | A controller out of sight | Its position only estimated for 0.25 s | `interaction.js` `LOST`, `lostStep` (step 6) |
-| A controller seen again (Arriving) | Proved real once it moves 0.01 mm, or a button is down or changes, or a stick is pushed; until then drawn, with no laser, and it points, aims and grabs nothing (its laser presses no key) | `interaction.js` `PROOF`, `proofStep`, `isFresh` (7(g)) |
+| A controller seen again (Arriving) | Proved real once it moves 0.01 mm, or a button is down or changes, or a stick is pushed; until then drawn, with no laser, and it touches, points, aims and grabs nothing; in a move or the pause, what it pointed at or aimed goes with it | `interaction.js` `PROOF`, `proofStep`, `isFresh` (7(g)) |
 | Area hysteresis (scale model) | 5° | `zones.js` |
 | Area hysteresis (inside) | 12 cm in, 8 cm out | `zones.js` |
 | Tools' reach | 0.25 in, 0.35 out | `zones.js` |

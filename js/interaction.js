@@ -213,7 +213,7 @@ export const PROOF = { MOVE: STALE.MOVE };
  * seen again it proves itself anew); moved: how far (real metres) it is from
  * where it was first seen again; pressed: a button is down or changed, or a
  * stick pushed, this frame. Returns whether it is proved: until then it is drawn but points,
- * aims and grabs nothing (its laser presses no key).
+ * touches, aims and grabs nothing.
  */
 export function proofStep(r, seen, moved, pressed) {
 	if (!seen) { r.ok = false; return false; }

@@ -3449,6 +3449,13 @@ test('the rulebook watches (docs/INTERACTION_RULES.md §17, step 2): ordinary us
 	// Connected again with the very same source (a new session: the runtime may hand back the object it had): it proves itself anew.
 	hands.left.ray.dispatchEvent({ type: 'connected', data: hands.left.source }); frame();
 	assert.ok(['absent', 'arriving'].includes(r.hands[0].state) && !hands.left.proved && !hands.left.line.visible, `connected again: not yet real (${r.hands[0].state}), whatever it proved before`);
+	assert.ok(!hands.left.touch.tracked, 'not yet real: its tip touches nothing either');
+	// In a move the mode waits: a hand that leaves takes its room's marker with it; a fresh hand's stays (the fuzz, 7(g)).
+	const d = x.modes.dollhouse;
+	d.markers[0].visible = d.markers[1].visible = true;
+	d.dropStale();
+	assert.ok(!d.markers[0].visible && d.markers[1].visible, 'the left (not yet real) loses its marker; the right keeps its own');
+	d.markers[1].visible = false;
 	assert.deepEqual(r.broken, [], `nothing acted before it was proved:\n${r.broken.join('\n')}`);
 });
 
