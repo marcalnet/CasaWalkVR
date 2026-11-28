@@ -31,6 +31,8 @@ js/page/updates.js which build is running (Reload when the site has a newer one)
 js/xr.js          XR session: the parts below, the frame order, setMode, the live keys, photo capture, shared state (moves between places: js/pause.js)
 js/safety.js      the safety net in the headset: errors show a calm card, repeated errors end the session (pure, Node-testable)
 js/xr-dollhouse.js  scale model mode ("dollhouse" in code): one plinth (1.24 m), turn and hold, one round scale per visit and its plate, the doors and levels on the plinth, where walking in lands
+js/dollhouse-aim.js, dollhouse-doors.js, dollhouse-hold.js, dollhouse-landing.js  the scale model's parts (bare-hand aim, the doors and level keys, holding the model, where stepping inside lands), mixed into the one Dollhouse
+js/hand-switch.js the main-hand switch at the scale model: the card, the tools and the keys move slowly to the other side
 js/xr-walk.js     walk mode: teleport and fade, snap turn, the stick walk (it stops at walls), floor following
 js/xr-ui.js       the one Settings wing (opening on the tab per place, closing, touch and lasers, trigger claims), B / Y held, notes
 js/wings.js       where the wing goes: 0.55 m, 40-50° to the main hand's side, never over the scale model (pure, Node-testable)
@@ -63,14 +65,20 @@ js/obj-core.js    OBJ reading shared by the page and the OBJ worker: prepare, pa
 js/obj-worker.js  the OBJ worker, and js/obj-worker-client.js its page side (only with ?worker until measured on a Quest 2)
 js/obj-defaults.js Sweet Home 3D's built-in OBJ materials and see-through window panes (pure, Node-testable)
 js/optimise.js    merge-by-material (plain colours folded into vertex colours) and BVH
-js/xr-input.js    controllers, rays, thumbsticks, teleport arc, per-frame button claims; bare hands told apart (a pinch never clicks); touch state for hands and controllers (poke point, pinch); controller tip nub
+js/xr-input.js    controllers, rays, thumbsticks, teleport arc, per-frame button claims; bare hands told apart (a pinch never clicks); touch state for hands and controllers (poke point, pinch); controller tip nub; which controllers are proved real and may point, aim and grab
 js/controller-model.js the real controllers (vendor/controllers/), one draw call each, their buttons moving; faded while holding a tool; the touch point at the nose
 js/touch.js       touch keys: hover, contact, click, release, front-only (pure, Node-testable)
 js/hands.js       bare hands drawn from the WebXR joints (translucent capsules, orange fingertip)
 js/gestures.js    bare-hand gestures from the joints: the pinch-and-hold teleport and wrist flick, the quick pinch (closes the wing), the closed hand, the aim ray (pure, Node-testable)
+js/interaction.js the interaction rulebook (docs/INTERACTION_RULES.md) as data and pure functions: freshness (a controller proves it is real), the gate (who owns each hand: tool, card, hand keys, key, fan, model, pause), the invariants (pure, Node-testable)
+js/interaction-check.js the rulebook's watch (development: ?log, ?rules, ?test): each frame checked against the rules; changes nothing
 js/hand-owner.js  who owns a hand this frame: the ladder (a held tool, the wing, the main hand's keys, a key, the tools, the model) (pure, Node-testable)
 js/zones.js       the areas (left, centre, right; inside, by the body), where the tools and the main hand's keys wait, their line of sight (pure, Node-testable)
-js/dev.js         the development switches in the page address (?test, ?hands, ?stats, ?nomerge, ?nofold, ?sw, ?worker, ?tips, ?tipwait), read in one place
+js/dev.js         the development switches in the page address (?test, ?hands, ?stats, ?nomerge, ?nofold, ?sw, ?worker, ?tips, ?log, ?rules, ?record, ?off=), read in one place
+js/dev-log.js     the headset's log card (development: ?log, ?rules)
+js/record.js      recording and replay of the headset's input (development: ?record)
+js/report.js      the report capture (development: ?record, ?rules): a picture, the last minute of input, the rules and the log, as one zip
+js/page/session-log.js after leaving VR, the session's log, recording and reports on the page (development)
 js/device.js      which device: the headset's own browser, a Quest 2 (the one place that reads the browser's name)
 js/hand-readout.js the bare-hand tuning readout over each wrist, only with ?hands on the page URL (development)
 js/frame-stats.js the headset's fps and draw-call counter, only with ?stats on the page URL (measuring)
@@ -79,6 +87,7 @@ js/landing.js     where the teleport lands beside what you can't stand on: a wal
 js/guide.js       How to move, the wing's first tab: pictures and lines for hands or controllers, the build at its foot
 js/pause.js       every move between places (Enter VR, Walk in, ← Back, leaving), held until the place is ready, and the tips on the way
 js/tip-demo.js    the pause's looping hand, showing the tip's move
+js/move-card.js   tips that wait for the move: a card in the lit place until the move is done or skipped
 js/session-store.js what belongs to this VR session only (the tips, the first tabs): cleared at Enter VR
 js/transient-pointer.js Apple Vision Pro's look-and-pinch: one pinch acts along its ray (isolated)
 js/hand-model.js  the hand model: the generic hand (vendor/generic-hand/) dressed in the hand look, posed from joints or presets
@@ -104,9 +113,9 @@ examples/         sample homes (pond-house, apartment: .sh3d + card picture, lis
 js/samples.js     the sample homes the page offers, as data (one entry per home)
 vendor/           vendored dependencies + licences (vendor/controllers/: the Quest controller models); vendor/worker/: addons with 'three' imported by relative path, for module workers (written by scripts/vendor.js, checked by a test)
 tests/            Node tests (node:test)
-scripts/          vendoring, fixtures, example home, UI artwork, local server, screenshots, emulated XR test, screenshot compare
+scripts/          vendoring, fixtures, example home, UI artwork, local server, screenshots, emulated XR test, screenshot compare, input replay and random-input testing (npm run xr-fuzz)
 tests/fixtures/   sample .sh3d files (not committed; see README)
-docs/             README pictures (from the example home only, never a personal file)
+docs/             README pictures (from the example home only, never a personal file); INTERACTION_RULES.md, the interaction rulebook
 ```
 
 ## Working rules
