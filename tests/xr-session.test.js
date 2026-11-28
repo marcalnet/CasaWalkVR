@@ -2119,9 +2119,9 @@ test('a press at empty space closes the wing (build 120, M1): a pull at the sky 
 	pull();
 	assert.ok(!x.menu, 'at the sky: the wing closes');
 	frame();
-	assert.equal(c.claim.trigger, 'ui', 'the pull is used up while held (never also an aim)');
+	assert.equal(c.claim.trigger, 'card', 'the pull is used up while held (never also an aim): the card\'s, at the gate (7(d))');
 	letGo(); frame();
-	assert.notEqual(c.claim.trigger, 'ui', 'let go: free again');
+	assert.notEqual(c.claim.trigger, 'card', 'let go: free again');
 	// Bare hands: a quick pinch (gestures' tap) along the hand's aim ray.
 	x.menuAction('settings');
 	const h = x.input.controllers[0], saved = { isHand: h.isHand, gesture: h.gesture, gestures: h.gestures };
@@ -3213,6 +3213,26 @@ test('selecting before pointing (the Designer, 28 Nov): while a controller\'s ti
 	assert.ok(fan.selected && R.claim.trigger !== 'fan', 'held from before the selection: the door keeps the trigger');
 	press('right', 'trigger', false); frame(); frame();
 	assert.ok(R.claim.trigger === 'fan' || x.layerFx, 'let go: the laser stands aside from then on (or the door took its press)');
+});
+
+test('the open card owns both hands (§12.2, step 7(d), the Designer\'s ruling): a grip at the model closes the card, grabs nothing and is spent until let go; the next grip grabs', async () => {
+	const { x, press, frame, hands } = await setup();
+	const d = x.modes.dollhouse, R = hands.right;
+	hands.left.grip.visible = R.grip.visible = true;
+	hands.left.grip.position.set(-0.45, 1.2, -0.3);
+	R.grip.position.set(0.1, 1.0, -0.6); R.ray.position.copy(R.grip.position);
+	for (let i = 0; i < 20; i++) frame();
+	x.ui.openMenu(); for (let i = 0; i < 5; i++) frame();
+	assert.ok(x.boardOpen && R.claim.grip === 'card', `the card open: the grip is the card's (${R.claim.grip})`);
+	press('right', 'grip'); frame();
+	assert.ok(!x.boardOpen && !d.grab, 'the grip closes the card and grabs nothing');
+	for (let i = 0; i < 10; i++) frame();
+	assert.ok(!d.grab && R.mask.grip, 'held on, it stays spent (Blocked until let go): still no grab');
+	press('right', 'grip', false); frame();
+	assert.ok(!R.mask.grip, 'let go: it counts again');
+	press('right', 'grip'); frame(); frame();
+	assert.ok(d.grab?.c === R, 'the next grip grabs the model');
+	press('right', 'grip', false); for (let i = 0; i < 5; i++) frame();
 });
 
 test('debugging aids (the architecture re-score, 27 Nov): ?log notes who owns a button, a hand\'s area and the hand\'s keys as they change, and warnings; ?hands shows a controller\'s owners and the keys\' state; ?off= switches one feature off', async () => {

@@ -274,6 +274,9 @@ export class XRInput {
 		}
 	}
 
+	/** One button k of entry c counts only once let go, as block() does for all of them (a press spent: the grip that closed the card, §12.2). */
+	blockButton(c, k) { c.mask[k] = true; c.state[k] = false; c.state.down[k] = c.state.up[k] = false; }
+
 	/** World position of a hand joint (WebXR name), or null if not tracked. */
 	joint(c, name, out = new THREE.Vector3()) {
 		const j = c.isHand ? c.hand.joints[name] : null;

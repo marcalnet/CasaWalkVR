@@ -18,9 +18,10 @@
 //   Photo    the flash and note of a photo (the street camera, milestone D).
 //   Hands    without hand joints: "Pick up your controllers" (C0.1).
 //
-// Each frame the mode calls buttons() and point(); point() claims the
-// trigger of every controller whose laser is on the menus (c.claim.trigger =
-// 'ui'), so the mode leaves those alone.
+// Each frame the mode calls buttons() and point(); point() claims, at the
+// gate (js/interaction.js), the trigger of every controller whose laser is
+// on the menus ('card'), and every grip while the card is open, so the mode
+// leaves those alone.
 
 import * as THREE from 'three';
 import { NoteCard, Label } from './panel.js';
@@ -291,6 +292,26 @@ export class XRUI {
 	}
 
 	/** A press at empty space: closes what is open, like the orb (sound close; a controller's vibration close). */
+	/**
+	 * Early in the frame, after the held tools and before the fan (the ladder:
+	 * the card is rung 2, the resting tools rung 5): while the card is open it
+	 * owns every controller's grip (both hands are its own, §12.2), and a grip
+	 * closes it and is spent, counting only once let go (the Designer, 28 Nov:
+	 * a grip that did nothing would be a gesture claimed and ignored). A bare
+	 * hand's closing fist does nothing while it is open (a relaxed hand drifts
+	 * into a fist while reading; the quick pinch closes it).
+	 */
+	claimGrips() {
+		const xr = this.xr;
+		if (xr.handSwitch?.moving || !this.openPanels().length) return; // (the card on its way in the main-hand switch: inert)
+		for (const c of xr.input.active()) {
+			if (!claim(c, 'grip', 'card') || !c.state.down.grip) continue; // (a held tool's grip stays its own: rung 1)
+			xr.input.blockButton(c, 'grip');
+			this.closeOnEmpty(c);
+			return;
+		}
+	}
+
 	closeOnEmpty(c) {
 		const wings = !!this.menu;
 		this.closeAll(); // (the wing makes its own close sound)
@@ -342,8 +363,9 @@ export class XRUI {
 	/**
 	 * The main hand's keys, then lasers and touch on the board.
 	 * Claims the trigger of every controller whose laser is on the menus this
-	 * frame (c.claim.trigger = 'ui'), and returns the action to run, if any:
-	 * { action }. (A controller whose trigger a held tool owns is skipped.)
+	 * frame ('card', at the gate: js/interaction.js; its grips: claimGrips),
+	 * and returns the action to run, if any: { action }. (A controller whose
+	 * trigger someone else owns already is skipped.)
 	 */
 	point(dt = this.xr.frameDt ?? 1 / 72) {
 		const xr = this.xr, input = xr.input, raycaster = xr.raycaster;
@@ -355,8 +377,8 @@ export class XRUI {
 		for (const c of active) {
 			// (A pull that closed the wings is used up: never also an aim or a click, until let go.)
 			// (A new pull means it was let go meanwhile, even unseen: frames between layers skip the menus.)
-			if (this.spent.has(c)) { if (c.state.trigger && !c.state.down.trigger) { c.claim.trigger = 'ui'; continue; } this.spent.delete(c); }
-			if (c.claim.trigger) continue;
+			if (this.spent.has(c)) { if (c.state.trigger && !c.state.down.trigger) { claim(c, 'trigger', 'card'); continue; } this.spent.delete(c); }
+			if (!isFree(c, 'trigger')) continue;
 			input.setRaycaster(c, raycaster);
 			// The nearest wing the laser hits.
 			let menuHit = null, panel = null;
@@ -365,7 +387,7 @@ export class XRUI {
 				if (h && (!menuHit || h.distance < menuHit.distance)) { menuHit = h; panel = p; }
 			}
 			if (menuHit) {
-				c.claim.trigger = 'ui';
+				claim(c, 'trigger', 'card');
 				input.showHit(c, menuHit.distance);
 				const target = panel.hitTest(menuHit.uv);
 				if (target && !hover) hover = { ...target, panel };
@@ -379,7 +401,7 @@ export class XRUI {
 				// A pull elsewhere while the wing is open: at
 				// empty space it closes them all (build 120, M1); at the model, the
 				// plinth, a key, it does nothing. Either way it is used up.
-				c.claim.trigger = 'ui';
+				claim(c, 'trigger', 'card');
 				this.spent.add(c);
 				if (this.emptyPress(c, [c.touch.tracked ? c.touch.tip : null])) {
 					this.closeOnEmpty(c);

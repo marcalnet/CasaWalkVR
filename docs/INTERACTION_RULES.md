@@ -124,7 +124,7 @@ The handbook's caution about 0.5–0.8 m (too far to touch comfortably, near for
 |---|---|---|
 | **The pause** (Enter VR, Walk in, ← Back: the dark moment with a tip) | Watching the tip; practising the teleport and the turn; ending the dark part early after 2 s | Anything acting on the place behind the dark: keys, tools and lasers are hidden and inert. At the scale model the doors and levels stay drawn under the veil, hidden by it and inert (no laser, touch or press reaches them), and catch up with the head there: the first frame the veil lets anything through shows them in their place, never gliding into it |
 | **A move between places** (fades, the Walk in zoom) | Nothing | Every input. A press during the move is ignored, and must be let go and pressed again afterwards |
-| **The Settings card open** | Using the card. A pinch or trigger outside it closes it | Teleport, grab, draw, measure (the open card owns both hands) |
+| **The Settings card open** | Using the card. A pinch or trigger outside it, or a controller's grip, closes it (a bare hand's fist does nothing: §12.2) | Teleport, grab, draw, measure (the open card owns both hands) |
 | **The main-hand switch** (4 s) | Everything except the Main hand cell | A second switch. Pressing the card while it travels |
 | **Meta's menu** (the Meta button, or the session covered) | Nothing | Every input. Every timer is paused. On return, anything held must be let go first. Our hands, controllers, lasers, keys and tools are hidden while covered, so nothing frozen stays in view (decided 27 Nov); the report capture is the way to capture them |
 | **Leaving VR** | Nothing | Every input |
@@ -383,7 +383,7 @@ There is no single place. The rules are in at least these:
 | `js/xr-tools.js` | A held tool claims its hand's buttons first (through the gate, `claim(…, 'tool')`, since step 7(a)); the trigger's up on loss |
 | `js/tool-fan.js` | The fan's claim on a grip (`'fan'`, through the gate since 7(b)), and on a controller's trigger while its tip selects a tool (its laser stands aside); selection; take, swap, put back |
 | `js/hold.js` | Dock and use modes, the magnet, lost-hold |
-| `js/xr-ui.js` | The card's claim on a trigger (`'ui'`), the "spent" trigger that closed it, ← Back's hold on B / Y (`'hand keys'`, through the gate since 7(c)) |
+| `js/xr-ui.js` | The card's claim on a trigger and the "spent" trigger that closed it, and every grip while the card is open (`'card'`, through the gate since 7(d)); ← Back's hold on B / Y (`'hand keys'`, since 7(c)) |
 | `js/wrist-menu.js`, `js/keys.js` | The main hand's keys, held keys and their ring; a laser on a key claims the trigger for the pad's owner (`'hand keys'`; the doors `'ui'` until 7(e)), through the gate since 7(c) |
 | `js/xr-dollhouse.js`, `js/xr-walk.js` | Grab, room aim, lasers, teleport: each with its own checks of `c.claim` |
 | `js/pause.js` | Input during the pause (it claims every trigger) |
@@ -461,7 +461,7 @@ The phase (section 2.6) narrows what the states may do:
 |---|---|
 | The pause | Only the pause's own: practise aim and turn, end early after 2 s |
 | A move between places, Meta's menu, leaving | Nothing. Hands may still change between Absent, Arriving and Free so their drawing stays right, and every button down becomes Blocked |
-| The Settings card open | Only Pointing or Touching the card; any other press closes it (and is spent, Blocked until let go) |
+| The Settings card open | Only Pointing or Touching the card; any other press closes it (and is spent, Blocked until let go): a trigger pull at empty space, a quick pinch, and a controller's grip anywhere (the Designer, 28 Nov: a grip that did nothing would be a gesture claimed and ignored; the card reopens with one press). A bare hand's closing fist does nothing while it is open: a relaxed hand drifts into a fist while reading, and the card closing by itself mid-read would be worse |
 | The main-hand switch | As usual, except the Main hand cell and the travelling card, which are inert |
 
 ### 12.3 Mixed input

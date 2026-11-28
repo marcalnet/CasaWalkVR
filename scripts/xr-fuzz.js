@@ -43,7 +43,6 @@ const home = 'examples/example-home.sh3d';
 // remove a line when its step lands.
 const KNOWN = [
 	{ id: 'I2', why: /cm from the eyes/, cause: 'V2: keys or tools 19-29 cm from the eyes (step 7)' },
-	{ id: 'I9', why: /grabbing began during card/, cause: 'the model grab starts while the Settings card is open (step 7(d) or (f))' },
 	{ id: 'I12', why: /the card moved/, phase: 'card', cause: 'the open card moved 6.6 cm just after a fingertip touched it, at the scale model: not yet diagnosed. To reproduce: XR_FUZZ_SEED=2, at 27.5 s of the app\'s time, bare hands, "L free → touching" on the card (step 8)' },
 ];
 const knownOf = (b) => KNOWN.find((k) => k.id === b.id && k.why.test(b.why) && (!k.phase || k.phase === b.where?.phase));

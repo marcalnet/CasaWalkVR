@@ -876,10 +876,9 @@ export class XRExperience {
 		for (const v of this.handViews) v.near = false; // (a key or the board near a fingertip lights it up again this frame)
 		this.ui.showHandsNote(); // bare hands: "Pick up your controllers" (their pinches are never read)
 		const tools = !isOff('tools'); // (?off=tools: no fan, no held tools: js/dev.js)
-		if (tools) {
-			this.tools.claim(); // a held tool's buttons are its own, before the menu and the mode
-			this.fan.claim(); // (a squeeze on a tool in the fan takes it: never the model)
-		}
+		if (tools) this.tools.claim(); // a held tool's buttons are its own, before the menu and the mode
+		this.ui.claimGrips(); // (the open card owns the grips: a grip closes it, spent; the ladder's rung 2, before the fan's 5)
+		if (tools) this.fan.claim(); // (a squeeze on a tool in the fan takes it: never the model)
 		if (this.pendingRecentre && this.mode === 'dollhouse') {
 			const head = this.viewerMatrix();
 			if (head) {

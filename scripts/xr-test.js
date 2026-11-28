@@ -887,7 +887,7 @@ await button('right', 'trigger', 1); await frames(3);
 s = await state();
 const spentPull = await page.evaluate(() => window.__casawalk.xr.input.controllers.find((c) => c.handedness === 'right').claim.trigger);
 await button('right', 'trigger', 0); await frames(3);
-check('a pull at empty space closes the wing (build 120, M1), used up while held; no step inside', s.menu === null && s.mode === 'dollhouse' && spentPull === 'ui', JSON.stringify({ menu: s.menu, mode: s.mode, spentPull, whyPull }));
+check('a pull at empty space closes the wing (build 120, M1), used up while held; no step inside', s.menu === null && s.mode === 'dollhouse' && spentPull === 'card', JSON.stringify({ menu: s.menu, mode: s.mode, spentPull, whyPull }));
 await page.evaluate(() => window.__casawalk.xr.menuAction('settings')); await frames(3);
 await click('right', 'b-button');
 check('B closes the board', (await state()).menu === null);

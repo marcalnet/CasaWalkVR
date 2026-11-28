@@ -182,11 +182,12 @@ test('the gate\'s questions (7(b), 7(c)): a laser stands aside for a held tool o
 	assert.ok(OWNERS.includes('hand keys'));
 });
 
-test('the gate: the parts moved to it no longer write a source\'s owners themselves (7(a)-(c))', async () => {
+test('the gate: the parts moved to it no longer write a source\'s owners themselves (7(a)-(d))', async () => {
 	const fs = await import('node:fs'), path = await import('node:path');
 	const src = (f) => fs.readFileSync(path.resolve(import.meta.dirname, '../js', f), 'utf8').replace(/^\s*\/\/.*$/gm, '');
 	const writes = (f, b) => new RegExp(`\\.claim\\.${b}\\s*=(?!=)`).test(src(f));
 	assert.ok(!writes('keys.js', 'trigger'), 'the key pads claim through the gate');
 	assert.ok(!writes('xr-ui.js', 'b'), '← Back held on B or Y claims through the gate');
+	assert.ok(!writes('xr-ui.js', 'trigger') && !writes('xr-ui.js', 'grip'), 'the card claims through the gate (7(d))');
 	assert.ok(!writes('tool-fan.js', 'grip') && !writes('tool-fan.js', 'trigger'), 'the fan claims through the gate');
 });
