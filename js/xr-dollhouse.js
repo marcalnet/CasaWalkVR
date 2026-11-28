@@ -46,7 +46,7 @@ import { doorsPart } from './dollhouse-doors.js';
 import { landingPart, houseBounds, headHeading } from './dollhouse-landing.js';
 import { holdPart } from './dollhouse-hold.js';
 import { aimPart } from './dollhouse-aim.js';
-import { holdsTool } from './interaction.js'; // (the gate: who owns a button this frame)
+import { laserYields } from './interaction.js'; // (the gate: who owns a button this frame)
 
 const DOLLHOUSE_LIFT_START = 0.25; // used for the first frames, before the head height is known
 const DOLLHOUSE_LIFT_MAX = 1.4; // (lying on the floor is not a case to support)
@@ -232,7 +232,7 @@ export class Dollhouse {
 		let jumpTo = null;
 		const spots = [];
 		for (const c of input.active()) {
-			input.setLaser(c, !holdsTool(c)); // (a hand holding a tool has no laser)
+			input.setLaser(c, !laserYields(c)); // (a hand holding a tool has no laser, nor one whose tip selects a tool)
 			if (c.claim.trigger === null) {
 				input.setRaycaster(c, xr.raycaster);
 				const modelHit = xr.raycaster.intersectObjects(pointable, false)[0];

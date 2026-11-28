@@ -14,8 +14,14 @@
 //               where the orb and its arc were)
 //   key         a fingertip on a key (its touch ring shows), or the point at
 //               a live door or level key
-//   fan         the point within reach of a tool in the fan (ladder rule 5:
-//               "the tools beat aims within 15 cm of a tool")
+//   fan         a grip or a closed hand within reach of a tool in the fan
+//               (ladder rule 5, the Designer, 28 Nov: "the fan beats grips and
+//               closed hands within 15 cm of a tool; a pinch there is an aim,
+//               held 0.25 s (the fist guard)"). It never claims a pinch or a
+//               pull here: grips reach the fan through the gate
+//               (js/interaction.js claim(c, 'grip', 'fan')), a closing hand
+//               through its claimsFist; fistGuard() below holds a pinch
+//               beside a tool
 //   model       at the scale model, the point at the model
 // Pure: runs in Node tests.
 
@@ -33,7 +39,7 @@ export const LADDER = ['tool', 'board', 'hand keys', 'key', 'fan', 'model'];
  * Why hand c's pinch (or pull) at point p may not aim, or null: the first
  * owner in LADDER that claims it. s: the frame's snapshot
  * ({ held: { c, at } | null, board, keys: { near(p, m), wearer } | null,
- * doors: { near(p, m) } | null, tools: [points], model: Box3 | null });
+ * doors: { near(p, m) } | null, tools: [points] (for fistGuard's caller: never claimed here), model: Box3 | null });
  * touching: c's fingertip is on a key (its touch ring shows).
  */
 export function aimOwner(c, p, s, touching = false) {
@@ -45,7 +51,39 @@ export function aimOwner(c, p, s, touching = false) {
 	if (touching) return 'key';
 	if (s.keys && s.keys.wearer !== c && s.keys.near(p, NEAR)) return 'hand keys';
 	if (s.doors?.near(p, NEAR)) return 'key';
-	if (s.tools?.some((t) => t.distanceTo(p) < NEAR)) return 'fan';
 	if (s.model && s.model.distanceToPoint(p) < NEAR) return 'model';
 	return null;
+}
+
+/**
+ * The fist guard (ladder rule 5, the Designer, 28 Nov): a bare hand closing on
+ * a tool passes through a pinch, so a pinch within OWNER.NEAR of a waiting
+ * tool starts an aim only after GUARD.HOLD more (0.25 s held in all: the
+ * pinch's own 0.1 s plus the closed hand's 0.15 s), and is dropped, with no
+ * arc, if the hand starts closing meanwhile. Elsewhere a pinch aims at once.
+ *
+ * rec: this hand's record ({ wait: null | seconds waited }); events: this
+ * frame's gesture events (an array, edited in place: a guarded 'pinch' leaves,
+ * and comes back once due); near: the pinch is within NEAR of a waiting tool;
+ * closing: three fingertips under GESTURE.FIST_ON. Returns what happened this
+ * frame: 'held', 'released' (the pinch let through, late), 'closed' (dropped:
+ * the hand closed), 'opened' (dropped: let go, turned to the eyes or lost
+ * first), or null (no pinch waiting). Pure.
+ */
+export const GUARD = { HOLD: 0.15 };
+export function fistGuard(rec, events, near, closing, dt) {
+	if (rec.wait === null) {
+		const at = events.findIndex((e) => e.type === 'pinch');
+		if (at < 0 || !near) return null;
+		events.splice(at, 1);
+		rec.wait = 0;
+		if (!events.some((e) => e.type === 'fist') && !closing) return 'held';
+	}
+	if (events.some((e) => e.type === 'pinchEnd' || e.type === 'open' || e.type === 'lost')) { rec.wait = null; return 'opened'; }
+	if (closing || events.some((e) => e.type === 'fist')) { rec.wait = null; return 'closed'; }
+	rec.wait += dt;
+	if (rec.wait < GUARD.HOLD - 1e-9) return 'held';
+	rec.wait = null;
+	events.push({ type: 'pinch' });
+	return 'released';
 }

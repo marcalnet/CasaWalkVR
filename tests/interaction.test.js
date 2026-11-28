@@ -90,7 +90,7 @@ test('every invariant (§14): a snapshot that keeps it, and one that breaks it',
 		I2: { placed: [{ what: 'the card', d: 0.2, deg: 0, held: false, fixed: true }] },
 		I3: { tools: [{ name: 'meter', slot: true, hand: true }] },
 		I4: { hands: [hand({ atOnce: 'holding and grabbing at once' })] },
-		I5: { fan: { shown: true, area: 'right', mainSide: 'right' } },
+		I5: { fan: { shown: true, resting: true, area: 'right', mainSide: 'right' } },
 		I9: { phase: 'moving', hands: [hand({ state: 'aiming', began: 'aiming' })] },
 		I11: { placed: [{ what: 'the card', d: 0.6, deg: 25, held: false, fixed: true }] },
 		I12: { card: { moved: 0.05, free: true } },
@@ -103,6 +103,9 @@ test('every invariant (§14): a snapshot that keeps it, and one that breaks it',
 	assert.deepEqual(Object.keys(bad).sort(), Object.keys(INVARIANTS).sort(), 'a breaking snapshot for every invariant');
 	for (const [id, change] of Object.entries(bad)) assert.deepEqual(breaches({ ...good, ...change }).map((b) => b.id), [id], `${id} breaks alone`);
 	assert.deepEqual(breaches({ ...good, card: { moved: 0.05, free: false } }), [], 'I12: the card follows a switch or a recentre');
+	assert.deepEqual(breaches({ ...good, fan: { shown: true, resting: false, area: 'right', mainSide: 'right' } }), [], 'I5: tools on their way (gliding or flying) are not resting');
+	assert.deepEqual(breaches({ ...good, phase: 'switch', fan: { shown: true, resting: true, area: 'right', mainSide: 'right' } }), [], 'I5: in the main-hand switch the main side changes at the press, the tools fly after it');
+	assert.deepEqual(breaches({ ...good, fan: { shown: true, resting: true, carried: true, area: 'right', mainSide: 'right' } }), [], 'I5: over the tool hand, held out to the reaching main hand (the reach lock)');
 	assert.deepEqual(breaches({ ...good, hands: [hand({ state: 'absent', drawnFor: 0.2 })] }), [], 'I1: a lost hand may fade out');
 	assert.deepEqual(breaches({ ...good, placed: [{ what: 'the meter', d: 0.1, deg: 0, held: true, fixed: false }] }), [], 'I2: a held tool may come to the eye');
 	assert.deepEqual(breaches({ ...good, phase: 'moving', placed: [{ what: 'the in key', d: 0.5, deg: -65, held: false, fixed: true }] }), [], 'I11: Walk in\'s zoom carries the doors with the plinth (nothing takes a press in a move)');

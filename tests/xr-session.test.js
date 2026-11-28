@@ -1538,6 +1538,7 @@ test('the tool fan: floats over the tracked left hand, wherever it is; the right
 	assert.equal(x.tools.held?.tool.name, 'marker', 'taking another swaps them');
 	assert.equal(fan.slots.find((s) => s.name === 'meter').held, false, 'the meter is back in its place');
 	// The street camera (milestone D): taken like the others; its trigger is the shutter.
+	for (let i = 0; i < 30; i++) frame(); // (the meter glides home first: while one glides, a grip takes nothing, C5.3)
 	tipTo('camera'); frame(); frame();
 	press('right', 'grip'); frame(); press('right', 'grip', false); frame();
 	assert.equal(x.tools.held?.tool.name, 'camera', 'the camera is taken too');
@@ -2982,7 +2983,7 @@ test('the fan\'s claim follows the selection (the Tester\'s finding on C5): the 
 	let seen = false;
 	for (let i = 0; i < Math.ceil(SPIN.switchAfter * 72); i++) {
 		tipAt('marker'); frame();
-		if (fan.hot?.name === 'marker' && fan.selected?.slot.name === 'camera') { seen = true; assert.equal(R.claim.grip, 'tool', 'the tip on the marker, the camera still selected: the grip is the fan\'s'); }
+		if (fan.hot?.name === 'marker' && fan.selected?.slot.name === 'camera') { seen = true; assert.equal(R.claim.grip, 'fan', 'the tip on the marker, the camera still selected: the grip is the fan\'s'); }
 	}
 	assert.ok(seen, 'the moment the selection catches up was seen');
 });
@@ -3011,11 +3012,11 @@ test('the spin\'s rules (build 247\'s C5, the user\'s): at the scale model and i
 	assert.ok(fan.mode === 'home' && fan.selected?.slot.name === 'camera' && slot('camera').spin.angle > 0, 'the scale model, tools on the left: the camera turns');
 	// A frozen main hand never counts (the still-hand rule): the rule itself.
 	assert.equal(fan.selectRule({ touch: { tracked: false } }, null), false, 'a hand not really tracked: no selection');
-	// The tools waiting at the centre or the right edge: no spin.
+	// The tools waiting at the centre's edge: the same selection, silent (C5.3): nothing turns.
 	L.grip.position.set(0.05, 1.2, -0.4); // (the left hand over the middle: the tools wait at the edge)
 	for (let i = 0; i < 80; i++) frame();
 	hold('meter', new THREE.Vector3(0, 0.08, 0), 20);
-	assert.ok(fan.mode === 'edge' && !fan.selected, `the tools at the edge (${fan.mode}): nothing selected, nothing turns`);
+	assert.ok(fan.mode === 'edge' && fan.selected?.slot.name === 'meter' && slot('meter').spin.angle === 0, `the tools at the edge (${fan.mode}): the meter selected (${fan.selected?.slot.name}), silent: it doesn't turn`);
 	for (let i = 0; i < 72 * 2.1; i++) frame();
 	assert.ok(fan.slots.every((s) => s.spin.angle === 0), 'and the camera\'s turn finished meanwhile');
 	leftHome(); away();
@@ -3051,6 +3052,166 @@ test('the spin\'s rules (build 247\'s C5, the user\'s): at the scale model and i
 	for (let i = 0; i < 80; i++) frame();
 	hold('marker', new THREE.Vector3(0, 0.08, 0), 20);
 	assert.ok(x.mode === 'walk' && fan.mode === 'home' && fan.selected?.slot.name === 'marker' && slot('marker').spin.angle > 0, `inside, tools on the left: the marker turns (${x.mode}, ${fan.mode})`);
+});
+
+test('C5.3 (the user approved, 28 Nov): at the centre\'s edge a grip takes the selected tool only; while the tools fly or one glides home, or with the card open, nothing is selected and a grip is spent', async () => {
+	const { x, press, frame, hands } = await setup();
+	const fan = x.fan, L = hands.left, R = hands.right;
+	L.grip.visible = R.grip.visible = true;
+	const slot = (name) => fan.slots.find((s) => s.name === name);
+	const tipAt = (name, off) => {
+		const at = fan.restWorld(fan.slots.indexOf(slot(name))).add(off);
+		R.grip.rotation.set(0, 0, 0); R.grip.updateMatrixWorld(true);
+		R.grip.position.add(x.rig.worldToLocal(at.clone()).sub(x.rig.worldToLocal(R.touch.tip.clone())));
+		R.ray.position.copy(R.grip.position);
+	};
+	const hold = (name, off, n) => { for (let i = 0; i < n; i++) { tipAt(name, off); frame(); } };
+	const grip = () => { press('right', 'grip'); frame(); press('right', 'grip', false); frame(); };
+	const away = () => { R.grip.position.set(0.4, 0.8, 0.1); R.ray.position.copy(R.grip.position); };
+	const atEdge = () => { L.grip.position.set(0.05, 1.2, -0.4); };
+	const leftHome = () => { L.grip.position.set(-0.45, 1.2, -0.3); };
+	leftHome(); away();
+	for (let i = 0; i < 60; i++) frame();
+	// At the edge, at rest: the meter selected, silently; a grip at it takes it.
+	atEdge();
+	for (let i = 0; i < 80; i++) frame();
+	assert.ok(fan.mode === 'edge' && fan.still, 'the tools wait, still, at the centre\'s edge');
+	hold('meter', new THREE.Vector3(0, 0.01, 0), 16);
+	assert.equal(fan.selected?.slot.name, 'meter');
+	grip();
+	assert.equal(x.tools.held?.tool.name, 'meter', 'the grip took the selected tool at the edge');
+	assert.deepEqual(fan.takes.at(-1), { ...fan.takes.at(-1), name: 'meter', selected: 'meter', still: true, mode: 'edge' }, 'counted as a take of the selected tool, the tools still');
+	x.tools.putBack(); away();
+	for (let i = 0; i < 40; i++) frame();
+	// Flying home from the edge: nothing selected; a grip on a tool takes nothing, never the model, and stays spent.
+	leftHome(); frame();
+	let n = 0;
+	for (; n < 40 && fan.still; n++) frame(); // (the glide home has begun)
+	tipAt('camera', new THREE.Vector3(0, 0.01, 0)); frame();
+	assert.ok(!fan.still && !fan.selected, `flying: nothing selected (still ${fan.still}, ${fan.selected?.slot.name})`);
+	const takes = fan.takes.length;
+	press('right', 'grip'); frame();
+	assert.ok(!x.tools.held && !x.modes.dollhouse.grab, 'a grip while they fly takes nothing, and never the model');
+	for (let i = 0; i < 80; i++) { tipAt('camera', new THREE.Vector3(0, 0.01, 0)); frame(); } // (held through the glide: they come to rest under it)
+	assert.ok(fan.still && !x.tools.held && fan.takes.length === takes, 'the grip held through the glide is spent: it takes nothing once they rest');
+	press('right', 'grip', false); frame();
+	grip();
+	assert.equal(x.tools.held?.tool.name, 'camera', 'let go and grip again: it takes the selected tool');
+	// A tool gliding home: nothing selected, a grip takes nothing.
+	x.tools.putBack(); frame();
+	assert.ok(fan.slots.some((s) => s.glide) && !fan.selected && !fan.mayTake(), 'a tool gliding home: no selection, no take');
+	away();
+	for (let i = 0; i < 40; i++) frame();
+	// With the Settings card open, the card owns both hands (§12.2): no selection.
+	x.ui.openMenu();
+	for (let i = 0; i < 10; i++) frame();
+	assert.ok(x.boardOpen, 'the card is open');
+	hold('meter', new THREE.Vector3(0, 0.01, 0), 16);
+	assert.ok(!fan.selected && !fan.mayTake(), 'the card open: nothing selected');
+	x.ui.closeMenu();
+});
+
+test('I5\'s reach lock (the Designer, 28 Nov): the tool hand held out in the main hand\'s area keeps its tools while the main hand reaches for them; once the reach ends, or the hand turns to the card, they go to the centre\'s edge; inside, waiting tools stay under a reaching hand as the body turns', async () => {
+	const { InteractionCheck } = await import('../js/interaction-check.js');
+	const { x, frame, hands, go } = await setup();
+	x.rules = new InteractionCheck(x);
+	const fan = x.fan, L = hands.left, R = hands.right;
+	L.grip.visible = R.grip.visible = true;
+	const right = (p) => { R.grip.rotation.set(0, 0, 0); R.grip.position.copy(p); R.ray.position.copy(p); };
+	L.grip.position.set(-0.45, 1.2, -0.3); right(new THREE.Vector3(-0.6, 0.8, 0.2));
+	for (let i = 0; i < 60; i++) frame();
+	const i5 = () => x.rules.breaches.filter((b) => b.id === 'I5').length;
+	// The main hand reaches for the tools over the left hand, then the left hand comes across into the right area.
+	const near = () => { const at = x.rig.worldToLocal(fan.group.getWorldPosition(new THREE.Vector3())); right(at.add(new THREE.Vector3(0.05, -0.08, 0.1))); };
+	near();
+	for (let i = 0; i < 10; i++) { near(); frame(); }
+	assert.ok(fan.reach && fan.mode === 'home', 'the main hand within reach, the tools at home');
+	for (let k = 1; k <= 30; k++) { L.grip.position.set(-0.45 + k * 0.033, 1.2, -0.3 + k * 0.002); near(); frame(); }
+	for (let i = 0; i < 30; i++) { near(); frame(); }
+	const li = x.input.controllers.indexOf(L);
+	assert.equal(x.areas.hands[li], 'right', 'the left hand is in the right area');
+	assert.ok(fan.reach && fan.mode === 'home' && fan.rested, 'held out to the reaching hand: the tools stay over it (no slide)');
+	assert.equal(x.rules.areaAt(fan.group.getWorldPosition(new THREE.Vector3()), x.headWorld()), 'right', 'the tools rest in the right area');
+	assert.equal(i5(), 0, 'I5: carried over the tool hand under the reach lock is allowed');
+	// The main hand leaves the reach: the usual rule, they wait at the centre's edge.
+	right(new THREE.Vector3(-0.6, 0.8, 0.2));
+	for (let i = 0; i < 120; i++) frame();
+	assert.ok(!fan.reach && fan.mode === 'edge' && fan.rested, `the reach over: waiting at the centre's edge (${fan.mode}, rested ${fan.rested})`);
+	const areaNow = () => x.rules.areaAt(fan.group.getWorldPosition(new THREE.Vector3()), x.headWorld());
+	assert.notEqual(areaNow(), 'right', 'not in the main hand\'s area');
+	// Held out again, then the hand turns to the Settings card while still within reach: it isn't reaching, the lock lets go.
+	L.grip.position.set(-0.45, 1.2, -0.3);
+	for (let i = 0; i < 60; i++) frame();
+	for (let i = 0; i < 10; i++) { near(); frame(); }
+	for (let k = 1; k <= 30; k++) { L.grip.position.set(-0.45 + k * 0.033, 1.2, -0.3 + k * 0.002); near(); frame(); }
+	assert.ok(fan.lock && fan.mode === 'home' && areaNow() === 'right', 'held out again under the lock');
+	const at = R.grip.position.clone();
+	x.ui.openMenu();
+	right(at); frame();
+	assert.ok(fan.reach && !fan.lock, 'the card open, the hand still within reach: the lock lets go');
+	for (let i = 0; i < 120; i++) { right(at); frame(); }
+	assert.ok(fan.mode === 'edge' && fan.rested && areaNow() !== 'right', `the tools at the centre's edge (${fan.mode}, ${areaNow()})`);
+	x.ui.closeMenu();
+	right(new THREE.Vector3(-0.6, 0.8, 0.2)); L.grip.position.set(-0.45, 1.2, -0.3);
+	for (let i = 0; i < 60; i++) frame();
+	assert.equal(i5(), 0, 'I5 never broke at the scale model');
+	// Inside: the tools wait at the centre's edge, the main hand reaches, the body turns left: they stay under the hand.
+	go('in');
+	L.grip.position.set(0.0, 1.2, -0.4); // (the left hand in the middle: the tools wait at the edge)
+	for (let i = 0; i < 120; i++) frame();
+	assert.ok(fan.mode === 'edge' && fan.rested, 'inside, waiting at the centre\'s edge');
+	for (let i = 0; i < 10; i++) { near(); frame(); }
+	const held = fan.group.getWorldPosition(new THREE.Vector3()), hand = R.grip.position.clone();
+	for (let k = 1; k <= 60; k++) { x.camera.rotation.set(0, k * 0.02, 0); x.camera.updateMatrix(); right(hand); frame(); } // (the head turns 69° left; the body follows)
+	for (let i = 0; i < 90; i++) { right(hand); frame(); }
+	assert.ok(fan.lock && fan.group.getWorldPosition(new THREE.Vector3()).distanceTo(held) < 0.01, `under the reaching hand they stay put (lock ${fan.lock})`);
+	assert.equal(areaNow(), 'right', 'the body turned: they are in the right area now');
+	assert.equal(i5(), 0, 'I5: allowed while the lock holds');
+	right(new THREE.Vector3(-0.6, 0.8, 0.2));
+	for (let i = 0; i < 120; i++) frame();
+	assert.ok(!fan.lock && fan.mode === 'edge' && fan.rested && areaNow() !== 'right', `the reach over: back to the centre's edge (${fan.mode}, ${areaNow()})`);
+	assert.equal(i5(), 0, 'I5 never broke');
+	x.camera.rotation.set(0, 0, 0); x.camera.updateMatrix();
+});
+
+test('selecting before pointing (the Designer, 28 Nov): while a controller\'s tip selects a tool, its laser stands aside (no beam, no hover, the trigger presses nothing) and a grip takes the tool; the tip moved away, the laser and its hover come back', async () => {
+	const { x, press, frame, hands } = await setup();
+	const d = x.modes.dollhouse, fan = x.fan, L = hands.left, R = hands.right;
+	L.grip.visible = R.grip.visible = true;
+	L.grip.position.set(-0.45, 1.2, -0.3);
+	const slot = (name) => fan.slots.find((s) => s.name === name);
+	const door = d.doors.keys.get('in');
+	// The tip at the tool (grip), the laser from there through Walk in → (ray), as a controller held at the tools may point.
+	const place = (tipAt) => {
+		R.grip.rotation.set(0, 0, 0); R.grip.updateMatrixWorld(true);
+		R.grip.position.add(x.rig.worldToLocal(tipAt.clone()).sub(x.rig.worldToLocal(R.touch.tip.clone())));
+		x.scene.updateMatrixWorld(true);
+		const from = R.touch.tip.clone(), at = door.face.getWorldPosition(new THREE.Vector3());
+		R.ray.position.copy(x.rig.worldToLocal(from.clone()));
+		R.ray.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, -1), at.clone().sub(from).normalize());
+	};
+	for (let i = 0; i < 60; i++) frame();
+	const camAt = () => fan.restWorld(fan.slots.indexOf(slot('camera'))).add(new THREE.Vector3(0, 0.01, 0));
+	for (let i = 0; i < 30; i++) { place(camAt()); frame(); }
+	assert.equal(fan.selected?.slot.name, 'camera', 'the tip selects the camera');
+	assert.ok(!R.line.visible && !d.doors.hover?.[R.index]?.k, `the laser stands aside: no beam (${R.line.visible}), no hover on the door it crosses (${d.doors.hover?.[R.index]?.k?.slot})`);
+	assert.equal(R.claim.trigger, 'fan', 'its trigger is the fan\'s while it selects');
+	press('right', 'trigger'); for (let i = 0; i < 5; i++) { place(camAt()); frame(); } press('right', 'trigger', false); for (let i = 0; i < 5; i++) { place(camAt()); frame(); }
+	assert.ok(x.mode === 'dollhouse' && !x.layerFx, 'the trigger presses nothing: no Walk in');
+	press('right', 'grip'); frame(); press('right', 'grip', false); frame();
+	assert.equal(x.tools.held?.tool.name, 'camera', 'the grip takes the selected tool');
+	x.tools.putBack();
+	for (let i = 0; i < 40; i++) frame();
+	// The tip moves away (past the selection's let-go), the laser still on the door: the beam and the hover come back.
+	const away = camAt().add(new THREE.Vector3(0.25, -0.15, 0.1));
+	for (let i = 0; i < 30; i++) { place(away); frame(); }
+	assert.ok(!fan.selected && R.line.visible && d.doors.hover?.[R.index]?.k === door, `away from the tools: the laser is back on the door (${R.line.visible}, ${d.doors.hover?.[R.index]?.k?.slot})`);
+	// A trigger already held on the door when the selection begins keeps it: no press lost or invented.
+	press('right', 'trigger'); frame();
+	for (let i = 0; i < 20; i++) { place(camAt()); frame(); }
+	assert.ok(fan.selected && R.claim.trigger !== 'fan', 'held from before the selection: the door keeps the trigger');
+	press('right', 'trigger', false); frame(); frame();
+	assert.ok(R.claim.trigger === 'fan' || x.layerFx, 'let go: the laser stands aside from then on (or the door took its press)');
 });
 
 test('debugging aids (the architecture re-score, 27 Nov): ?log notes who owns a button, a hand\'s area and the hand\'s keys as they change, and warnings; ?hands shows a controller\'s owners and the keys\' state; ?off= switches one feature off', async () => {
@@ -3206,13 +3367,14 @@ test('the rulebook\'s watch, the Tester\'s review of steps 2-3: the log keeps th
 		// The session's first frame: the watch runs before the log's update(); its lines (S1's moment) stay, the last session's go.
 		frame();
 		assert.ok(!x.devLog.all.includes('a line from the last session') && x.devLog.all.some((l) => /absent → arriving/.test(l)), `the first frame kept:\n${x.devLog.all.join('\n')}`);
-		// §4's ladder: the laser on a key or the card (rung 4) before a selected tool (5) before the laser on the model (6).
+		// §4's ladder, with selecting before pointing (the Designer, 28 Nov: while a controller's tip selects a tool its laser stands
+		// aside): a selected tool before the laser on a key or the card (rung 4) or on the model (6).
 		const d = x.modes.dollhouse, R = hands.right;
 		x.fan.selected = { slot: x.fan.slots[0], rival: null, since: 0 }; const was = x.fan.hands; x.fan.hands = () => ({ take: R });
 		d.markers[R.index] = Object.assign(d.markers[R.index] ?? {}, { visible: true });
 		assert.deepEqual(x.rules.seen(R).doing.filter((s) => s === 'selecting' || s === 'pointing'), ['selecting', 'pointing'], 'a tool in reach ranks over the laser on a room');
 		R.claim.trigger = 'ui';
-		assert.deepEqual(x.rules.seen(R).doing.filter((s) => s === 'selecting' || s === 'pointing'), ['pointing', 'selecting'], 'the laser on a key or the card ranks over a tool in reach');
+		assert.deepEqual(x.rules.seen(R).doing.filter((s) => s === 'selecting' || s === 'pointing'), ['selecting', 'pointing'], 'a tool selected ranks over the laser on a key or the card too');
 		R.claim.trigger = null; d.markers[R.index].visible = false; x.fan.selected = null; x.fan.hands = was;
 		// A breach says where it came from (the emulator's step, the head, the hands, the tools), and its log line names its clock.
 		globalThis.__step = 'the test\'s step';

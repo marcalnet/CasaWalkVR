@@ -28,7 +28,7 @@ import { handAimRay, momentBefore } from './gestures.js';
 import { hotspots, snapTo, HOTSPOT } from './hotspots.js';
 import { Label } from './panel.js';
 import { nearestRoom, roomLanding, alongAxis } from './rooms.js';
-import { holdsTool } from './interaction.js'; // (the gate: who owns a button this frame)
+import { laserYields } from './interaction.js'; // (the gate: who owns a button this frame)
 
 const WALK_SPEED = 0.75; // m/s at full stick
 const WALL_TOO_NEAR = 0.6; // a wall the arc meets this close to you (m, horizontally): red, nothing happens
@@ -410,7 +410,7 @@ export class Walk {
 		// Lasers only show while the wing is open or one points at a key (never
 		// on a hand holding a tool).
 		for (const c of input.active()) {
-			const show = c.claim.trigger === 'ui' || (xr.boardOpen && !holdsTool(c));
+			const show = c.claim.trigger === 'ui' || (xr.boardOpen && !laserYields(c));
 			input.setLaser(c, show);
 			if (!show) input.showHit(c, null);
 		}

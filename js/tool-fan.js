@@ -30,6 +30,12 @@
 // its turn at 180°/s, the same way round, easing out (about 2 s at most).
 // Nothing turns while a tool glides home. No sound, no haptics; what a touch
 // or a fist hits is the tool's resting place, never its turning shape.
+// C5.3 (the user approved, 28 Nov): waiting at the centre's edge, the same
+// selection, silent (no spin), and a grip takes the selected tool only. While
+// the tools fly (home ↔ edge, the main-hand switch) or one glides home, and
+// in a move, the pause or with the Settings card open, nothing is selected
+// and a grip on a tool takes nothing: it is spent (never the model either),
+// and never takes a tool that comes to rest under it later.
 //
 // Keeping the two wrists apart: while the taking hand is within reach of the
 // tools (fanBusy: the reach, 0.25 m, let go at 0.35 m). (The orb ignored touches then; the keys that replaced it, build 215's C8, never do.)
@@ -47,6 +53,7 @@ import { HOLD, magnetStep, toolPose, Stillness } from './hold.js';
 import { TOOL_OUTLINE } from './theme.js';
 import { TOOL_COLOURS } from './tool-models.js';
 import { bezierThrough, SWITCH } from './hand-switch.js';
+import { claim, ownerOf } from './interaction.js'; // (the gate: who owns a button this frame)
 
 export const ABOVE = 0.15; // the fan's middle, above the fan hand (metres)
 const SPACING = 0.115; // between tools in the arc (the marker and the meter lie across it, 9 and 11 cm long)
@@ -139,6 +146,9 @@ export class ToolFan {
 		xr.scene.add(this.group);
 		xr.hideFromPhotos(this.group, ...this.slots.map((s) => s.object));
 		this.selected = null; // the tool a grip would take (it turns): { slot, rival, since }
+		this.laserOff = null; // (the controller whose laser stands aside while its tip selects a tool: claim())
+		this.takes = []; // (the last takes: { t, name, selected, still, mode, swap }; read by the emulator's zero checks, C5.3)
+		this.taken = { all: 0, wrong: 0 }; // (every take this page, and those of a tool not selected or while the tools moved: C5.3's zero check)
 		this.bob = 0.004; // how far the resting tools bob up and down (m; the emulator's steady runs set 0, so two runs draw the same)
 	}
 
@@ -152,7 +162,14 @@ export class ToolFan {
 		// (As of last frame: what a grip or a closed hand would take (the selected tool within reach, C5), or the tip on a tool
 		// while the selection catches up (up to SPIN.switchAfter): never the model too. The Tester's finding on C5.)
 		const at = this.ruleOn ? (this.wouldTake ?? this.hot) : this.target ?? this.hot;
-		if (at && take?.isController && take.claim.grip === null) take.claim.grip = 'tool';
+		if (at && take?.isController) claim(take, 'grip', 'fan'); // (the gate, js/interaction.js: rung 5, a resting tool within reach; refused if a held tool has it)
+		// While a controller's tip selects a tool (as of last frame), its laser stands aside (the Designer, 28 Nov: selecting comes
+		// before pointing): the fan takes its trigger, so no key, card, room or teleport reads it, and the beam isn't drawn
+		// (laserYields). A trigger already held when the selection begins keeps what it pressed until it is let go.
+		const sel = this.ruleOn && !!this.selected && !!take?.isController;
+		if (!sel) this.laserOff = null;
+		else if (this.laserOff !== take && !take.state.trigger) this.laserOff = take;
+		if (this.laserOff) claim(this.laserOff, 'trigger', 'fan');
 		// (A bare hand closing on a tool takes the tool, never the model too: the tester's finding.)
 		this.fistTaken = at && take?.isHand ? take : null;
 	}
@@ -241,12 +258,17 @@ export class ToolFan {
 		this.wouldTake = null;
 		if (take) {
 			const grab = take.isController ? take.state.down.grip : take.gestures?.some((e) => e.type === 'fist');
-			let aim = take.isHand ? this.target : this.hot;
-			if (rule) aim = this.inReach(take, this.selected?.slot) ? this.selected.slot : null; // (the grip follows the spin: the selected tool once within today's reach, never another; none selected, nothing)
+			const may = this.mayTake(), on = take.isHand ? this.target : this.hot; // (on: the tool the hand is at)
+			let aim = null; // (C5.3: the tools moving, or a phase that forbids it: a grip takes nothing)
+			if (rule) aim = this.inReach(take, this.selected?.slot) ? this.selected.slot : null; // (the grip follows the selection: the selected tool once within today's reach, never another; none selected, nothing)
+			else if (may && held?.c === take) aim = on; // (the hand holding a tool selects nothing: a fist or grip on another tool in the dock swaps)
 			this.wouldTake = aim; // (the fan owns this hand's grip next frame only if it would take: claim())
 			if (grab && aim && (!held || held.c !== take || held.mode !== 'use')) { // (in use mode the held tool owns its hand: js/hold.js)
+				const t = { t: +this.t.toFixed(2), name: aim.name, selected: this.selected?.slot.name ?? null, still: this.still, mode: this.mode, swap: held?.c === take }; // (before this take changes the selection)
+				this.takes.push(t); if (this.takes.length > 20) this.takes.shift();
+				this.taken.all++; if (!t.still || (!t.swap && t.name !== t.selected)) this.taken.wrong++; // (C5.3's zero check: a take of a tool not selected, or while they move)
 				xr.tools.take(aim.tool, take);
-			} else if (grab && held?.c === take && take.isController) {
+			} else if (grab && held?.c === take && take.isController && (may || !on)) { // (a grip on a tool that may not be taken is spent: it puts nothing back either)
 				// A squeeze away from the fan puts the held tool back.
 				xr.tools.putBack();
 			}
@@ -277,13 +299,32 @@ export class ToolFan {
 	}
 
 	/**
-	 * True while a tool may be selected (build 247's C5): the tools resting
-	 * over the fan hand (not waiting at an edge, not flying, none gliding
-	 * home), and the main hand free (holding nothing) and really tracked.
+	 * True while the tools are still where they rest (C5.3): arrived over the
+	 * fan hand or at the centre's edge, not flying (home ↔ edge, the main-hand
+	 * switch), none gliding home.
+	 */
+	get still() {
+		if (!this.rested || this.flight || this.slots.some((s) => s.glide)) return false;
+		return this.mode !== 'home' || !this.gliding; // (home: once the glide there has ended; waiting at the edge they follow the view, at rest within 2 cm)
+	}
+
+	/**
+	 * True while a grip may take a resting tool (C5.3): shown, still, and the
+	 * phase allows it (not in a move or the pause, not under Meta's menu, not
+	 * with the Settings card open: the card owns both hands, §12.2).
+	 */
+	mayTake() {
+		const xr = this.xr;
+		return this.alpha >= 0.5 && this.still && !xr.layerFx && !xr.hidden && !xr.boardOpen;
+	}
+
+	/**
+	 * True while a tool may be selected (build 247's C5, C5.3): mayTake(), and
+	 * the main hand free (holding nothing) and really tracked. At home the
+	 * selected tool spins; at the centre's edge the selection is silent.
 	 */
 	selectRule(take, held) {
-		if (!take?.touch.tracked || this.alpha < 0.5 || this.mode !== 'home' || this.flight || held?.c === take) return false;
-		return !this.slots.some((s) => s.glide);
+		return !!take?.touch.tracked && held?.c !== take && this.mayTake();
 	}
 
 	/** How near the main hand is to slot s's place: its tip, or for a bare hand the nearer of its tip and its palm (a closing hand). */
@@ -332,7 +373,7 @@ export class ToolFan {
 		for (const s of this.slots) {
 			const sp = s.spin;
 			if (s.held) { sp.angle = 0; sp.speed = 0; sp.t = 0; sp.settle = null; continue; }
-			if (this.selected?.slot === s) {
+			if (this.selected?.slot === s && this.mode === 'home') { // (at the centre's edge the selection is silent: no spin, C5.3)
 				sp.settle = null;
 				sp.t += dt;
 				sp.speed = SPIN.speed * Math.min(1, sp.t / SPIN.easeIn);
@@ -356,7 +397,11 @@ export class ToolFan {
 	 * Where the tools go this frame (js/zones.js): home over the fan hand while
 	 * it is in its own area, else waiting at the edge of the centre; the glide
 	 * between on the critically damped spring; within reach of the other hand,
-	 * only the fan hand moves them (no glide starts, waiting they stay put).
+	 * only the fan hand moves them (no glide starts, waiting they stay put):
+	 * the reach lock, which holds only while that hand isn't busy elsewhere
+	 * (not on the card, the main hand's keys or a key; the Designer, 28 Nov):
+	 * then it isn't reaching for them, and they go where they belong. A hand
+	 * holding a tool still holds the lock: it is bringing it back or swapping.
 	 */
 	aim(fan, take, anchor, wrist, head, dt) {
 		const xr = this.xr, areas = xr.areas, side = xr.toolFan === 'right' ? -1 : 1; // (+1: the fan's area is the left)
@@ -366,13 +411,14 @@ export class ToolFan {
 		let near = Infinity;
 		if (take?.touch.tracked) for (const s of this.slots) if (!s.held) near = Math.min(near, s.home.getWorldPosition(this._rp ??= new THREE.Vector3()).distanceTo(take.touch.tip));
 		this.reach = near < (this.reach ? TOOLS.REACH_CLEAR : TOOLS.REACH);
+		this.lock = this.reach && this.mainFree(take); // (the reach lock: I5's one exception)
 		const home = !areas?.centre || area === null || area === own;
-		if (!this.reach) this.mode = home ? 'home' : 'edge';
+		if (!this.lock) this.mode = home ? 'home' : 'edge';
 		this.mode ??= 'home';
 		this.pos ??= anchor.clone(); this.vel ??= new THREE.Vector3();
 		const target = this._tt ??= new THREE.Vector3();
 		if (this.mode === 'home') target.copy(anchor);
-		else if (this.reach) target.copy(this.pos); // (waiting, with a hand reaching for them: they stay put)
+		else if (this.lock) target.copy(this.pos); // (waiting, with a hand reaching for them: they stay put)
 		else edgeSpot(head, areas.centre, side, wrist, target);
 		keepFromEyes(target, head); // (never at the face: pushed out, never hidden)
 		if (this.mode !== this.was) this.gliding = true;
@@ -382,6 +428,19 @@ export class ToolFan {
 			if (this.mode === 'home' && this.pos.distanceTo(target) < 0.01) this.gliding = false;
 		} else { this.pos.copy(target); this.vel.set(0, 0, 0); }
 		this.rested = this.pos.distanceTo(target) < 0.02; // (arrived where it is going, at home or at the edge: the magnet acts only then, js/hold.js)
+	}
+
+	/**
+	 * Whether the main hand may hold the reach lock: tracked, the Settings card
+	 * closed (it owns both hands), not on a key (a fingertip on the main hand's
+	 * keys or the doors, or its trigger the interface's), and no move between
+	 * places. A held tool doesn't end it: the dock (swap, the magnet) is at the
+	 * tools, wherever they wait.
+	 */
+	mainFree(take) {
+		const xr = this.xr;
+		if (!take?.touch.tracked || xr.boardOpen || xr.layerFx) return false;
+		return !xr.handViews?.[take.index]?.near && ownerOf(take, 'trigger') !== 'ui';
 	}
 
 	/** Moves a fan middle outward (along `outward`) until no tool rests within KEYS_CLEAR of the main hand's keys. */
@@ -608,10 +667,11 @@ export class ToolFan {
 		this.alpha = 0;
 		this.group.visible = false;
 		this.hot = this.touched = this.wouldTake = this.selected = null;
+		this.laserOff = null;
 		this.ruleOn = false;
 		this.target = this.mem = null;
 		this.fanBusy = false;
-		this.pos = this.vel = null; this.mode = this.was = null; this.gliding = false; this.rested = false; this.reach = false; this.lost = 0;
+		this.pos = this.vel = null; this.mode = this.was = null; this.gliding = false; this.rested = false; this.reach = this.lock = false; this.lost = 0;
 		for (const sl of this.slots) { sl.yieldK = 0; sl.sightYield = false; sl.sightClear = 0; this.fadeSlot(sl, 0); } // (full size again: C7d)
 	}
 }

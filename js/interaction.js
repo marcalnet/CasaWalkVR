@@ -217,8 +217,14 @@ export function restStep(r, stirred, handIn, now) {
 // makes this the only module that reads it. Sticks are never claimed.
 // ---------------------------------------------------------------------------
 
-/** The owners a button can have (§4's rungs, most binding first), and 'ui' for the parts not yet moved to the gate. */
-export const OWNERS = ['tool', 'ui'];
+/**
+ * The owners a button can have: 'tool' (§4's rung 1, a held tool), 'fan' (rung
+ * 5, a resting tool within reach: a grip there takes it, or is spent; never a
+ * pinch; and a controller's trigger while its tip selects a tool, so its laser
+ * stands aside: laserYields), and
+ * 'ui' for the parts not yet moved to the gate (rungs 2-4 and the pause).
+ */
+export const OWNERS = ['tool', 'fan', 'ui'];
 
 /** Who owns button b of source c this frame ('trigger', 'grip', 'a', 'b', 'stickPress'), or null. */
 export function ownerOf(c, b) { return c.claim?.[b] ?? null; }
@@ -240,6 +246,14 @@ export function claim(c, b, who) {
 
 /** Whether source c holds a tool this frame (§4's rung 1: its trigger is the tool's). */
 export function holdsTool(c) { return ownerOf(c, 'trigger') === 'tool'; }
+
+/**
+ * Whether source c's laser stands aside this frame (not drawn, nothing
+ * hovered): its trigger is a held tool's (rung 1), or the fan's while the
+ * controller's tip selects a tool (rung 5: selecting comes before pointing,
+ * the Designer, 28 Nov).
+ */
+export function laserYields(c) { const o = ownerOf(c, 'trigger'); return o === 'tool' || o === 'fan'; }
 
 // ---------------------------------------------------------------------------
 // Invariants (§14, step 3): what must always be true, each a pure function of
@@ -286,8 +300,12 @@ export const INVARIANTS = {
 	I3: (s) => { const t = s.tools.find((t) => t.slot === t.hand); return t ? `${t.name} ${t.slot ? 'in its slot and in a hand' : 'nowhere'}` : null; },
 	/** I4: each hand holds at most one thing, in exactly one state (the watch's "at once"). */
 	I4: (s) => { const h = s.hands.find((h) => h.atOnce); return h ? `${h.side} ${h.atOnce}` : null; },
-	/** I5: the resting tools never rest in the main hand's area. */
-	I5: (s) => (s.fan?.shown && s.fan.area && s.fan.area === s.fan.mainSide ? `the tools rest in the ${s.fan.area} area` : null),
+	/**
+	 * I5: the resting tools never rest in the main hand's area (resting: arrived where they go, not flying, not in the main-hand
+	 * switch, not left 1 s where the tool hand was lost), except while the reach lock holds (carried: the main hand Free and within
+	 * reach, over the tool hand or still where they waited; the Designer, 28 Nov).
+	 */
+	I5: (s) => (s.fan?.shown && s.fan.resting && !s.fan.carried && s.phase !== 'switch' && s.fan.area && s.fan.area === s.fan.mainSide ? `the tools rest in the ${s.fan.area} area` : null),
 	/** I9: nothing begins that the phase forbids (§12.2: in a move or under Meta's menu, nothing; with the card open, only the card; in the pause, only its practice). */
 	I9: (s) => { const h = s.hands.find((h) => h.began); return h ? `${h.side} ${h.began} began during ${s.phase}` : null; },
 	/**

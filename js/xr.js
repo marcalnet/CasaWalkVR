@@ -55,7 +55,7 @@ import { Portals } from './portal.js';
 import { Pause } from './pause.js';
 import { ToolGlow } from './tool-glow.js';
 import { SessionStore } from './session-store.js';
-import { aimOwner } from './hand-owner.js';
+import { aimOwner, fistGuard, OWNER } from './hand-owner.js';
 import { scaleCentre, walkCentre, followBody, areaOf, bodyAreaOf, sideOf, yawTo, SIGHT } from './zones.js';
 import { takePhoto, photoName, saveFile, INTERFACE_LAYER } from './photo.js';
 import { readSetting, forgetRetired } from './settings.js';
@@ -74,6 +74,7 @@ import { ToolFan } from './tool-fan.js';
 import { Tweens } from './tween.js';
 import { Haptics } from './haptics.js';
 import { Sound } from './sound.js';
+import { GESTURE } from './gestures.js';
 
 // Clip planes for the headset, set explicitly: left alone they come from how
 // the 2D page framed the model, which can clip things held near the face.
@@ -750,6 +751,33 @@ export class XRExperience {
 	}
 
 	/**
+	 * The fist guard (js/hand-owner.js fistGuard; ladder rule 5, the Designer,
+	 * 28 Nov), on each bare hand's events this frame, before anything reads
+	 * them: a pinch within OWNER.NEAR of a waiting tool is held back 0.15 s
+	 * more, and dropped if the hand starts closing. Counted in
+	 * this.guarded (development: the emulator's checks).
+	 */
+	guardPinches(dt) {
+		const fan = this.fan, pts = this._guardPts ??= [];
+		pts.length = 0;
+		if (fan?.group.visible && fan.alpha > 0.5) for (const s of fan.slots) if (!s.held) pts.push(s.home.getWorldPosition(s._guardAt ??= new THREE.Vector3()));
+		this.guards ??= this.input.controllers.map(() => ({ wait: null }));
+		this.guarded ??= { held: 0, released: 0, closed: 0, opened: 0 };
+		for (const c of this.input.controllers) {
+			const rec = this.guards[c.index];
+			if (!c.gesture || !Array.isArray(c.gestures) || Object.isFrozen(c.gestures)) { rec.wait = null; continue; }
+			const shape = c.gesture.shape, at = shape?.pinchAt;
+			const near = !!at && pts.some((p) => p.distanceTo(at) < OWNER.NEAR);
+			let curled = 0;
+			if (shape?.tips) for (const d of shape.tips) if (d < GESTURE.FIST_ON) curled++;
+			const closing = curled >= 3; // (three fingertips near their knuckles: the hand is closing, js/gestures.js)
+			const was = rec.wait, r = fistGuard(rec, c.gestures, near, closing, dt);
+			if (was === null && r) this.guarded.held++; // (every pinch it held back, and below how each ended)
+			if (r && r !== 'held') this.guarded[r]++;
+		}
+	}
+
+	/**
 	 * What can claim a hand this frame (js/hand-owner.js), read once: the held
 	 * tool, an open wing, the main hand's keys, the live doors and levels,
 	 * the tools in the fan, the model. Every place asks the arbiter of the same
@@ -844,6 +872,7 @@ export class XRExperience {
 		this.frameDt = dt;
 		this.input.update(this.camera.matrix); // (also clears every controller's claims; the head pose tells a frozen hand: build 215's A1, A2)
 		this.input.readGestures(dt, this.headWorld(), this.viewYaw()); // bare hands: the teleport gesture, the closed hand (C0.4)
+		this.guardPinches(dt); // (a pinch beside a waiting tool aims only once held 0.25 s, never on the way to a closed hand: ladder rule 5)
 		for (const v of this.handViews) v.near = false; // (a key or the board near a fingertip lights it up again this frame)
 		this.ui.showHandsNote(); // bare hands: "Pick up your controllers" (their pinches are never read)
 		const tools = !isOff('tools'); // (?off=tools: no fan, no held tools: js/dev.js)

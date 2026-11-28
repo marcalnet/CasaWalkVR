@@ -43,9 +43,6 @@ const home = 'examples/example-home.sh3d';
 // remove a line when its step lands.
 const KNOWN = [
 	{ id: 'I2', why: /cm from the eyes/, cause: 'V2: keys or tools 19-29 cm from the eyes (step 7)' },
-	{ id: 'I5', why: /rest in the/, cause: "V3: the tools resting in the main hand's area (step 7(b))" },
-	{ id: 'I13', why: /./, cause: 'V1: a grip takes a tool that is not the selected one (step 7(b))' },
-	{ id: 'I9', why: /selecting began during card/, cause: 'the main hand selects a tool while the Settings card is open: the fan never asks the phase (step 7(b))' },
 	{ id: 'I9', why: /grabbing began during card/, cause: 'the model grab starts while the Settings card is open (step 7(d) or (f))' },
 	{ id: 'I12', why: /the card moved/, phase: 'card', cause: 'the open card moved 6.6 cm just after a fingertip touched it, at the scale model: not yet diagnosed. To reproduce: XR_FUZZ_SEED=2, at 27.5 s of the app\'s time, bare hands, "L free → touching" on the card (step 8)' },
 ];
@@ -262,7 +259,7 @@ try {
 	}
 	const res = await page.evaluate(() => {
 		const x = window.__casawalk.xr, r = x.rules, f = window.__fuzz;
-		return { frames: f.frames, events: f.events, zero: f.zero, breaches: r.breaches.map((b) => ({ t: +b.t.toFixed(2), id: b.id, why: b.why, before: b.before, where: b.where })), broken: [...r.broken], mode: x.mode, clock: x.clock };
+		return { frames: f.frames, events: f.events, zero: f.zero, taken: { ...x.fan.taken, last: x.fan.takes.filter((t) => !t.still || (!t.swap && t.name !== t.selected)).slice(-3) }, breaches: r.breaches.map((b) => ({ t: +b.t.toFixed(2), id: b.id, why: b.why, before: b.before, where: b.where })), broken: [...r.broken], mode: x.mode, clock: x.clock };
 	});
 	await page.screenshot({ path: path.join(out, `fuzz-${SEED}-last.png`) });
 	recs.push(await page.evaluate(() => { const x = window.__casawalk.xr; x.recorder.end(); return x.recorder.result; }));
@@ -272,6 +269,8 @@ try {
 	console.log(`Frame times held (S11): ${JSON.stringify({ ...res.clock, where: undefined })}`);
 	if (res.clock.elsewhere) { console.log(`FAIL: a frame time stepped back outside Enter VR: ${JSON.stringify(res.clock.where)}`); }
 	const zeroBad = res.zero.inertRuns > 0 || res.zero.clearedBad.length > 0;
+	const takeBad = res.taken.wrong > 0 || res.broken.some((l) => /[a-z]+ → holding/.test(l) && !/ {2}I[0-9]+ /.test(l)); // (C5.3: a take of a tool not selected, or while the tools move, or a change into holding the table refuses)
+	console.log(`${takeBad ? 'FAIL' : 'Zero'}: of ${res.taken.all} takes, ${res.taken.wrong} of a tool not selected or while the tools moved${res.taken.last.length ? ` (${JSON.stringify(res.taken.last)})` : ''}; refused changes into holding: ${res.broken.filter((l) => /→ holding/.test(l) && !/ {2}I[0-9]+ /.test(l)).length}`);
 	console.log(`${zeroBad ? 'FAIL' : 'Zero'}: the doors' keys ran during a move or the pause ${res.zero.inertRuns} times; the veil cleared at the scale model ${res.zero.cleared} times, the doors gliding or outside the bands on the first visible frame ${res.zero.clearedBad.length} times${res.zero.clearedBad.length ? ` (at ${res.zero.clearedBad.join(', ')} s)` : ''}`);
 	console.log(`What the input did: ${Object.entries(res.events).sort().map(([k, v]) => `${k} ${v}`).join(', ')}`);
 	const byCause = new Map(); // (a known cause, or the invariant's id for the breaches no known cause fits)
@@ -284,10 +283,10 @@ try {
 	}
 	const refused = res.broken.filter((l) => !/ {2}I[0-9]+ /.test(l));
 	if (refused.length) console.log(`Refused changes (the table's, not invariants): ${refused.length}; first: ${refused.slice(0, 3).join(' | ')}`);
-	if (unknown.length || res.clock.elsewhere || zeroBad) {
+	if (unknown.length || res.clock.elsewhere || zeroBad || takeBad) {
 		const files = recs.map((rec, i) => { const f = path.join(out, `fuzz-${SEED}-${i + 1}.json`); if (rec) fs.writeFileSync(f, JSON.stringify(rec)); return rec ? path.relative(root, f) : null; }).filter(Boolean);
 		fs.writeFileSync(path.join(out, `fuzz-${SEED}-log.txt`), JSON.stringify(res, null, 1));
-		console.log(`FAIL: ${[...unknown, ...(res.clock.elsewhere ? ['S11 clock'] : []), ...(zeroBad ? ['the doors under the veil'] : [])].join(', ')}. Saved ${files.join(', ')} (one per session: node scripts/xr-replay.js <file>) and the log.`);
+		console.log(`FAIL: ${[...unknown, ...(res.clock.elsewhere ? ['S11 clock'] : []), ...(zeroBad ? ['the doors under the veil'] : []), ...(takeBad ? ['C5.3 takes'] : [])].join(', ')}. Saved ${files.join(', ')} (one per session: node scripts/xr-replay.js <file>) and the log.`);
 	} else {
 		console.log(`PASS: no breach beyond the known ones (seed ${SEED}).`);
 		code = 0;

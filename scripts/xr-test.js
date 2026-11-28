@@ -1023,6 +1023,7 @@ check('B closes the board', (await state()).menu === null);
 	await page.evaluate(() => {
 		const x = window.__casawalk.xr;
 		window.__gq = { left: { events: [] }, right: { events: [] } };
+		{ const own = x.aimBlock.bind(x); window.__fanAims = 0; x.aimBlock = (c, p) => { const r = own(c, p); if (r === 'fan') window.__fanAims++; return r; }; } // (rule 5's zero check: the ladder never gives a pinch to the tools)
 		for (const c of x.input.controllers) if (c.gesture) c.gesture.step = () => {
 			const q = window.__gq[c.handedness], w = x.input.joint(c, 'wrist');
 			c.gesture.shape = w ? { pinchAt: w, normal: new (w.constructor)(0, -1, 0), pinch: 0.01 } : null;
@@ -1149,6 +1150,59 @@ check('B closes the board', (await state()).menu === null);
 	const flat = (a, b) => a && b ? +Math.hypot(a[0] - b[0], a[2] - b[2]).toFixed(2) : null;
 	const landed = { jumped: +jumped.toFixed(2), aimedAt: flat(floorAhead, head0), ringFromAim: flat(ring, floorAhead), endFromAim: flat(after.head, floorAhead), endFromRing: flat(after.head, ring) };
 	check('bare hands walking: opening the pinch on blue teleports, to where it aimed', !after.tele && jumped > 0.5 && landed.endFromRing !== null && landed.endFromRing < 0.05 && landed.endFromAim <= HOTSPOT_SNAP, JSON.stringify(landed));
+	{ // Ladder rule 5's fist guard (the Designer, 28 Nov): the tools claim grips and closed hands, never a pinch; a pinch within
+		// 15 cm of a waiting tool aims once held 0.25 s in all, and a hand closing on a tool never shows the arc. (No jump here: each
+		// arc is cancelled by the palm turned to the eyes, so the steady replay's landings stay the baseline's; the original order
+		// above, a pinch 12-13 cm from a waiting tool right after Walk in, is the guarded teleport made.)
+		const guard = async (dist, then) => {
+			const rest = await page.evaluate(() => { const p = window.__device.hands.right.position; return [p.x, p.y, p.z]; });
+			const info = await page.evaluate(({ dist }) => {
+				const x = window.__casawalk.xr, V = x.rig.position.constructor, d = window.__device, f = x.fan;
+				const c = x.input.controllers.find((c) => c.handedness === 'right'), wrist = x.input.joint(c, 'wrist');
+				const tools = f.slots.filter((s) => !s.held).map((s) => s.home.getWorldPosition(new V()));
+				const head = x.headWorld(), a = x.viewAxes();
+				const tool = tools.sort((p, q) => p.distanceTo(head) - q.distanceTo(head))[0]; // (the nearest to the eyes)
+				let to;
+				if (dist === 'grab') { const palm = x.modes.dollhouse.holdPoint(c, new V()); to = tool.clone().sub(palm.sub(wrist)); } // (the palm on the tool)
+				else { // (to the right of the tools and below, `dist` from the nearest of them: the hand pinches beside them)
+					const dir = a.right.clone().multiplyScalar(0.8).add(new V(0, -0.6, 0)).normalize(), mid = tools.reduce((m, t) => m.add(t), new V()).multiplyScalar(1 / tools.length);
+					const gap = (q) => Math.min(...tools.map((t) => t.distanceTo(q)));
+					for (let r = 0; r < 1; r += 0.002) { to = mid.clone().addScaledVector(dir, r); if (gap(to) >= dist) break; }
+				}
+				x.rig.updateMatrixWorld(true);
+				const hp = d.hands.right.position, dev = x.rig.localToWorld(new V(hp.x, hp.y, hp.z)), at = x.rig.worldToLocal(to.clone().sub(wrist.clone().sub(dev)));
+				hp.set(at.x, at.y, at.z);
+				// The arc's delay, in the app's own time, from the frame the pinch arrives (read before the fist guard) to its first frame.
+				const w = window.__arc = { t: 0, pinch: null, at: null, frames: 0 }, walk = x.modes.walk, own = walk.update, read = x.input.readGestures.bind(x.input);
+				walk.update = function (dt) { const r = own.call(this, dt); w.t += dt; if (this.tele) { w.frames++; if (w.at === null && w.pinch !== null) w.at = w.t - w.pinch; } return r; };
+				x.input.readGestures = (...a) => { const r = read(...a); if (w.pinch === null && c.gestures?.some?.((e) => e.type === 'pinch')) w.pinch = w.t + x.frameDt; return r; };
+				return { tool: tool.toArray().map((v) => +v.toFixed(2)) };
+			}, { dist });
+			await frames(6);
+			// (Read back and corrected twice: the tools settle as the hand comes near. The pinch point here is the wrist: __gq.)
+			const gapNow = () => page.evaluate(() => { const x = window.__casawalk.xr, c = x.input.controllers.find((c) => c.handedness === 'right'), V = x.rig.position.constructor; return Math.min(...x.fan.slots.filter((s) => !s.held).map((s) => s.home.getWorldPosition(new V()).distanceTo(x.input.joint(c, 'wrist')))); });
+			if (dist !== 'grab') for (let i = 0; i < 2; i++) {
+				const off = dist - await gapNow();
+				await page.evaluate((off) => { const x = window.__casawalk.xr, a = x.viewAxes(), V = x.rig.position.constructor, hp = window.__device.hands.right.position;
+					const step = x.rig.worldToLocal(x.rig.localToWorld(new V(hp.x, hp.y, hp.z)).addScaledVector(a.right.clone().multiplyScalar(0.8).add(new V(0, -0.6, 0)).normalize(), off)); hp.set(step.x, step.y, step.z); }, off);
+				await frames(6);
+			}
+			const near = +(await gapNow()).toFixed(3);
+			await page.evaluate(() => { const w = window.__arc; w.t = 0; w.pinch = null; w.at = null; w.frames = 0; });
+			await gesture('right', { type: 'pinch' });
+			const out = await then();
+			const arc = await page.evaluate(() => { const x = window.__casawalk.xr, w = window.__arc; delete x.modes.walk.update; delete x.input.readGestures; /* (the wrappers were own properties: their classes' methods again) */ return { at: w.at === null ? null : +w.at.toFixed(3), frames: w.frames, held: x.tools.held ? `${x.tools.held.tool.name}@${x.tools.held.c.handedness}` : null }; });
+			if (arc.held) await page.evaluate(() => window.__casawalk.xr.tools.putBack());
+			await page.evaluate((r) => window.__device.hands.right.position.set(...r), rest); await frames(20);
+			return { near, ...info, ...out, ...arc };
+		};
+		const aimFor = async () => { await page.waitForFunction(() => window.__arc.at !== null || window.__arc.t > 1.5, null, { timeout: 8000, polling: 'raf' }).catch(() => {}); await gesture('right', { type: 'open' }); await frames(4); return {}; };
+		const far = await guard(0.18, aimFor), close = await guard(0.10, aimFor);
+		const grab = await guard('grab', async () => { await frames(3); await gesture('right', { type: 'fist' }); await frames(30); await gesture('right', { type: 'pinchEnd' }, { type: 'fistEnd' }); await frames(4); return {}; });
+		check('rule 5, the fist guard: a pinch 16-20 cm beside the waiting tools aims at once (its arc the frame the pinch arrives)', far.near >= 0.15 && far.near <= 0.2 && far.at === 0, JSON.stringify(far));
+		check('rule 5, the fist guard: a pinch 10 cm from a waiting tool aims once held 0.15 s more (0.25 s in all)', close.near < 0.15 && close.at !== null && close.at >= 0.15 - 1e-3 && close.at < 0.6, JSON.stringify(close));
+		check('rule 5, the fist guard: a bare hand closing on a tool (pinch, then a fist within 0.25 s) takes it with no arc frame', /@right$/.test(grab.held ?? '') && grab.frames === 0, JSON.stringify(grab));
+	}
 	// Turning: a wrist flick while aiming turns 30°; the arc stays. Letting go before blue: nothing.
 	await gesture('right', { type: 'pinch' }); await frames(3);
 	const yaw0 = await page.evaluate(() => window.__casawalk.xr.rig.rotation.y);
@@ -1733,7 +1787,7 @@ const walkUntil = async (pred, arg, timeout = 15000) => {
 			}
 			return at;
 		};
-		const portal = () => page.evaluate(() => { const p = window.__casawalk.xr.portals; const u0 = p.uniforms.cwPortalHand.value, u2 = p.uniforms.cwPortalHand2.value, u = u2.w > u0.w ? u2 : u0; /* each hand its own portal since build 111: whichever slot this one took */ return { r: +u.w.toFixed(3), at: [u.x, u.y, u.z].map((v) => +v.toFixed(2)), touching: p.touching.size, hidden: p.hidden, meshes: p.meshes.length, mode: window.__casawalk.xr.mode, hand2: +p.uniforms.cwPortalHand2.value.w.toFixed(3), who: [...p.touching.keys()].map((c) => c.handedness), block: (() => { const x = window.__casawalk.xr, c = x.input.controllers.find((k) => k.isController && k.handedness === 'right'); return c?.touch.tracked ? x.aimBlock(c, c.touch.tip) : 'untracked'; })() }; });
+		const portal = () => page.evaluate(() => { const p = window.__casawalk.xr.portals; const u0 = p.uniforms.cwPortalHand.value, u2 = p.uniforms.cwPortalHand2.value; /* each hand its own portal since build 111: the slot the right hand took (the resting left controller's tip is at the wall too, and since rule 5 claims no aim near the tools, its own portal opens: §2.5, whatever the hand is doing) */ const mine = p.hands.findIndex((h) => h.c?.handedness === 'right'); if (mine >= 0) window.__portalSlot = mine; const u = window.__portalSlot === undefined ? (u2.w > u0.w ? u2 : u0) : window.__portalSlot ? u2 : u0; return { r: +u.w.toFixed(3), at: [u.x, u.y, u.z].map((v) => +v.toFixed(2)), touching: p.touching.size, hidden: p.hidden, meshes: p.meshes.length, mode: window.__casawalk.xr.mode, hand2: +p.uniforms.cwPortalHand2.value.w.toFixed(3), who: [...p.touching.keys()].map((c) => c.handedness), block: (() => { const x = window.__casawalk.xr, c = x.input.controllers.find((k) => k.isController && k.handedness === 'right'); return c?.touch.tracked ? x.aimBlock(c, c.touch.tip) : 'untracked'; })() }; });
 		await touchWall(0.3); await frames(5); // (the resting controller reaches into the wall this close: away first)
 		const touched = await touchWall(0.02); await frames(30);
 		let pt = await portal();
@@ -2608,15 +2662,25 @@ fs.writeFileSync(path.join(out, `xr-fingerprint-${DEVICE}.json`), JSON.stringify
 }
 { // The rulebook watching (docs/INTERACTION_RULES.md §17, steps 2 and 3): what each hand did, all run long, against its rules and invariants.
 	const broken = await page.evaluate(() => window.__casawalk.xr.rules?.broken ?? null);
-	fs.writeFileSync(path.join(out, `xr-rules-${DEVICE}.json`), JSON.stringify({ broken, breaches: await page.evaluate(() => window.__casawalk.xr.rules?.breaches ?? null) }, null, 1)); // (all of it, to read)
+	fs.writeFileSync(path.join(out, `xr-rules-${DEVICE}.json`), JSON.stringify({ broken, steps: await page.evaluate(() => window.__casawalk.xr.rules?.steps ?? null), breaches: await page.evaluate(() => window.__casawalk.xr.rules?.breaches ?? null) }, null, 1)); // (all of it, to read)
 	check('the rulebook watched the whole run', Array.isArray(broken));
 	{ // S11, time running backwards: a frame time stepped back is held at 0, and only where the clocks meet (Enter VR).
 		const clock = await page.evaluate(() => window.__casawalk.xr.clock);
 		console.log(`CLOCK: frame times held: ${JSON.stringify(clock)}`);
 		check('S11: a frame time never steps back but at Enter VR (the page\'s clock and the session\'s meeting); held at 0 there', clock && clock.elsewhere === 0, JSON.stringify(clock));
 	}
-	for (const [id, what] of [['I11', 'no fixed interface past +10° or −60° (the doors: a re-place never glides through the limit, C7d)'], ['I18', 'no live door or level key, or the Levels title, covered by a full-size resting tool past 0.4 s (C7d)']])
+	for (const [id, what] of [['I5', 'the resting tools never in the main hand\'s area, but held out over the tool hand to the reaching main hand (V3, step 7(b))'], ['I11','no fixed interface past +10° or −60° (the doors: a re-place never glides through the limit, C7d)'], ['I18', 'no live door or level key, or the Levels title, covered by a full-size resting tool past 0.4 s (C7d)']])
 		check(`${id}: ${what}, all run long`, !broken?.some((l) => new RegExp(`\\b${id}\\b`).test(l)), broken?.filter((l) => new RegExp(`\\b${id}\\b`).test(l)).slice(0, 3).join(' | '));
+	{ // C5.3 (step 7(b)): a grip takes the selected tool only, and nothing while the tools move; the watch refuses no change into holding.
+		const taken = await page.evaluate(() => { const f = window.__casawalk.xr.fan; return { ...f.taken, wrong: f.taken.wrong, last: f.takes.filter((t) => !t.still || (!t.swap && t.name !== t.selected)).slice(-3) }; });
+		const into = broken?.filter((l) => /→ holding/.test(l) && !/ {2}I[0-9]+ /.test(l)) ?? [];
+		check('C5.3: every take was of the selected tool (or a swap in the dock), the tools still; no refused change into holding, all run long', taken.all > 0 && taken.wrong === 0 && into.length === 0, JSON.stringify({ ...taken, into: into.slice(0, 3) }));
+	}
+	{ // Rule 5 (the Designer, 28 Nov): no pinch claimed by the tools and left with no action. The ladder never gives a pinch to
+		// the fan, and every pinch the fist guard held ended let through, dropped for a closing hand, or let go first.
+		const g = await page.evaluate(() => { const x = window.__casawalk.xr; return { ...x.guarded, waiting: (x.guards ?? []).filter((r) => r.wait !== null).length, fanAims: window.__fanAims ?? 0 }; });
+		check('rule 5: no pinch claimed by the tools without an action, all run long (the fist guard\'s every hold ended)', g.fanAims === 0 && g.held === g.released + g.closed + g.opened + g.waiting && g.held > 0, JSON.stringify(g));
+	}
 	check('I19 (S11): never a hand model and a controller drawn for the same side, all run long', !broken?.some((l) => /\bI19\b/.test(l)), broken?.filter((l) => /\bI19\b/.test(l)).slice(0, 3).join(' | '));
 	// (A report, not a check, while it only watches (the invariants' breaches too): each finding is a place where today's app and the rulebook differ, for steps 6-7 to settle; all of them in xr-rules-<device>.json.)
 	console.log(`RULEBOOK (watching): ${broken?.length ?? 0} findings${broken?.length ? `: ${[...new Set(broken.map((l) => l.replace(/^[0-9.]+ s  /, '').replace(/[0-9.]+ (s|cm)/g, 'n $1')))].join(' | ')}` : ''}`);

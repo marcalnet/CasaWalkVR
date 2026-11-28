@@ -17,10 +17,10 @@ import * as THREE from 'three';
 import { stepHand, bandOf, shellOf, breaches } from './interaction.js';
 import { aimOwner } from './hand-owner.js';
 import { BUTTONS, buttonChanged } from './xr-input.js';
-import { areaOf, yawTo, bodyAreaOf, sideOf } from './zones.js';
+import { areaOf, yawTo, bodyAreaOf, sideOf, TOOLS } from './zones.js';
 import { Label } from './panel.js';
 
-export const CHECK = { KEEP: 200, LOG: 20000, PROVE_MOVE: 1e-5, BEFORE: 2, LABEL_H: 0.022, ABOVE: 0.2 }; // the disagreements kept; a controller has proved itself once moved this far (m: a bare hand's rule, js/interaction.js STALE.MOVE) or a button changed (§12.1); the state changes kept with a breach (s); the ?rules label's height and its place over the wrist (m)
+export const CHECK = { KEEP: 200, LOG: 20000, PROVE_MOVE: 1e-5, BEFORE: 2, LABEL_H: 0.022, ABOVE: 0.2, LOST_SLACK: 0.1 }; // (LOST_SLACK: s past the tools' lost-hold and fade, I5) the disagreements kept; a controller has proved itself once moved this far (m: a bare hand's rule, js/interaction.js STALE.MOVE) or a button changed (§12.1); the state changes kept with a breach (s); the ?rules label's height and its place over the wrist (m)
 const PAD = { trigger: 0, grip: 1, stickPress: 3, a: 4, b: 5 }; // (the xr-standard gamepad's buttons: js/xr-input.js)
 /** Whether o is really drawn: it and every parent visible. */
 const shown = (o) => { for (let a = o; a; a = a.parent) if (!a.visible) return false; return !!o; };
@@ -30,6 +30,7 @@ export class InteractionCheck {
 	constructor(xr, { labels = false } = {}) {
 		this.xr = xr;
 		this.hands = []; // per input entry: { state, area, band, shell, owner, drawnFor, through }
+		this.steps = []; // (the emulator only: each disagreement with the step it happened in, window.__step)
 		this.broken = []; // every disagreement: "12.3 s  R holding and grabbing at once"
 		this.breaches = []; // every invariant breach in full: { t, id, why, before (the state changes 2 s before) }
 		this.changes = []; // the state changes: { t, line }
@@ -76,10 +77,11 @@ export class InteractionCheck {
 		if (walk?.tele?.c === c || doll?.handAim?.c === c || xr.layerFx?.pause?.aim?.c === c) doing.push('aiming');
 		if (c.isController ? BUTTONS.some((k) => c.mask[k]) : (c.touch.tracked && c.touch.select.blocked) || !!c.gesture?.blocked) doing.push('blocked');
 		if (xr.handViews[c.index]?.near) doing.push('touching');
-		// In §4's ladder order: pointing at a key or the card is rung 4, a tool selected (in reach) rung 5, pointing at the model rung 6.
+		// In §4's ladder order, with selecting before pointing (the Designer, 28 Nov: while a controller's tip selects a tool its
+		// laser stands aside): a tool selected, pointing at a key or the card (rung 4), pointing at the model (rung 6).
+		if (xr.fan?.selected && xr.fan.hands().take === c) doing.push('selecting');
 		const atKey = c.isController && c.claim.trigger === 'ui' && !xr.layerFx; // (in a move the pause claims every trigger as 'ui' so nothing acts: not pointing)
 		if (atKey) doing.push('pointing');
-		if (xr.fan?.selected && xr.fan.hands().take === c) doing.push('selecting');
 		if (!atKey && (doll?.markers[c.index]?.visible || doll?.hover?.c === c)) doing.push('pointing'); // (the laser or aim ray on a room of the model)
 		return { present, fresh, doing, holdsTool: held?.c === c, main: c.handedness === xr.mainHand };
 	}
@@ -199,7 +201,7 @@ export class InteractionCheck {
 		const snap = { phase, veiled: !!xr.veil?.opaque(), hands: this.hands, placed: this.placed(head), covered: null, keyCover: this.keyCover(head), doubled: this.doubled(),
 			pressed: xr.mode === 'dollhouse' && xr.modes.dollhouse.doorPress ? ['doors'] : [], // (I11's press exception: the door and level keys, one group, while a key of theirs is pressed)
 			tools: (fan?.slots ?? []).map((s) => ({ name: s.name, slot: !s.held, hand: xr.tools.held?.tool === s.tool })),
-			fan: fan?.group.visible && fan.alpha > 0.5 ? { shown: true, area: this.areaAt(fan.group.getWorldPosition(this._q), head), mainSide: xr.mainHand } : null,
+			fan: fan?.group.visible && fan.alpha > 0.5 ? { shown: true, resting: !!fan.rested && !fan.flight && !(fan.lost > 0 && fan.lost < TOOLS.LOST_HOLD + TOOLS.LOST_FADE + CHECK.LOST_SLACK), carried: !!fan.lock, area: this.areaAt(fan.group.getWorldPosition(this._q), head), mainSide: xr.mainHand } : null,
 			card: null };
 		// The card at the scale model stays where it was put (I12), but in a switch or when the plinth moves (a recentre).
 		const panel = xr.mode === 'dollhouse' ? xr.ui.menu : null;
@@ -247,7 +249,7 @@ export class InteractionCheck {
 		const xr = this.xr, r = (v) => v ? v.toArray().map((n) => +n.toFixed(3)) : null;
 		const hands = xr.input.controllers.map((c) => { const p = c.isHand ? xr.input.joint(c, 'wrist', new THREE.Vector3()) : c.isController ? c.grip.getWorldPosition(new THREE.Vector3()) : null; return { side: c.handedness ?? null, kind: c.isHand ? 'hand' : c.isController ? 'controller' : null, at: r(p) }; });
 		return { step: globalThis.__step ?? null, mode: xr.mode, phase: this.phase(), head: r(xr.headWorld()), hands,
-			tools: xr.fan?.group.visible ? { at: r(xr.fan.group.getWorldPosition(new THREE.Vector3())), mode: xr.fan.mode ?? null } : null };
+			tools: xr.fan?.group.visible ? { at: r(xr.fan.group.getWorldPosition(new THREE.Vector3())), mode: xr.fan.mode ?? null, rested: !!xr.fan.rested, gliding: !!xr.fan.gliding, flight: !!xr.fan.flight, reach: !!xr.fan.reach, lock: !!xr.fan.lock, still: !!xr.fan.still, lost: +(xr.fan.lost ?? 0).toFixed(2) } : null };
 	}
 
 	/** ?rules: a label over each hand (§16.1): its state (and held tool), area, band, shell, owner. */
@@ -285,6 +287,7 @@ export class InteractionCheck {
 		this.keep(`${this.t.toFixed(3)} s  ${text}`);
 		this.broken.push(line);
 		if (this.broken.length > CHECK.KEEP) this.broken.shift();
+		if (globalThis.__step) { this.steps.push(`${line}  [${globalThis.__step}]`); if (this.steps.length > CHECK.KEEP) this.steps.shift(); } // (the emulator: which step it was, xr-rules-<device>.json)
 		this.count++;
 		this.xr.devLog?.add(`rules: ${text} (frame time ${this.t.toFixed(1)} s)`); // (two clocks, labelled: the log's lines are wall time since Enter VR; the watch's own list and the breaches are frame time, which stops under Meta's menu)
 	}

@@ -55,7 +55,7 @@ Written for a right main hand; with Main hand: Left, everything mirrors.
 |---|---|---|---|
 | **Left** (the tool hand's side) | The tools | The tools rest over the left hand. The main hand may come near, select (the tool spins), take and put back | Nothing covers the tools. The main hand's keys never come here |
 | **Centre** | The scale model (at the plinth) or the view ahead (inside) | Aiming at the model or a room, grabbing the model, pointing, the teleport arc. The tools wait at the centre's left edge when the left hand is here | Keys and cards never cover the model. No tool rests in front of it |
-| **Right** (the main hand's side) | The main hand's keys (← Back, Settings, Skip) and the Settings card | Touching or pointing at those keys and the card | The tools never rest here |
+| **Right** (the main hand's side) | The main hand's keys (← Back, Settings, Skip) and the Settings card | Touching or pointing at those keys and the card | The tools never rest here (but under the reach lock: I5) |
 
 How a hand's area is decided:
 
@@ -175,11 +175,15 @@ When two things could claim the same hand, the first in this order wins:
 2. the open Settings card;
 3. the main hand's keys (only for the other hand);
 4. a key the fingertip is on, or a door or level key the hand points at;
-5. a resting tool within reach;
+5. a resting tool within reach (a grip or a closed hand only: a pinch there is an aim, held 0.25 s, the fist guard below);
 6. the scale model;
 7. otherwise the hand is free to aim or jump.
 
 This is today's order. The rulebook makes it the only order, used by everything (section 11).
+
+**Selecting comes before pointing** (the Designer, 28 Nov). While a controller's tip selects a resting tool, its laser stands aside: no beam, no hover, and its trigger presses no key, card, room or teleport, so a grip there takes the tool wherever the laser happens to rest, and grip and trigger squeezed together never press Walk in → behind the tools. A trigger already held on a key when the selection begins keeps that key until it is let go. When the selection ends, the laser comes back (resting on a key anew before it can press it).
+
+**Nothing on the ladder claims a gesture it then ignores** (the Designer, 28 Nov). The tools (rung 5) claim grips and closed hands, never a pinch: a pinch beside a waiting tool is an aim. A bare hand closing on a tool passes through a pinch, so there the pinch aims only once held 0.25 s in all (the fist guard), and is dropped, with no arc, if the hand starts closing first.
 
 **What changed after build 215:**
 - **Touching a key always wins over the tools near it.** A key hidden behind a resting tool was build 215's orb bug. The fix is a rule: a key that a fingertip touches from the front belongs to that fingertip, whatever is near.
@@ -516,7 +520,7 @@ The recording (section 16.3) has the rest.
 | I2 | Nothing within 0.30 m of the eyes except a held tool (the camera to the eye) and the hand holding it | The face shell |
 | I3 | Each tool is in exactly one of: slot, hand, glide, lost-hold | Ownership |
 | I4 | Each hand holds at most one thing, and is in exactly one state | Ownership |
-| I5 | Resting tools are in the tool hand's area, or at the centre's left edge. Never in the right area, never following the main hand's side | The regression "tools following the user's side" |
+| I5 | Resting tools are in the tool hand's area, or at the centre's left edge. Never in the right area, never following the main hand's side, except while the reach lock holds (the main hand Free and within reach, 0.25 m in / 0.35 m out): over the tool hand, or still where they waited (the tools never slide from under a reaching hand). Once it ends, the usual rule: in the main area they go to the centre's edge. A main hand busy elsewhere (on the card, the main hand's keys or a key) isn't reaching: the lock lets go. A hand holding a tool keeps it (bringing it back, or a swap in the dock) | The regression "tools following the user's side". Resting: arrived where they go (not gliding there, not flying, not in the main-hand switch, whose main side changes at the press, and not left where the tool hand was lost or put down: they stay 1 s, then fade). The reach lock: the Designer, 28 Nov. The tools' lost-hold (1 s, then the fade) is not resting; past it they count again |
 | I6 | A key touched from the front (contact, from hover, within the angle) is owned by that fingertip, whatever tool is within reach | The orb regression |
 | I7 | For each key that takes both, the touch path and the laser path reach the same action | "Pointer fails where touch works" |
 | I8 | A portal never appears in the ladder's answer: a hand in a portal can still aim | "Teleport fails in a portal" |
@@ -551,6 +555,7 @@ All times are seconds; all lengths metres. Most exist today; new ones are marked
 | Touch | 9 mm tip; hover 6 cm; margin 5 mm; click 8 mm; release 15 mm; ≤ 60°; ≤ 1.5 m/s; 0.2 s per key; 0.15 s per panel | `touch.js` |
 | Pinch | On under 2.5 cm, held 0.1 s; off over 4 cm | `gestures.js` |
 | Fist | On under 4.5 cm, held 0.15 s; off over 6 cm | `gestures.js` |
+| The fist guard | A pinch within 15 cm of a waiting tool aims after 0.15 s more (0.25 s held in all); dropped, no arc, if three fingertips come under 4.5 cm (or a closed hand) first | `hand-owner.js` `fistGuard`, `GUARD` (the Designer, 28 Nov) |
 | Tap | Within 0.4 s | `gestures.js` |
 | Early press (new) | A press up to 0.1 s before its state allows it is held, not lost | — |
 | Holds | ← Back 1.0 s; Skip 0.5 s; B / Y 1.0 s | `keys.js`, `xr-ui.js` |

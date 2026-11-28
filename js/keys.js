@@ -132,7 +132,7 @@ export class KeyPad {
 			faces.length = 0;
 			for (const k of keys) if (k.out && k.group.visible) faces.push(k.face);
 			for (const c of input.active()) {
-				if (c === exclude || skip?.(c) || (c.claim.trigger && c.claim.trigger !== own) || !faces.length) { this.armed[c.index] = null; continue; } // (own: a claim this pad's owner made for it, earlier in the frame)
+				if (c === exclude || skip?.(c) || (c.claim.trigger && c.claim.trigger !== own) || !faces.length) { this.armed[c.index] = null; if (this.hover[c.index]) this.hover[c.index].k = null; continue; } // (own: a claim this pad's owner made for it, earlier in the frame. A laser standing aside rests anew when it comes back: a press needs its 0.2 s on the key again)
 				input.setRaycaster(c, xr.raycaster);
 				const hits = this._hits;
 				hits.length = 0;
