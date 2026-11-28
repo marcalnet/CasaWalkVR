@@ -11,7 +11,7 @@ import { UserError, checkDecoders } from './formats.js';
 import { modelStats, applyMaterialPasses } from './optimise.js';
 import { ModelService } from './model-service.js';
 import { DEV } from './dev.js';
-import { showSessionLog, showRecording } from './page/session-log.js';
+import { showSessionLog, showRecording, showReports } from './page/session-log.js';
 import { DEVICE } from './device.js';
 import { SIMPLIFY } from './simplify.js';
 import { workerObjParser } from './obj-worker-client.js';
@@ -117,6 +117,7 @@ const xr = new XRExperience({ renderer, scene, camera, rig, anchor, centerer, li
 	if (failed) setStatus(failed, true);
 	if (DEV.rules) showSessionLog(xr.devLog?.all); // (development: the session's log, to copy into a report)
 	if (DEV.record) showRecording(xr.recorder); // (development: the session's input, to replay in the emulator)
+	if (DEV.record || DEV.rules) showReports(xr.reporter?.reports); // (development: the reports kept in the headset, §16.3b)
 	// Photos taken in VR wait here, to be saved to Downloads.
 	renderPhotos().then(() => {
 		if (!newPhotos) return;

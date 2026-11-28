@@ -184,6 +184,7 @@ test('the main hand\'s keys (build 215, C8): ← Back (round, held 1 s) and Sett
 	assert.deepEqual(Object.fromEntries(Object.entries(doll).map(([k, v]) => [k, [v.id, v.look, v.label, v.caption ?? '', v.hold ?? 0]])), {
 		back: ['back', 'outline', '\u2190 Back', 'Leave VR', BACK_HOLD], settings: ['settings', 'plain', 'Settings', 'and help', 0],
 		skip: ['skipTip', 'plain', 'Skip', '', 0.5], // (only while a move card waits: build 247's C4)
+		report: ['report', 'plain', 'Report', '', 1], // (development only, with ?record or ?rules: §16.3b)
 	});
 	assert.equal(BACK_HOLD, 1);
 	assert.deepEqual([inside.back.id, inside.back.caption, inside.settings.id], ['back', 'Scale model', 'settings'], 'inside: the same two keys');

@@ -87,13 +87,12 @@ export class Recorder {
 	get result() { return this.kept ? (this.decoded ??= this.whole(this.kept)) : undefined; }
 
 	/** The last session's recording as a file, in parts (one string per frame): new Blob(parts()) never builds it as one string. */
-	parts() {
-		const k = this.kept;
-		if (!k) return [];
-		const out = [`{"version":${RECORD.VERSION},"seconds":${k.seconds},"settings":${JSON.stringify(k.settings)},"rules":${JSON.stringify(k.rules)},"frames":[`];
-		k.frames.forEach((f, i) => out.push((i ? ',' : '') + JSON.stringify(unpack(f))));
-		out.push(']}');
-		return out;
+	parts() { return this.kept ? fileParts(this.kept) : []; }
+
+	/** The last `seconds` of this session's input so far, packed (a report's, js/report.js): its frames shared, nothing copied. */
+	last(seconds) {
+		const from = this.t - seconds;
+		return { seconds: r5(Math.min(seconds, this.t)), settings: this.settings ?? {}, rules: null, frames: this.frames.filter((f) => f.at >= from) };
 	}
 
 	/** One frame's input, before anything reads it (js/xr.js update). */
@@ -166,6 +165,14 @@ export class Recorder {
 }
 
 const NO_JOINT = Array(8).fill(NaN);
+
+/** A packed recording ({ seconds, settings, rules, frames }) as a file, in parts: one string per frame. */
+export function fileParts(k) {
+	const out = [`{"version":${RECORD.VERSION},"seconds":${k.seconds},"settings":${JSON.stringify(k.settings)},"rules":${JSON.stringify(k.rules)},"frames":[`];
+	k.frames.forEach((f, i) => out.push((i ? ',' : '') + JSON.stringify(unpack(f))));
+	out.push(']}');
+	return out;
+}
 
 /** A packed frame (Recorder.pack) back as the file's frame: the same numbers, rounded as recorded. */
 export function unpack(p) {

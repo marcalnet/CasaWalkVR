@@ -190,6 +190,7 @@ export function menuAction(xr, target) {
 			break;
 		case 'settings': ui.toggleBoard(); break;
 		case 'skipTip': xr.moveCard?.skip(); break; // (the Skip key over the main hand: a waiting move card, build 247's C4)
+		case 'report': xr.reporter?.request(target.by ? [target.by] : []); break; // (development: the Report key, held 1 s; js/report.js)
 		case 'mainHand': { // (at the scale model, the slow switch: js/hand-switch.js, build 247's B10; none while one is on its way)
 			const main = SETTINGS.mainHand.options.includes(value) ? value : xr.mainHand === 'left' ? 'right' : 'left';
 			if (xr.handSwitch) { if (!xr.handSwitch.start(main)) break; } else { xr.toolFan = main === 'left' ? 'right' : 'left'; ui.wrist.setSide(); }

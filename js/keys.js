@@ -247,7 +247,7 @@ export class KeyPad {
 		k.flash = 0.15;
 		k.ring?.flash();
 		this.feel('press', c, 'click');
-		return { id: k.spec.id };
+		return { id: k.spec.id, by: c }; // (by: the input that pressed it: the report's pulse goes to that hand, js/report.js)
 	}
 
 	/** Forgets every touch in progress (closing, leaving VR): nothing completes. */

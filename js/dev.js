@@ -22,9 +22,14 @@
 //             (as ?log); after leaving VR the session's log on the page, with
 //             Copy and Save (js/page/session-log.js)
 //   ?record   each frame's input kept from Enter VR (poses, buttons, times;
-//             at most 10 minutes), offered as a file on the page after
-//             leaving VR, to replay in the emulator (js/record.js,
+//             at most 10 minutes or 20 MB), offered as a file on the page
+//             after leaving VR, to replay in the emulator (js/record.js,
 //             scripts/xr-replay.js; docs/INTERACTION_RULES.md §16.3)
+//   With ?record or ?rules, the report capture (§16.3b, js/report.js): the
+//             Report key over the main hand's keys, or both thumbsticks,
+//             held 1 s, keep a report (the picture as seen, every layer;
+//             the last minute of input; the rules; the log), listed on the
+//             page after leaving VR, each saved as one zip
 //   ?off=...  one feature (or several, comma-separated) switched off, to ask
 //             "does it still happen without the other?" (OFF below):
 //             tools     the tool fan and the held tools

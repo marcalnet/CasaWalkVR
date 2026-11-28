@@ -88,7 +88,7 @@ test('tweens run on the frame clock, are capped short, and end once', () => {
 });
 
 test('vibration patterns are short and gentle, one per meaning', () => {
-	assert.deepEqual(Object.keys(PATTERNS).sort(), ['click', 'close', 'deny', 'shutter', 'tick']);
+	assert.deepEqual(Object.keys(PATTERNS).sort(), ['click', 'close', 'deny', 'report', 'shutter', 'tick']); // (report: development, js/report.js)
 	for (const [name, pulses] of Object.entries(PATTERNS)) {
 		for (const p of pulses) {
 			assert.ok(p.strength > 0 && p.strength <= 1 && p.ms > 0 && p.ms <= 60 && p.at >= 0 && p.at < 0.3, name);
@@ -126,7 +126,7 @@ test('Haptics plays patterns on the frame clock, and only on controllers that ca
 });
 
 test('sound recipes: short, never clipping, envelopes that start and end silent', () => {
-	assert.deepEqual(Object.keys(RECIPES).sort(), ['aim', 'beep', 'close', 'deny', 'dive', 'grab', 'open', 'portal', 'press', 'release', 'settle', 'shutter', 'squeak', 'step', 'surface', 'tick', 'whoosh']);
+	assert.deepEqual(Object.keys(RECIPES).sort(), ['aim', 'beep', 'close', 'deny', 'dive', 'grab', 'open', 'portal', 'press', 'release', 'report', 'settle', 'shutter', 'squeak', 'step', 'surface', 'tick', 'whoosh']);
 	for (const [name, r] of Object.entries(RECIPES)) {
 		const len = recipeLength(r);
 		const max = name === 'dive' ? 1.7 : FEEDBACK_MAX; // (the dive is as long as the slow growth stepping inside, 1.3 s and the fade)

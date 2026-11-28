@@ -48,6 +48,7 @@ import { FrameStats } from './frame-stats.js';
 import { DevLog } from './dev-log.js';
 import { InteractionCheck } from './interaction-check.js';
 import { Recorder, Player, RECORD } from './record.js';
+import { Reporter } from './report.js';
 import { DEV, isOff } from './dev.js';
 import { attachTransientPointer } from './transient-pointer.js';
 import { SeeThrough, SEE_THROUGH_MAX } from './walls.js';
@@ -131,6 +132,8 @@ export class XRExperience {
 		this.rules = DEV.log || DEV.rules || DEV.record || DEV.test ? new InteractionCheck(this, { labels: DEV.rules }) : null; // (the rulebook watching and its invariants, docs/INTERACTION_RULES.md §17 steps 2-3: development only, it changes nothing)
 		this.recorder = DEV.record || DEV.test ? new Recorder(this) : DEV.rules ? new Recorder(this, { seconds: RECORD.RING }) : null; // (?record: each frame's input, from Enter VR, for the page and the replay, js/record.js; ?rules alone: the last 60 s, for the report)
 		this.player = null; this.replayNext = null; // (a recording played back from the next Enter VR: replay())
+		this.reporter = this.recorder ? new Reporter(this) : null; // (the report capture, §16.3b: the thumbsticks always, js/report.js)
+		this.reportKey = DEV.record || DEV.rules; // (and the Report key over the main hand's keys, with the switch on)
 		// The safety net (js/safety.js): errors show a calm card; repeated ones end the session.
 		this.safety = new SafetyNet({
 			showCard: (ending) => this.ui?.showError(ending),
@@ -304,6 +307,7 @@ export class XRExperience {
 		this.headLive = false; // (the camera still holds the 2D page's view until this session's first viewer pose: takeHead())
 		this.store.start(); // (each Enter VR starts fresh: the headset passes from person to person)
 		this.recorder?.begin(); // (development: ?record, ?rules, ?test)
+		this.reporter?.begin();
 		if (this.replayNext) { this.player = this.replayNext; this.replayNext = null; } // (development: a recording takes the headset's place from this session's first frame)
 		this.personHeight = readSetting('height');
 		this.pause.enter(); // the pause from the first frame: the dark until the room draws smoothly (js/pause.js)
@@ -397,7 +401,7 @@ export class XRExperience {
 	 * was one more line here by hand: the audits' S5, C1, C2.)
 	 */
 	endingParts() {
-		return [this.depth, this.ui, this.pause, this.veil, ...this.handViews, this.readout, this.frameStats, this.devLog, this.recorder, this.rules, this.handSwitch, this.moveCard, this.tools, this.fan, this.glow, this.tweens, this.haptics, this.sound, this.input];
+		return [this.depth, this.ui, this.pause, this.veil, ...this.handViews, this.readout, this.frameStats, this.devLog, this.recorder, this.reporter, this.rules, this.handSwitch, this.moveCard, this.tools, this.fan, this.glow, this.tweens, this.haptics, this.sound, this.input];
 	}
 
 	/**
@@ -807,6 +811,8 @@ export class XRExperience {
 		this.haptics.update(dt);
 		this.sound.update(dt);
 		if (this.photoPending) this.capturePhoto();
+		this.reporter?.update(dt); // (development: both thumbsticks held, §16.3b)
+		if (this.reporter?.pending) this.reporter.capture(); // (this frame, everything moved: js/report.js)
 		this.ui.runPhotoFx(dt);
 		this.rules?.update(dt); // (the rulebook watching: what each hand did this frame, against its rules)
 		this.devLog?.update(); // (last: what changed this frame)

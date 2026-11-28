@@ -564,6 +564,38 @@ const keysSeen = () => page.evaluate(() => {
 	check('the main hand\'s keys float over the right controller, as seen: ← Back, then Settings to its outer side, facing the eyes (build 215, C8)', ks.shown && ks.holder === 'right' && Math.abs(ks.above - 0.15) < 0.02 && ks.outer > 0.03 && ks.facing < 3
 		&& JSON.stringify(ks.ids) === JSON.stringify(['back', 'settings']), JSON.stringify(ks));
 	await shot('hand-keys');
+	{ // The report capture (docs/INTERACTION_RULES.md §16.3b, §17 step 4b; development): both thumbsticks held 1 s keep one report of this
+		// moment, with all four parts; its picture shows what a photo leaves out (the controller and the main hand's keys, here).
+		await button('left', 'thumbstick', 1); await button('right', 'thumbstick', 1);
+		await page.waitForFunction(() => (window.__casawalk.xr.reporter?.reports.length ?? 0) >= 1, null, { timeout: 15000, polling: 'raf' }).catch(() => {});
+		await button('left', 'thumbstick', 0); await button('right', 'thumbstick', 0); await frames(3);
+		const rep = await page.evaluate(async () => {
+			const x = window.__casawalk.xr, r = x.reporter?.reports.at(-1);
+			if (!r) return null;
+			const THREE = await import('three'), { renderView, INTERFACE_LAYER } = await import('/js/photo.js');
+			const pixels = async (src) => { const b = await createImageBitmap(src); const c = document.createElement('canvas'); c.width = b.width; c.height = b.height; const g = c.getContext('2d'); g.drawImage(b, 0, 0); return g.getImageData(0, 0, b.width, b.height); };
+			const { width: W, height: H } = r.view;
+			// The same view without the interface layer: what a photo from the eye would show.
+			const cam = new THREE.PerspectiveCamera(); cam.matrixAutoUpdate = false; cam.matrixWorldAutoUpdate = false;
+			cam.matrixWorld.fromArray(r.view.world); cam.matrixWorldInverse.copy(cam.matrixWorld).invert();
+			cam.projectionMatrix.fromArray(r.view.projection); cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();
+			cam.layers.mask = r.view.layers & ~(1 << INTERFACE_LAYER);
+			x.markInterface(); // (as a photo does first: parts loaded since, the controllers' own models, join the interface layer)
+			const a = await pixels(r.picture), b = await pixels(await renderView(x.renderer, x.scene, cam, W, H));
+			// How much differs round a point, as seen (a 40 px square): the interface drawn there in the report, not in the photo.
+			const differs = (p) => { const n = new THREE.Vector3(...p).applyMatrix4(cam.matrixWorldInverse).applyMatrix4(cam.projectionMatrix);
+				const px = Math.round((n.x + 1) / 2 * W), py = Math.round((1 - n.y) / 2 * H); let d = 0, all = 0;
+				for (let y = py - 20; y < py + 20; y++) for (let xx = px - 20; xx < px + 20; xx++) { if (xx < 0 || y < 0 || xx >= W || y >= H) continue; all++; const i = (y * W + xx) * 4;
+					if (Math.abs(a.data[i] - b.data[i]) + Math.abs(a.data[i + 1] - b.data[i + 1]) + Math.abs(a.data[i + 2] - b.data[i + 2]) > 60) d++; }
+				return all ? +(d / all).toFixed(2) : 0; };
+			const V = x.rig.position.constructor, key = x.ui.wrist.keys.back.group.getWorldPosition(new V()), grip = x.input.hands.right.grip.getWorldPosition(new V());
+			return { parts: { picture: r.picture.size, type: r.picture.type, input: r.input?.frames.length ?? 0, rules: r.rules?.hands?.length ?? 0, log: r.log.length }, size: [W, H],
+				back: differs(key.toArray()), controller: differs(grip.toArray()), reports: x.reporter.reports.length };
+		});
+		check('the report capture (§16.3b, step 4b): both thumbsticks held 1 s keep one report with its picture, input, rules and log',
+			!!rep && rep.reports === 1 && rep.parts.picture > 10000 && rep.parts.type === 'image/png' && rep.parts.input > 10 && rep.parts.rules === 2 && rep.parts.log > 0 && rep.size[0] > 100 && rep.size[1] > 100, JSON.stringify(rep));
+		check('the report\'s picture shows what a photo leaves out: the main hand\'s keys and the controller', !!rep && rep.back > 0.3 && rep.controller > 0.3, JSON.stringify({ back: rep?.back, controller: rep?.controller }));
+	}
 	await restRight(); await restLeft(); await frames(3);
 }
 {

@@ -33,7 +33,6 @@ void main() { gl_FragColor = vec4(toSRGB(texture2D(map, vUv).rgb), 1.0); }`;
  * Call between frames; the renderer's XR state and render target are restored.
  */
 export async function takePhoto(renderer, scene, eye, { width = 1920, height = 1080, fov = 60, near = 0.05, far = 300, quality = 0.92, level = Infinity } = {}) {
-	// The camera: the eye's position, yaw and pitch.
 	const pos = new THREE.Vector3(), quat = new THREE.Quaternion(), scale = new THREE.Vector3();
 	eye.decompose(pos, quat, scale);
 	const e = new THREE.Euler().setFromQuaternion(quat, 'YXZ');
@@ -42,7 +41,17 @@ export async function takePhoto(renderer, scene, eye, { width = 1920, height = 1
 	camera.position.copy(pos);
 	camera.quaternion.setFromEuler(e);
 	camera.updateMatrixWorld(true);
+	const canvas = await renderView(renderer, scene, camera, width, height);
+	return new Promise((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('The photo could not be encoded'))), 'image/jpeg', quality));
+}
 
+/**
+ * Renders `scene` through `camera` (any camera: a photo's, or the headset's
+ * own eye for the report capture, js/report.js) into a canvas width x height,
+ * in sRGB as the headset shows it. Call between frames; the renderer's XR
+ * state and render target are restored.
+ */
+export async function renderView(renderer, scene, camera, width, height) {
 	const ext = renderer.extensions;
 	const halfFloat = ext.has('EXT_color_buffer_half_float') || ext.has('EXT_color_buffer_float');
 	const linear = new THREE.WebGLRenderTarget(width, height, { type: halfFloat ? THREE.HalfFloatType : THREE.UnsignedByteType, samples: 4 });
@@ -57,8 +66,6 @@ export async function takePhoto(renderer, scene, eye, { width = 1920, height = 1
 	const xrEnabled = renderer.xr.enabled, previous = renderer.getRenderTarget();
 	const pixels = new Uint8Array(width * height * 4);
 	try {
-		// While presenting, three.js draws with the headset's camera; switched
-		// off for these two draws, it uses ours.
 		renderer.xr.enabled = false;
 		renderer.setRenderTarget(linear);
 		renderer.clear();
@@ -78,7 +85,6 @@ export async function takePhoto(renderer, scene, eye, { width = 1920, height = 1
 		quad.material.dispose();
 	}
 
-	// WebGL rows run bottom-up: flip them into a 2D canvas, then JPEG.
 	const canvas = document.createElement('canvas');
 	canvas.width = width;
 	canvas.height = height;
@@ -87,7 +93,7 @@ export async function takePhoto(renderer, scene, eye, { width = 1920, height = 1
 	const row = width * 4;
 	for (let y = 0; y < height; y++) image.data.set(pixels.subarray((height - 1 - y) * row, (height - y) * row), y * row);
 	ctx.putImageData(image, 0, 0);
-	return new Promise((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('The photo could not be encoded'))), 'image/jpeg', quality));
+	return canvas;
 }
 
 /**

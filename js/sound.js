@@ -30,6 +30,11 @@ export const RECIPES = {
 		{ tone: 'sine', hz: [180, 90], env: [[0, 0], [0.002, 0.25], [0.05, 0]] },
 		{ at: 0.06, noise: true, band: 3500, q: 1.5, env: [[0, 0], [0.001, 0.3], [0.025, 0]] },
 	] },
+	// A report kept (development, js/report.js): a quiet click like a small camera's, never a flash.
+	report: { layers: [
+		{ noise: true, band: 2500, q: 1.2, env: [[0, 0], [0.001, 0.15], [0.02, 0]] },
+		{ tone: 'sine', hz: [180, 90], env: [[0, 0], [0.002, 0.08], [0.04, 0]] },
+	] },
 	// A felt tip on a surface: soft, high, short.
 	squeak: { layers: [
 		{ noise: true, band: [1800, 2600], q: 4, env: [[0, 0], [0.02, 0.15], [0.1, 0.12], [0.14, 0]] },

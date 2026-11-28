@@ -1,0 +1,82 @@
+// The report capture (js/report.js; docs/INTERACTION_RULES.md §16.3b, §17 step 4b): what Node can check without a GPU.
+// (The picture itself, rendered from the headset's eye with every layer: the emulator, scripts/xr-test.js.)
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { unzipSync, strFromU8 } from 'fflate';
+import { Reporter, REPORT, reportZip, reportName, rulesState } from '../js/report.js';
+import { Recorder } from '../js/record.js';
+
+/** A pretend headset with two controllers (only what the reporter and the recorder read). */
+function fakeXR() {
+	const pad = () => ({ isController: true, lost: false, resting: false, state: { stickPress: false }, handedness: null, claim: {} });
+	const L = Object.assign(pad(), { handedness: 'left' }), R = Object.assign(pad(), { handedness: 'right' });
+	const felt = [], played = [];
+	return { input: { controllers: [L, R] }, haptics: { play: (c, n) => felt.push([c.handedness, n]) }, sound: { play: (n) => played.push(n) }, soundLevel: 'all', felt, played, L, R,
+		rules: null, devLog: null, areas: null, mode: 'dollhouse', mainHand: 'right', fan: null, tools: null, ui: null };
+}
+
+test('the thumbsticks: both pressed in together and held 1 s ask for one report, once per press; one stick, or a shorter hold, never does', () => {
+	const xr = fakeXR(), r = new Reporter(xr), dt = 1 / 72;
+	r.begin();
+	xr.L.state.stickPress = true;
+	for (let i = 0; i < 100; i++) r.update(dt);
+	assert.ok(!r.pending && r.progress === 0, 'one stick pressed: nothing');
+	xr.R.state.stickPress = true;
+	for (let i = 0; i < 60; i++) r.update(dt);
+	assert.ok(!r.pending && r.progress > 0.8 && r.progress < 1, `both, held 0.83 s: the ring fills (${r.progress.toFixed(2)}), no report yet`);
+	xr.R.state.stickPress = false; r.update(dt);
+	assert.ok(r.progress === 0, 'let go early: the ring empties');
+	xr.R.state.stickPress = true;
+	for (let i = 0; i < 73; i++) r.update(dt);
+	assert.deepEqual(r.pending?.map((c) => c.handedness), ['left', 'right'], 'held 1 s: a report, asked by both hands');
+	r.pending = null;
+	for (let i = 0; i < 200; i++) r.update(dt);
+	assert.ok(!r.pending, 'held on: still the one report (let go first)');
+	xr.L.state.stickPress = false; r.update(dt); xr.L.state.stickPress = true;
+	for (let i = 0; i < 73; i++) r.update(dt);
+	assert.ok(r.pending, 'pressed again: another');
+	xr.L.lost = true; r.pending = null; xr.L.state.stickPress = xr.R.state.stickPress = false; r.update(dt); xr.L.state.stickPress = xr.R.state.stickPress = true;
+	for (let i = 0; i < 100; i++) r.update(dt);
+	assert.ok(!r.pending, 'a controller out of sight never presses');
+	assert.equal(REPORT.HOLD, 1);
+});
+
+test('a report\'s zip: picture.png, input.json (the last 60 s of the recording, packed until saved), rules.json, log.txt; named casawalk-report-<date-time>.zip; at most 10 kept', async () => {
+	const xr = fakeXR();
+	// A recording of 90 s of a pretend headset: the report takes its last 60 s.
+	xr.camera = { matrix: { elements: Array.from({ length: 16 }, (_, i) => (i % 5 ? 0 : 1)) } };
+	xr.viewerMatrix = () => null; xr.input = { controllers: [] }; xr.renderer = { xr: {} }; xr.pendingRecentre = false; xr.hidden = false;
+	const rec = new Recorder(xr);
+	rec.begin();
+	for (let i = 0; i < 90 * 10; i++) rec.capture(0.1);
+	const input = rec.last(REPORT.INPUT);
+	assert.ok(input.frames.length === 601 && input.frames[0].at >= 30 - 1e-6 && input.frames[0] === rec.frames.at(-601), 'the last 60 s, its frames the recorder\'s own (nothing copied)');
+	const png = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 1, 2, 3]);
+	const report = { at: new Date(2026, 10, 28, 14, 5, 7), picture: new Blob([png], { type: 'image/png' }), input, rules: { mode: 'dollhouse', hands: [{ side: 'R', state: 'free' }] }, log: ['0.1 s  R absent → arriving', '0.2 s  R arriving → free'] };
+	const files = unzipSync(new Uint8Array(await (await reportZip(report)).arrayBuffer()));
+	assert.deepEqual(Object.keys(files).sort(), ['input.json', 'log.txt', 'picture.png', 'rules.json']);
+	assert.deepEqual([...files['picture.png']], [...png], 'the picture as it was');
+	const back = JSON.parse(strFromU8(files['input.json']));
+	assert.ok(back.version === 1 && back.frames.length === 601 && back.seconds === 60, 'the input: a recording the replay reads (scripts/xr-replay.js)');
+	assert.deepEqual(JSON.parse(strFromU8(files['rules.json'])), report.rules);
+	assert.equal(strFromU8(files['log.txt']), report.log.join('\n'));
+	assert.equal(reportName(report.at), 'casawalk-report-2026-11-28-14-05-07.zip');
+	assert.equal(REPORT.KEEP, 10);
+});
+
+test('the rules\' state in a report: each hand\'s state, area and owner, every tool\'s place, the phase, the last refusals and breaches', () => {
+	const xr = fakeXR();
+	xr.rules = { t: 12.5, phase: () => 'normal', hands: [{ side: 'L', state: 'free', area: 'left', band: 'body', shell: 'touch', owner: null }, { side: 'R', state: 'holding', area: 'right', band: 'body', shell: 'touch', owner: 'tool' }],
+		broken: Array.from({ length: 30 }, (_, i) => `${i} s  something`), breaches: [{ t: 3, id: 'I2', why: 'the marker 21 cm from the eyes', where: { step: 'a step' } }] };
+	const slot = (name, held) => ({ name, held });
+	xr.fan = { slots: [slot('marker', false), slot('camera', true), slot('meter', false)], mode: 'home', gliding: false, flight: null, selected: null };
+	xr.tools = { held: { c: { handedness: 'right' }, mode: 'use' } };
+	xr.ui = { wrist: { group: { visible: true }, mode: 'home', yielded: false, reach: false } };
+	const s = rulesState(xr);
+	assert.equal(s.phase, 'normal');
+	assert.deepEqual(s.hands.map((h) => [h.side, h.state, h.area, h.owner]), [['L', 'free', 'left', null], ['R', 'holding', 'right', 'tool']]);
+	assert.deepEqual(s.tools.map((t) => t.where), ['at home over the fan hand', 'in the right hand (use)', 'at home over the fan hand']);
+	assert.ok(s.refusals.length === 20 && s.refusals[0] === '10 s  something', 'the last 20 refusals');
+	assert.deepEqual(s.breaches, [{ t: 3, id: 'I2', why: 'the marker 21 cm from the eyes', where: { step: 'a step' } }]);
+	assert.ok('keys' in s.ownership, 'who owns what (js/dev-log.js ownership)');
+});
