@@ -63,6 +63,7 @@ How a hand's area is decided:
 |---|---|---|
 | Measured by | The angle from your eyes to the hand | The distance from your body's centre line (a hand is "left" more than 12 cm to the left) |
 | Hysteresis | Entering the centre at its edge, leaving 5° outside it | Entering a side at 12 cm, leaving it inside 8 cm |
+| The centre's width | The model's span plus 5°, 20–40° each side; the doors and the levels stack widen it on their side, never past 47° (build 247's C7b) | ±20° about the body's direction |
 | Height | Doesn't matter | Doesn't matter |
 
 ### 2.2 Above and below
@@ -90,7 +91,7 @@ How a hand's area is decided:
 | The main hand's keys (← Back, Settings, Skip) | Over the main hand, about 0.40–0.60 m | Touch |
 | The Settings card, bare hands | 0.55 m | Touch |
 | The Settings card, controllers | 0.65 m | Touch, past fingertip reach: it works by laser and by a controller's tip (as it does) |
-| The door and level keys on the plinth | About 0.45–0.60 m | Touch (they also take the laser) |
+| The door and level keys on the plinth | About 0.64–0.75 m (Walk in → 0.64 m, 51° below the eyes, in the middle; the levels outside the off hand's line; build 247's C7–C7c). The level keys never in the line from a hand to the house; Walk in → may be, as its dot shows | Touch, past fingertip reach: they also take the laser |
 | A waiting tip at the plinth (the move card) | About 0.55 m, on the plinth's front edge | Touch (nothing on it to press: Skip is on the hand) |
 | A waiting tip inside, and the tip in the pause | 1.4 m | Laser (read only) |
 | The photo print over the camera | About 0.45 m | Touch (read only) |
@@ -521,7 +522,7 @@ The recording (section 16.3) has the rest.
 | I8 | A portal never appears in the ladder's answer: a hand in a portal can still aim | "Teleport fails in a portal" |
 | I9 | In a move, under Meta's menu or while leaving: no action is emitted | Phases |
 | I10 | No state outlasts its watchdog | Section 7 |
-| I11 | No interface above +10°, below −60°, or inside 0.30 m, except a held tool | Bands and shells |
+| I11 | No interface above +10°, below −60°, or inside 0.30 m, except a held tool | Bands and shells. Not during a move between places: Walk in's zoom carries the plinth and its doors, and nothing takes a press then |
 | I12 | The Settings card at the scale model is at its fixed place (60°, beside the plinth), except during a switch | B9 |
 | I13 | The selected (spinning) tool is the one a grip would take, and only the free, fresh main hand selects | C5 |
 | I14 | A button down when a hand becomes Free is Blocked until let go | S5, S6 |

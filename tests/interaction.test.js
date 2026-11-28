@@ -103,4 +103,5 @@ test('every invariant (§14): a snapshot that keeps it, and one that breaks it',
 	assert.deepEqual(breaches({ ...good, card: { moved: 0.05, free: false } }), [], 'I12: the card follows a switch or a recentre');
 	assert.deepEqual(breaches({ ...good, hands: [hand({ state: 'absent', drawnFor: 0.2 })] }), [], 'I1: a lost hand may fade out');
 	assert.deepEqual(breaches({ ...good, placed: [{ what: 'the meter', d: 0.1, deg: 0, held: true, fixed: false }] }), [], 'I2: a held tool may come to the eye');
+	assert.deepEqual(breaches({ ...good, phase: 'moving', placed: [{ what: 'the in key', d: 0.5, deg: -65, held: false, fixed: true }] }), [], 'I11: Walk in\'s zoom carries the doors with the plinth (nothing takes a press in a move)');
 });

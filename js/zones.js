@@ -41,6 +41,7 @@ const deg = THREE.MathUtils.degToRad;
 
 export const ZONES = {
 	MARGIN: deg(5), MIN: deg(20), MAX: deg(40), // the scale model's centre: its span plus 5°, within ±20-40°
+	KEYS_MAX: deg(47), // ... the levels stack widens it on its side, never past this (build 247's C7b, check 4: past it, the keys' sight yield keeps it in sight)
 	HYST: deg(5), // a hand leaves the centre only this far outside its edge
 	WALK_HALF: deg(20), // inside: the centre is ±20° about the body's direction
 	BODY_STILL: deg(25), BODY_TAU: 0.8, BODY_LAG: deg(60), // the body's direction follows the head's
@@ -70,9 +71,9 @@ export const yawTo = (from, to) => Math.atan2(-(to.x - from.x), -(to.z - from.z)
  * and its two edges (yaws), from the points that must stay clear (the model's
  * box corners, the plinth's corners), plus MARGIN each side, at least MIN and
  * at most MAX each side of ahead. The keys (the doors and the levels stack:
- * `keys`, their edges) always count in full, plus MARGIN, past MAX if need be:
- * the waiting tools never park on a key (the UX review's S1: the levels sit
- * about 35-45° to the left).
+ * `keys`, their edges) count too, plus MARGIN, past MAX if need be but never
+ * past KEYS_MAX: the waiting tools never park on a key (the UX review's S1: the
+ * levels sit about 35-48° to the side).
  */
 export function scaleCentre(head, plinthCentre, points, keys = []) {
 	const ahead = yawTo(head, plinthCentre);
@@ -86,7 +87,8 @@ export function scaleCentre(head, plinthCentre, points, keys = []) {
 	};
 	const clamp = (v) => THREE.MathUtils.clamp(v + ZONES.MARGIN, ZONES.MIN, ZONES.MAX);
 	const m = span(points), k = span(keys);
-	const left = Math.max(clamp(m.left), keys.length ? k.left + ZONES.MARGIN : 0), right = Math.max(clamp(m.right), keys.length ? k.right + ZONES.MARGIN : 0);
+	const key = (v) => (keys.length ? Math.min(v + ZONES.MARGIN, ZONES.KEYS_MAX) : 0);
+	const left = Math.max(clamp(m.left), key(k.left)), right = Math.max(clamp(m.right), key(k.right));
 	return { ahead, left: ahead + left, right: ahead - right };
 }
 

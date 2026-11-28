@@ -157,8 +157,11 @@ export const INVARIANTS = {
 	I5: (s) => (s.fan?.shown && s.fan.area && s.fan.area === s.fan.mainSide ? `the tools rest in the ${s.fan.area} area` : null),
 	/** I9: nothing begins that the phase forbids (§12.2: in a move or under Meta's menu, nothing; with the card open, only the card; in the pause, only its practice). */
 	I9: (s) => { const h = s.hands.find((h) => h.began); return h ? `${h.side} ${h.began} began during ${s.phase}` : null; },
-	/** I11: nothing placed above +10°, below −60° or inside 0.30 m (things that follow a hand go where the hand puts them). */
-	I11: (s) => { const p = s.placed.find((p) => p.fixed && (p.deg > INV.ABOVE + INV.BAND_SLACK || p.deg < INV.BELOW - INV.BAND_SLACK)); return p ? `${p.what} at ${p.deg.toFixed(0)}°` : null; },
+	/**
+	 * I11: nothing placed above +10°, below −60° or inside 0.30 m (things that follow a hand go where the hand puts them).
+	 * Not during a move between places: Walk in's zoom carries the whole plinth, its doors with it, and nothing takes a press then (§2.6).
+	 */
+	I11: (s) => { if (s.phase === 'moving') return null; const p = s.placed.find((p) => p.fixed && (p.deg > INV.ABOVE + INV.BAND_SLACK || p.deg < INV.BELOW - INV.BAND_SLACK)); return p ? `${p.what} at ${p.deg.toFixed(0)}°` : null; },
 	/** I12: the Settings card at the scale model stays at its place (60°, beside the plinth), except during a switch or a recentre. */
 	I12: (s) => (s.card && s.card.free && s.card.moved > INV.CARD_STILL ? `the card moved ${(s.card.moved * 100).toFixed(1)} cm` : null),
 	/** I13: only the free, fresh main hand selects. */

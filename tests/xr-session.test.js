@@ -328,16 +328,15 @@ test('the levels stack beside the doors: one key per level, ground at the bottom
 	assert.equal(d.levelCount, 2, 'the example home has two levels');
 	assert.deepEqual([0, 1].map((i) => [key(i).spec.id, key(i).spec.look, key(i).spec.label, key(i).group.visible]), [['level:0', 'plain', 'Ground floor', true], ['level:1', 'chosen', 'First floor', true]], 'the top key means all levels');
 	assert.ok(key(0).group.position.y < key(1).group.position.y, 'ground at the bottom');
-	assert.ok(key(0).group.position.x < inn.group.position.x - inn.w / 2 - 0.1 && Math.abs(key(0).group.position.x - key(1).group.position.x) < 1e-9, 'a stack to the left of Walk in, where it was');
-	const gap = (inn.group.position.x - inn.w / 2) - (key(0).group.position.x + key(0).w / 2);
-	assert.ok(Math.abs(key(0).group.position.x - key(0).w / 2 + 0.355) < 1e-9 && gap >= 0.12 - 1e-9 && Math.abs(inn.group.position.x - 0.065) < 1e-9, `the stack's left edge 35.5 cm left, where 11 cm keys round 30 cm put it (within 45° of neck turn), its widest keys growing towards Walk in, 12 cm or more from it (${(gap * 100).toFixed(1)} cm; build 215, C5), Walk in where it was`);
+	assert.ok(key(0).group.position.x < inn.group.position.x - inn.w / 2 - 0.1 && Math.abs(key(0).group.position.x - key(1).group.position.x) < 1e-9, 'a stack to the left of Walk in');
+	assert.ok(Math.abs(key(0).group.position.x + key(0).w / 2 + 0.30) < 1e-9 && Math.abs(key(0).group.position.x - key(0).w / 2 + 0.44) < 1e-9 && Math.abs(inn.group.position.x) < 1e-9, `the stack's inner edge 30 cm left, out of the off hand's line, its 14 cm keys reaching 44 cm; Walk in → in the middle (build 247's C7b, C7c)`);
 	assert.deepEqual([+key(0).w.toFixed(3), key(0).h, +key(1).w.toFixed(3)], [0.14, 0.05, 0.14], 'level keys 5 cm tall, one width for the stack: "Ground floor" at 1.4° needs 14 cm (build 215, C5)');
 	// Another home, more than six levels with short names: the keys made again, 11 x 4 cm.
 	const names = x.model.storeyNames, storeys = x.model.storeys;
 	x.model.storeys = 7; x.model.storeyNames = Array.from({ length: 7 }, (_, i) => `Level ${i}`); d.buildLevels();
 	assert.ok([...Array(7).keys()].every((i) => Math.abs(key(i).w - 0.11) < 1e-9 && key(i).h === 0.04 && key(i).group.visible && key(i).face.geometry.parameters.height === 0.04), 'seven levels: 11 x 4 cm keys, made again');
 	assert.ok(key(0).group.position.y < key(6).group.position.y);
-	assert.ok(Math.abs(key(0).group.position.x - key(0).w / 2 + 0.355) < 1e-9, 'the same left edge with 11 cm keys');
+	assert.ok(Math.abs(key(0).group.position.x + key(0).w / 2 + 0.30) < 1e-9, 'the same inner edge with 11 cm keys (a wider stack grows outward)');
 	x.model.storeys = storeys; x.model.storeyNames = names; d.buildLevels();
 	assert.ok(Math.abs(key(0).w - 0.14) < 1e-6 && !key(2).group.visible, 'back to two: 14 cm again, the others hidden');
 	assert.ok(d.levelTitle.mesh.visible && d.levelTitle.text === 'Levels');
@@ -349,6 +348,146 @@ test('the levels stack beside the doors: one key per level, ground at the bottom
 	// A one-level home has no stack.
 	x.model.storeys = 1; d.buildLevels();
 	assert.ok(d.levelCount === 0 && !key(0).group.visible && !d.levelTitle.mesh.visible);
+});
+
+test('the levels out of the laser\'s way to the house (build 247\'s C7b, C7c): from either hand at chest or waist height, a laser to any near-half room\'s middle or floor never meets a level key first (Walk in →, in the middle, may: counted); Walk in → 5° or more under the Settings wing; the levels mirror with the main hand', async (t) => {
+	const { x, frame, hands } = await setup();
+	const d = x.modes.dollhouse, V = THREE.Vector3, ray = new THREE.Raycaster();
+	ray.layers.enableAll(); // (as the app's lasers: the keys are on the interface layer, js/photo.js INTERFACE_LAYER)
+	hands.left.grip.position.set(-0.45, 1.0, -0.1); hands.right.grip.position.set(0.45, 1.0, -0.1);
+	for (let i = 0; i < 20; i++) frame();
+	const plan = x.model.plan;
+	const corridor = (label) => {
+		x.scene.updateMatrixWorld(true);
+		const eye = x.headWorld(), faces = d.doors.list.filter((k) => k.out && k.group.visible).map((k) => k.face);
+		const { pointable } = x.targets();
+		const mid = x.centerer.localToWorld(new V((x.model.bounds.min.x + x.model.bounds.max.x) / 2, 0, (x.model.bounds.min.z + x.model.bounds.max.z) / 2));
+		const rooms = plan.rooms.map((r) => {
+			const m = r.points.reduce((a, p) => [a[0] + p[0] / r.points.length, a[1] + p[1] / r.points.length], [0, 0]);
+			return { name: r.name || '(unnamed)', room: true, p: x.centerer.localToWorld(new V(m[0], r.floorY + 0.02, m[1])) };
+		}).filter((r) => r.p.distanceTo(eye) < mid.distanceTo(eye)); // (the near half: nearer the eyes than the model's middle)
+		assert.ok(rooms.length >= 3, `${label}: rooms in the near half (${rooms.length})`);
+		// Besides the rooms' middles, a 5 cm grid (as seen) over the near half of the house's floor (C7b, check 9).
+		const B = x.model.bounds, step = 0.05 / x.centerer.getWorldScale(new V()).x;
+		for (let mx = B.min.x; mx <= B.max.x; mx += step) for (let mz = B.min.z; mz <= B.max.z; mz += step) {
+			const p = x.centerer.localToWorld(new V(mx, B.min.y + 0.02, mz));
+			if (p.distanceTo(eye) < mid.distanceTo(eye)) rooms.push({ name: `floor (${(p.x - eye.x).toFixed(2)}, ${(p.z - eye.z).toFixed(2)})`, p });
+		}
+		const bad = [];
+		let counted = 0, walkIn = 0, allRays = 0, roomRays = 0, roomWalkIn = 0;
+		// Each hand from chest to waist height (0.30-0.70 m below the eyes, every 5 cm), 10-25 cm ahead (at least 15 cm behind the
+		// doors' depth, 0.40 m: a hand further forward is reaching for the keys, and a dot on the key beside it is honest; C7b, check 6),
+		// 15 and 30 cm to its side.
+		for (const side of [-1, 1]) for (let h = 0.30; h <= 0.701; h += 0.05) for (const ahead of [0.1, 0.175, 0.25]) for (const out of [0.15, 0.3]) {
+			const from = new V(eye.x + side * out, eye.y - h, eye.z - ahead);
+			for (const r of rooms) {
+				const inward = Math.abs(r.p.x - eye.x) <= out - 0.05; // (C7b, check 8: a hand counts for the targets at least 5 cm nearer the middle; a target straight ahead of the hand, or further out, may meet the key in front of it)
+				ray.set(from, r.p.clone().sub(from).normalize());
+				const key = ray.intersectObjects(faces, false)[0], house = ray.intersectObjects(pointable, false)[0];
+				if (!house) continue; // (a ray that never reaches the house aims at nothing)
+				const first = key && key.distance < house.distance;
+				if (first && key.object.userData.key?.slot === 'in') walkIn++; // (C7c: Walk in → in the middle may take a low aim at a near room; both step inside: counted over every target)
+				allRays++;
+				if (r.room) { roomRays++; if (first && key.object.userData.key?.slot === 'in') roomWalkIn++; } // (the rooms' middles on their own: the Designer's measure)
+				if (!inward) continue;
+				counted++;
+				if (first && key.object.userData.key?.slot !== 'in') bad.push(`${side < 0 ? 'L' : 'R'} ${h.toFixed(2)} below, ${ahead} ahead, ${out} out → ${r.name}: ${key.object.userData.key?.slot}`);
+			}
+		}
+		assert.ok(counted >= 2000, `${label}: lasers to the house counted (${counted})`);
+		assert.deepEqual(bad.slice(0, 12), [], `${label}: no laser to the house meets a level key first (${bad.length} of ${counted})`);
+		t.diagnostic(`${label}: ${walkIn} of ${allRays} lasers to the house meet Walk in → first; to the rooms' middles, ${roomWalkIn} of ${roomRays} (${(100 * roomWalkIn / Math.max(1, roomRays)).toFixed(1)}%) (C7c: counted, not a rule)`);
+		const inn = d.doors.keys.get('in'), sideOf = x.stage.worldToLocal(inn.face.getWorldPosition(new V())).x;
+		const lv = d.doors.keys.get('level0'), lvSide = x.stage.worldToLocal(lv.face.getWorldPosition(new V())).x;
+		return { inX: sideOf, levelsX: lvSide };
+	};
+	const right = corridor('Main hand: Right');
+	{ // Stacks of long names (14 cm keys), 2, 4, 6 and 7 levels (up to 36 cm tall), grow outward, never into the corridor (C7b, checks 5 and 9).
+		const names = x.model.storeyNames, storeys = x.model.storeys, long = ['Ground floor', 'Mezzanine le', 'First floor', 'Second floor', 'Third floor', 'Upper floor', 'Attic floors'];
+		for (const n of [2, 4, 6, 7]) {
+			x.model.storeys = n; x.model.storeyNames = long.slice(0, n);
+			d.buildLevels(); for (let i = 0; i < 3; i++) frame();
+			const k0 = d.doors.keys.get('level0');
+			assert.ok(Math.abs(d.levelW - 0.14) < 1e-6 && Math.abs(k0.group.position.x + k0.w / 2 + 0.30) < 1e-9, `${n} long names: 14 cm keys, the inner edge at 30 cm`);
+			corridor(`${n} long level names`);
+		}
+		x.model.storeys = storeys; x.model.storeyNames = names; d.buildLevels(); frame();
+	}
+	assert.ok(Math.abs(right.inX) < 1e-6 && right.levelsX < -0.3, `Walk in → in the middle, the levels on the left (${JSON.stringify(right)})`);
+	// The Settings wing (B9) at its place beside the plinth: its lowest corner 5° or more above Walk in →'s top edge, as seen.
+	x.menuAction('settings'); for (let i = 0; i < 5; i++) frame();
+	x.scene.updateMatrixWorld(true);
+	{
+		const eye = x.headWorld(), panel = x.menus.dollhouse.mesh, g = panel.geometry.parameters, inn = d.doors.keys.get('in');
+		const below = (p) => Math.atan2(eye.y - p.y, Math.hypot(p.x - eye.x, p.z - eye.z)) * 180 / Math.PI;
+		const wingLow = Math.max(...[-1, 1].flatMap((sx) => [-1, 1].map((sy) => below(panel.localToWorld(new V(sx * g.width / 2, sy * g.height / 2, 0))))));
+		const inTop = Math.min(...[-1, 1].map((sx) => below(inn.face.localToWorld(new V(sx * inn.w / 2, inn.h / 2, 0)))));
+		assert.ok(inTop - wingLow >= 5, `the wing ends ${(inTop - wingLow).toFixed(1)}° above Walk in → (the wing's lowest corner ${wingLow.toFixed(1)}° down, Walk in's top ${inTop.toFixed(1)}° down)`);
+	}
+	// The main-hand switch: they swap sides at once while faded behind the open wing, and never travel.
+	x.menus.dollhouse.setTab('general'); x.menus.dollhouse.draw(); frame();
+	x.menuAction({ id: 'mainHand', value: 'left' }); frame();
+	const swapped = x.stage.worldToLocal(d.doors.keys.get('level0').face.getWorldPosition(new V())).x;
+	assert.ok(swapped > 0.3 && d.doorAlpha < 1, `the levels swapped at once, faded (x ${swapped.toFixed(2)}, alpha ${d.doorAlpha.toFixed(2)})`);
+	for (let n = 0; n < 72 * 6 && x.handSwitch.busy; n++) frame();
+	x.ui.closeMenu(); for (let i = 0; i < 30; i++) frame();
+	const left = corridor('Main hand: Left');
+	assert.ok(Math.abs(left.inX) < 1e-6 && left.levelsX > 0.3 && d.doorAlpha === 1, `mirrored: Walk in → in the middle, the levels on the right, shown again (${JSON.stringify(left)})`);
+	x.menuAction({ id: 'mainHand', value: 'right' });
+	for (let n = 0; n < 72 * 6 && x.handSwitch.busy; n++) frame();
+});
+
+test('the doors and level keys: never a corner past 60° below the eyes, the head up to 8 cm higher and leaning 10 cm forward (build 247, C7)', async () => {
+	const { x, frame } = await setup();
+	const { belowEyes } = await import('../js/dollhouse-doors.js');
+	const d = x.modes.dollhouse, V = THREE.Vector3;
+	frame();
+	const base = x.stage.worldToLocal(x.headWorld());
+	d.placeDoors(base.y, base.z); // (placed for this head: the lift's eyes may differ by a few cm)
+	const start = d.doorGroup.position.clone();
+	/** Puts the head at base + (0, up, -forward) in stage space, for a few frames. */
+	const headAt = (up, forward) => {
+		const w = x.stage.localToWorld(base.clone().add(new V(0, up, -forward)));
+		x.camera.position.copy(x.rig.worldToLocal(w)); x.camera.updateMatrix(); x.camera.updateMatrixWorld(true);
+		for (let i = 0; i < 3; i++) frame();
+	};
+	/** The lowest corner of any shown door or level key, degrees below the eyes. */
+	const lowest = () => {
+		const head = x.headWorld(); let worst = -90, what = '';
+		for (const k of d.doors.list) {
+			if (!k.group.visible) continue;
+			for (const sx of [-1, 1]) for (const sy of [-1, 1]) {
+				const deg = belowEyes(head, k.face.localToWorld(new V(sx * k.w / 2, sy * k.h / 2, 0)));
+				if (deg > worst) { worst = deg; what = k.slot; }
+			}
+		}
+		return { worst, what };
+	};
+	// As placed: the centre about 51° below the eyes and 0.64 m from them.
+	const c = x.stage.localToWorld(d.doorGroup.position.clone()), h0 = x.headWorld();
+	assert.ok(Math.abs(belowEyes(h0, c) - 51.3) < 0.5 && Math.abs(c.distanceTo(h0) - 0.64) < 0.01, `the centre ${belowEyes(h0, c).toFixed(1)}° below, ${c.distanceTo(h0).toFixed(2)} m away`);
+	assert.ok(d.doorGroup.visible && d.levelCount === 2 && lowest().worst <= 60, `as placed: ${JSON.stringify(lowest())}`);
+	// Every way to the far corner of the range, in 1 cm steps: rising first, leaning first, both together.
+	const paths = [
+		(t) => [Math.min(1, 2 * t) * 0.08, Math.max(0, 2 * t - 1) * 0.10],
+		(t) => [Math.max(0, 2 * t - 1) * 0.08, Math.min(1, 2 * t) * 0.10],
+		(t) => [t * 0.08, t * 0.10],
+	];
+	for (const [n, path] of paths.entries()) {
+		headAt(0, 0); d.placeDoors(base.y, base.z); frame();
+		for (let i = 0; i <= 20; i++) {
+			const [up, fwd] = path(i / 20);
+			headAt(up, fwd);
+			const l = lowest();
+			assert.ok(l.worst <= 60, `path ${n}, ${(up * 100).toFixed(0)} cm higher, ${(fwd * 100).toFixed(0)} cm forward: ${l.what}'s corner at ${l.worst.toFixed(1)}°`);
+		}
+	}
+	// Back upright: the doors come back where they were, within the touch shell.
+	headAt(0, 0);
+	assert.ok(d.doorGroup.position.distanceTo(start) < 0.08 + 1e-6, `back: ${d.doorGroup.position.toArray().map((v) => v.toFixed(3))}`);
+	const back = x.stage.localToWorld(d.doorGroup.position.clone());
+	assert.ok(back.distanceTo(x.headWorld()) < 0.70, 'within the touch shell again');
+	x.camera.position.set(0, 1.6, 0); x.camera.updateMatrix();
 });
 
 test('the pause, pure: which tip (in order, once a session, per input kind), ready, the practice arc', async () => {
@@ -2320,6 +2459,14 @@ test('a tip\'s time from its words (build 215, C9; 2 s longer, build 247\'s B8):
 	const facing2 = new THREE.Vector3(0, 0, 1).transformDirection(card.group.matrixWorld).angleTo(x.headWorld().sub(card.group.getWorldPosition(new THREE.Vector3())));
 	assert.ok(Math.abs(at2.z - front2) < 0.01 && (Math.abs(at2.x) < 1e-6 || at2.x > 0) && Math.abs(low2 - (Math.abs(at2.x) < 1e-6 ? under2 : x.plinthH) - CARD.PLINTH.over) < 0.005 && facing2 < 0.01 && card.card.clear && (card.card.lowest <= CARD.PLINTH.lowest || at2.x !== 0),
 		`at the plinth: over its front edge (${at2.toArray().map((v) => v.toFixed(3))}), its lower edge ${((low2 - x.plinthH) * 100).toFixed(1)} cm over the plinth's top, facing the eyes ${eye2.distanceTo(at2).toFixed(2)} m away, its lowest line ${card.card.lowest.toFixed(1)}° below them (60° at most), clear of the house`);
+	{ // Walk in → back in the middle (build 247's C7c; the Tester's check): as seen, the waiting card never covers it: where they share bearings, the card's lowest edge stays above Walk in's top edge.
+		const eye = x.headWorld(), seen = (p) => { const d = p.clone().sub(eye); return { az: Math.atan2(-d.x, -d.z) * 180 / Math.PI, el: Math.atan2(d.y, Math.hypot(d.x, d.z)) * 180 / Math.PI }; };
+		const rect = (pts) => ({ az0: Math.min(...pts.map((q) => q.az)), az1: Math.max(...pts.map((q) => q.az)), el0: Math.min(...pts.map((q) => q.el)), el1: Math.max(...pts.map((q) => q.el)) });
+		const corners = (o, w, h) => [-1, 1].flatMap((sx) => [-1, 1].map((sy) => seen(o.localToWorld(new THREE.Vector3(sx * w / 2, sy * h / 2, 0)))));
+		const inn = x.modes.dollhouse.doors.keys.get('in'), cr = rect(corners(pill, gp.width, gp.height)), ir = rect(corners(inn.face, inn.w, inn.h));
+		const share = cr.az0 < ir.az1 && ir.az0 < cr.az1;
+		assert.ok(!share || cr.el0 > ir.el1, `the move card clear of Walk in → (card ${cr.el0.toFixed(1)}° to ${cr.el1.toFixed(1)}°, Walk in's top ${ir.el1.toFixed(1)}°, ${share ? 'sharing bearings' : 'beside it'})`);
+	}
 	x.menuAction('skipTip');
 	for (let i = 0; i < 40; i++) frame();
 	assert.ok(!card.card && x.store.skips === 1 && !x.store.tipsOff, 'the first Skip: this tip only');
@@ -2734,7 +2881,7 @@ test('debugging aids (the architecture re-score, 27 Nov): ?log notes who owns a 
 		assert.ok(!y.fan.group.visible && y.input.controllers.every((c) => c.claim.grip === null), '?off=tools: no fan, nothing claims a grip for it');
 		DEV.off.delete('tools'); DEV.off.add('keysyield');
 		y.ui.wrist.sightYieldNow = () => true;
-		for (let i = 0; i < 30; i++) f();
+		for (let i = 0; i < 60; i++) f(); // (0.8 s: the keys over the right hand sit in front of Walk in → since C7b, so they were making room; they settle back over 0.15 s steps)
 		assert.ok(!y.ui.wrist.yielded && y.ui.wrist.yieldK < 0.05, '?off=keysyield: the keys never make room');
 		y.ui.wrist.group.visible = true;
 		assert.match(keysReadoutText(y.ui.wrist), / · full size/, '?off=keysyield: the ?hands card says what the keys do: full size');

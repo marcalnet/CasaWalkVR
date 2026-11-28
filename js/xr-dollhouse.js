@@ -211,6 +211,7 @@ export class Dollhouse {
 
 	update(dt) {
 		const xr = this.xr, ui = xr.ui, input = xr.input;
+		this.sideDoors(); // (on the main hand's side: C7b)
 		this.fadeDoors(dt);
 		if (ui.buttons()) return;
 		const point = ui.point();

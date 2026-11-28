@@ -533,6 +533,11 @@ let s = await state();
 check('enters the VR dollhouse', s.presenting && s.mode === 'dollhouse' && s.showroom, JSON.stringify({ mode: s.mode, session: s.session }));
 check('dollhouse: eyes where a 2 m person\'s would be (1.89 m)', Math.abs(s.head[1] - 1.89) < 0.005 && Math.abs(s.rig[1] - 0.29) < 0.005, `eyes ${s.head[1].toFixed(3)} m, raised ${s.rig[1].toFixed(3)} m`);
 check('the main hand\'s keys float over the right controller (the tool fan takes the left; build 215, C8)', s.keys === 'right', JSON.stringify({ keys: s.keys }));
+{ // The right hand resting ready (pose R) hides nothing live: its keys stay full size (build 247's C7c: beside the hand, Walk in → kept them shrunk).
+	await frames(10);
+	const k = await page.evaluate(() => { const w = window.__casawalk.xr.ui.wrist; return { yielded: w.yielded, yieldK: +w.yieldK.toFixed(3), shown: w.group.visible }; });
+	check('the main hand\'s keys at full size with the right hand resting ready (pose R; build 247\'s C7c)', k.shown && !k.yielded && k.yieldK < 0.05, JSON.stringify(k));
+}
 {
 	// No two large surfaces at the same height: the model's floor is clear of the plinth top. (The plate standing on the plinth is not its top.)
 	const gap = await page.evaluate(() => { const x = window.__casawalk.xr, V = x.rig.position.constructor; const floor = x.centerer.localToWorld(new V(0, x.model.bounds.min.y, 0)).y;
@@ -637,8 +642,36 @@ await shot('dollhouse');
 await aimW('right', R, await modelTop());
 await frames(10);
 s = await state();
-check('marker shows when pointing at the model', s.marker);
+{ // (C7c: an honest aim, a clear line from the hand to the room: the room marker, never a door key's dot)
+	const onKey = await page.evaluate(() => { const x = window.__casawalk.xr; return x.modes.dollhouse.doors.hover?.[x.input.hands.right.index]?.k?.slot ?? null; });
+	check('marker shows when pointing at the model (a clear line from the hand: no door key takes the dot, C7c)', s.marker && !onKey, JSON.stringify({ marker: s.marker, onKey }));
+}
 await shot('pointing');
+{ // The levels out of the laser's way to the house (build 247's C7b, C7c; Node: tests/xr-session.test.js): each controller, at chest
+	// and at waist height, 15 and 30 cm to its side, aimed at each near-half room's middle at least 5 cm nearer the middle than the
+	// hand (check 8), never has its laser on a level key: a zero check, through the app's own laser. Walk in →, in the middle, may
+	// take a low aim at a near room (both step inside): counted over every room.
+	const rooms = await page.evaluate(() => {
+		const x = window.__casawalk.xr, V = x.rig.position.constructor, eye = x.headWorld(), B = x.model.bounds;
+		const mid = x.centerer.localToWorld(new V((B.min.x + B.max.x) / 2, 0, (B.min.z + B.max.z) / 2));
+		return (x.model.plan?.rooms ?? []).map((r) => { const m = r.points.reduce((a, q) => [a[0] + q[0] / r.points.length, a[1] + q[1] / r.points.length], [0, 0]);
+			const p = x.centerer.localToWorld(new V(m[0], r.floorY + 0.02, m[1])); return { name: r.name || '(unnamed)', p: p.toArray(), dx: p.x - eye.x, near: p.distanceTo(eye) < mid.distanceTo(eye) }; }).filter((r) => r.near);
+	});
+	const hits = [];
+	let aimed = 0, all = 0, walkIn = 0;
+	for (const side of ['left', 'right']) for (const below of [0.35, 0.6]) for (const out of [0.15, 0.3]) for (const r of rooms) {
+		await aimW(side, [(side === 'left' ? -1 : 1) * out, 1.6 - below, -0.2], r.p); await frames(6);
+		all++;
+		const on = await page.evaluate((side) => { const x = window.__casawalk.xr, c = x.input.hands[side], d = x.modes.dollhouse; return c ? d.doors.hover?.[c.index]?.k?.slot ?? null : null; }, side);
+		if (on === 'in') walkIn++;
+		if (Math.abs(r.dx) > out - 0.05) continue;
+		aimed++;
+		if (on && on !== 'in') hits.push(`${side} ${below} below, ${out} out → ${r.name}: ${on}`);
+	}
+	await restRight(); await restLeft(); await frames(5);
+	console.log(`WALK IN → AIMS: ${walkIn} of ${all} lasers to the near-half rooms rest on Walk in → (C7c: counted, not a rule)`);
+	check('the levels out of the laser\'s way (build 247\'s C7b): lasers from both hands, chest and waist, to the near-half rooms never rest on a level key', aimed >= 4 && hits.length === 0, JSON.stringify({ aimed, rooms: rooms.map((r) => r.name), hits }));
+}
 
 // Thumbstick right rotates; forward does nothing (no zoom since 26 Nov 2026).
 const yaw0 = s.yaw;
@@ -1262,11 +1295,11 @@ check('at the scale model, a short B press does nothing (held, it would leave VR
 		const top = d.keys.get('in').face.localToWorld(new V(0, d.keys.get('in').h / 2, 0));
 		const B = x.model.bounds, corners = [];
 		for (const cx of [B.min.x, B.max.x]) for (const cy of [B.min.y, B.max.y]) for (const cz of [B.min.z, B.max.z]) corners.push(down(x.centerer.localToWorld(new V(cx, cy, cz))));
-		return { back, in: inn.toArray(), iw, shown: x.modes.dollhouse.doorGroup.visible && x.stage.visible,
+		return { back, in: inn.toArray(), iw, side: +x.stage.worldToLocal(inn.clone()).x.toFixed(3), shown: x.modes.dollhouse.doorGroup.visible && x.stage.visible,
 			ahead: +Math.hypot(inn.x - head.x, inn.z - head.z).toFixed(2), below: +(head.y - inn.y).toFixed(2), topDown: +down(top).toFixed(1), modelDown: +Math.max(...corners).toFixed(1) };
 	});
-	check('the door at the scale model: a big Walk in → (no ← Back since 26 Nov 2026), at waist height within reach, under the line to the model, shown without opening a menu',
-		doors.shown && doors.iw > 0.25 && !doors.back && doors.ahead < 0.45 && doors.below > 0.55 && doors.below < 0.75 && doors.topDown > doors.modelDown, JSON.stringify(doors));
+	check('the door at the scale model: Walk in → (no ← Back since 26 Nov 2026), 20 cm wide in the middle (C7c), at waist height within reach, under the line to the model, shown without opening a menu',
+		doors.shown && doors.iw > 0.18 && doors.iw < 0.22 && !doors.back && Math.abs(doors.side) < 0.005 && doors.ahead < 0.45 && doors.below > 0.42 && doors.below < 0.58 && doors.topDown > doors.modelDown, JSON.stringify(doors));
 	// The left controller resting in front at the waist (25 cm left, 20 cm ahead, 0.6 m below the eyes): does it hover over a
 	// level key? A report, not a check: the Designer decides on the Quest 2 (the Tester's checklist, line 27d).
 	{
@@ -1274,25 +1307,34 @@ check('at the scale model, a short B press does nothing (held, it would leave VR
 		const rest = await page.evaluate(() => { const d = window.__casawalk.xr.modes.dollhouse; return { hot: d.doors.list.filter((k) => k.hot).map((k) => k.slot), doorEyes: d.doorEyes }; });
 		console.log(`RESTING POSE: the left controller at the waist hovers over ${rest.hot.length ? rest.hot.join(', ') : 'no key'} (a report for the Designer)`);
 	}
-	// Seated: the doors stay at waist height (62 cm below the eyes). (The left hand at your side first: resting in front at the
+	// Seated: the doors stay at waist height (50 cm below the eyes since build 247's C7). (The left hand at your side first: resting in front at the
 	// waist, its tip hovers over the level keys, and the doors rightly never move under a fingertip.)
-	await aim('left', [-0.45, 0.75, 0.05], [-0.6, 0.7, -1]); await frames(5);
+	await aim('left', [-0.45, 0.75, 0.05], [-0.6, 0.7, -1]); await restRight(); await frames(5); // (the right hand resting ready, pose R: near the doors, it never stops them following: C7c)
 	await page.evaluate(() => window.__device.position.set(0, 1.1, 0)); await frames(10);
 	await page.waitForFunction(() => { const x = window.__casawalk.xr, d = x.modes.dollhouse; return Math.abs(x.stage.worldToLocal(x.headWorld()).y - d.doorEyes) < 0.08; }, null, { timeout: 5000, polling: 'raf' }).catch(() => {});
 	const seatedInfo = await page.evaluate(() => { const x = window.__casawalk.xr, V = x.rig.position.constructor, d = x.modes.dollhouse; return { seated: +(x.headWorld().y - d.doors.keys.get('in').face.getWorldPosition(new V()).y).toFixed(2), eye: +x.stage.worldToLocal(x.headWorld()).y.toFixed(2), doorEyes: +d.doorEyes.toFixed(2), hot: d.doors.list.filter((k) => k.hot).map((k) => k.slot), rings: d.doors.rings.map((r) => !!r?.visible) }; });
 	const seated = seatedInfo.seated;
-	check('seated, the doors are still at waist height', seated > 0.55 && seated < 0.75, JSON.stringify(seatedInfo));
+	check('seated, the doors are still at waist height (the right hand resting ready, pose R: only a press stops them following, C7c)', seated > 0.42 && seated < 0.58, JSON.stringify(seatedInfo));
 	await page.evaluate(() => window.__device.position.set(0, 1.6, 0)); await frames(10);
 	await restLeft(); await frames(3);
 	await lookDown(-0.85); await frames(3);
 	await shot('plinth-doors');
 	await lookDown(); await frames(3);
-	await aimW('right', R, doors.in); await frames(3);
+	// A low aim at a near room, through Walk in → (build 247's C7c): the dot rests on Walk in →, no room marker shows, and the press
+	// walks in at Walk in's own landing (both step inside; the dot showed which).
+	const low = [0.05, 1.6 - 0.62, -0.1], through = await page.evaluate(({ low, at }) => { const x = window.__casawalk.xr, V = x.rig.position.constructor;
+		x.rig.updateMatrixWorld(true); const from = x.rig.localToWorld(new V(...low)), p = new V(...at); return p.clone().add(p.clone().sub(from).normalize().multiplyScalar(0.6)).toArray(); }, { low, at: doors.in });
+	await aimW('right', low, through); await frames(3);
 	// (The laser rests on it first: 0.15 s of the app's own time, js/keys.js; a busy machine runs few frames in a fixed wait.)
 	await page.waitForFunction(() => { const x = window.__casawalk.xr, d = x.modes.dollhouse.doors, h = d.hover[x.input.hands.right.index]; return h?.k === d.keys.get('in') && h.t >= 0.3; }, null, { timeout: 5000, polling: 'raf' }).catch(() => {});
+	const onIn = await page.evaluate(() => { const x = window.__casawalk.xr, d = x.modes.dollhouse, h = d.doors.hover[x.input.hands.right.index]; const w = x.modes.walk.walkInPoint();
+		return { on: h?.k?.slot ?? null, marker: d.markers.some((m) => m.visible), landing: [w.modelPt.x, w.modelPt.z] }; });
 	await click('right', 'trigger'); await settled();
 	s = await state();
-	check('Walk in → on the plinth goes inside', s.mode === 'walk' && s.anchorScale === 1, JSON.stringify({ mode: s.mode }));
+	const landed = await page.evaluate(() => { const x = window.__casawalk.xr, p = x.centerer.worldToLocal(x.headWorld()); return [p.x, p.z]; });
+	const off = Math.hypot(landed[0] - onIn.landing[0], landed[1] - onIn.landing[1]);
+	check('a low aim at a near room through Walk in → (C7c): the dot on Walk in →, no room marker; the press walks in at Walk in\'s landing', onIn.on === 'in' && !onIn.marker && s.mode === 'walk' && s.anchorScale === 1 && off < 0.3,
+		JSON.stringify({ ...onIn, mode: s.mode, landed: landed.map((v) => +v.toFixed(2)), off: +off.toFixed(2) }));
 	await holdBack('left', 'y-button'); await settled(); await restRight(); await frames(3);
 }
 // Walk in → (the observer camera): from the plinth's door (it left the wrist in the next build).

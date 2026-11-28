@@ -105,7 +105,7 @@ export class InteractionCheck {
 		if (keys.group.visible) at('the hand\'s keys', keys.group, false); // (over the hand, or at the edge at the hand's height: carried by the hand)
 		if (xr.fan?.group.visible) for (const s of xr.fan.slots) if (!s.held) at(`the ${s.name}`, s.object, false); // (likewise)
 		for (const panel of xr.ui.openPanels()) at('the card', panel.mesh, true);
-		if (xr.mode === 'dollhouse' && xr.modes.dollhouse.doorGroup.visible) for (const k of xr.modes.dollhouse.doors.list) if (k.group.visible) at(`the ${k.slot} key`, k.face, false); // (not held to the bands: Walk in → was designed at the 60° limit, 26 Nov, and measures 60-63° down as the head moves within the doors' 8 cm follow; the Designer's to decide)
+		if (xr.mode === 'dollhouse' && xr.modes.dollhouse.doorGroup.visible) for (const k of xr.modes.dollhouse.doors.list) if (k.group.visible) at(`the ${k.slot} key`, k.face, true); // (held to the bands since build 247's C7: about 51° down as placed, placed again past 56°)
 		if (xr.moveCard?.group.visible) at('the move card', xr.moveCard.group, true);
 		return out;
 	}

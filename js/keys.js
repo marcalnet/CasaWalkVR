@@ -122,7 +122,7 @@ export class KeyPad {
 	 */
 	update(dt, { active = true, exclude = null, skip = null, tips = 'all', blockers = null, laserOnRelease = false, rules = TOUCH, own = null, progress = null } = {}) {
 		const xr = this.xr, input = xr.input, now = performance.now() / 1000;
-		let action = null, laserHot = null;
+		let action = null, laserHot = null, laserPress = false;
 		const keys = this.list;
 		for (const k of keys) k.progress = progress?.[k.slot] ?? 0; // (progress: a hold counted elsewhere, e.g. B or Y held for ← Back; skip(c): an input that may not press these keys this frame)
 		// Lasers: a controller pointing at a key; the trigger presses it.
@@ -147,6 +147,7 @@ export class KeyPad {
 				input.showHit(c, hit.distance);
 				const k = hit.object.userData.key;
 				laserHot = k;
+				if (c.state.trigger) laserPress = true; // (a trigger held on a key: it is being pressed)
 				const hv = this.hover[c.index] ??= { k: null, t: 0 };
 				if (hv.k === k) hv.t += dt; else { hv.k = k; hv.t = 0; }
 				if (k.spec?.hold) {
@@ -168,7 +169,7 @@ export class KeyPad {
 			}
 		}
 		// Touch: every fingertip and controller tip but the excluded one.
-		let near = false;
+		let near = false, pressing = !!laserPress;
 		const hot = this._hot;
 		hot.clear();
 		for (const c of input.controllers) {
@@ -205,6 +206,7 @@ export class KeyPad {
 						if (st.holdT >= k.spec.hold) { st.holdT = -1; action = this.press(k, c) ?? action; } // (-1: done until released)
 					}
 				}
+				if (st.phase === 'contact' || st.phase === 'pressed') pressing = true;
 				if (st.phase === 'hover' || st.phase === 'contact' || st.phase === 'pressed') {
 					hot.add(k);
 					if (ring.parent !== k.group) k.group.add(ring);
@@ -226,7 +228,7 @@ export class KeyPad {
 			this.redrawKey(k);
 			if (k.spec?.hold) this.showProgress(k, dt);
 		}
-		return { action, near: near || !!laserHot, hot };
+		return { action, near: near || !!laserHot, hot, pressing }; // (pressing: a tip in contact or pushed in, or a trigger held on a key)
 	}
 
 	/** A held key's ring round its edge (HoldRing): its track while touched or aimed at, filling while held (k.progress 0..1). */

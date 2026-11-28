@@ -1,7 +1,7 @@
 // The doors at the scale model (js/xr-dollhouse.js): Walk in → and the levels
-// stack, at waist height in front of you, tilted up towards you; pressed by
+// stack, about waist height in front of you, tilted up towards you; pressed by
 // touch, a controller's tip or its laser (the press itself: js/keys.js). They
-// follow a new head height, fade while the Settings wing is open, and the
+// follow a new head height or lean, fade while the Settings wing is open, and the
 // levels stack is built per home. Methods of the one Dollhouse (mixed in by
 // js/xr-dollhouse.js; moved there unchanged, 27 Nov 2026).
 
@@ -14,25 +14,33 @@ import { Label } from './panel.js';
 // The door at the scale model, metres (the user's Quest 2 tests): Walk in →.
 // (Its ← Back, held 0.6 s to leave VR, went on 26 Nov 2026: leaving is the
 // wrist's ← Back, or the Meta button. Walk in → and the levels kept their places.)
-// They float at waist height in front of you (on the plinth's edge you had to
-// crouch to touch them with bare hands), close enough to touch, and low enough
-// to stay under the line from the eyes to the model's near edge (at least 2°
-// below it). Within the handbook's limits (26 Nov 2026, the Designer): Walk in
-// about 60° below the eye line, the levels about 40° to the left and 53° down,
-// all about 0.72 m from the eyes (never more than 60° down or 45° of neck turn).
-export const DOOR_IN = [0.32, 0.09];
-const DOOR_IN_X = 0.065; // Walk in →'s middle, right of where you stand (where it was beside ← Back)
-const LEVELS_X = -0.30; // the levels stack's middle, left of where you stand (about 16 cm from Walk in)
-const DOOR_BELOW_EYES = 0.62; // waist height (the user's word), standing or seated (the lift keeps the eyes at the same height)
-const DOOR_AHEAD = 0.36; // in front of where you stand
+// They float a little over waist height in front of you (on the plinth's edge
+// you had to crouch to touch them with bare hands), close enough to touch, and
+// low enough to stay under the line from the eyes to the model's near edge (at
+// least 2° below it). Within the handbook's limits and the rulebook's band
+// (docs/INTERACTION_RULES.md §2.2; the Designer, 28 Nov 2026, build 247's C7):
+// their centre about 51° below the eye line and 0.64 m from the eyes, never a
+// corner past 60° down, with a margin for the head moving within the follow.
+// Walk in → in the middle, narrow (build 247's C7c: beside the main hand, C7b,
+// it sat where the ready hand rests, hidden by it); the levels stack outside the
+// off hand's line, so its lasers to the house never meet a level key (C7b);
+// the stack mirrors with the main hand. A low aim at a near room may meet Walk
+// in →: both step inside, and the dot shows which.
+export const DOOR_IN = [0.20, 0.09]; // (0.32 wide until C7b: the label still fits, 18 mm capitals)
+export const DOOR_IN_X = 0; // Walk in →'s middle (0.065 until C7b; 0.38 to the main hand's side in C7b)
+const LEVELS_IN = 0.30; // the levels stack's inner edge, to the other side (mirrored with the main hand): outside that hand's own line, as Walk in → is (C7b, checks 5 and 9)
+const DOOR_BELOW_EYES = 0.50; // about waist height (the user's word), standing or seated (the lift keeps the eyes at the same height); 0.62 until C7
+const DOOR_AHEAD = 0.40; // in front of where your head was when they were placed; 0.36 until C7
+const DOOR_MAX_BELOW = 56; // degrees: their centre seen further below the eyes than this (leaning forward), they are placed again
+const DOOR_LEAN_MAX = 0.15; // they follow a head leaning at most this far forward or back (m): never further into the plinth
 // Nearly upright (70° from flat, facing you): a push from the front is a push forward;
 // a hand lowered onto it from above is far off its normal and never presses it.
 const DOOR_TILT = 70;
-// The levels: a stack of keys to the left of the doors, ground at the bottom like the building's section (the UX design of 25 Nov).
+// The levels: a stack of keys on the other side from Walk in →, ground at the bottom like the building's section (the UX design of 25 Nov).
 // The level keys (build 215's C5, the Designer's): 5 cm tall, 4 cm with more than six levels, big enough for 18 mm capitals.
-// Every key in the stack takes one width: enough for its longest name at 1.4°, between 11 and 14 cm (levelKeyWidth). Its left
-// edge stays where an 11 cm stack's is (levelsX): where the left area starts never depends on what a file names its levels;
-// a wider stack grows towards Walk in, 12-15 cm from it (ten times the handbook's 12 mm between targets).
+// Every key in the stack takes one width: enough for its longest name at 1.4°, between 11 and 14 cm (levelKeyWidth). Its inner
+// edge stays at LEVELS_IN (levelsX), out of the corridor to the house (−0.27 to +0.27) for every home; a wider stack grows
+// outward (11 cm: to 0.41 m, 14 cm: to 0.44 m, about 48°; build 247's C7b, checks 5 and 9: until then it grew towards Walk in →).
 export const LEVEL_KEY = [0.11, 0.05], LEVEL_KEY_MANY = 0.04, LEVEL_GAP = 0.012, LEVEL_W = [0.11, 0.14]; // (m)
 // The words on the doors and levels (js/type-ramp.js): Kalam, read from about 0.72 m, up to 1.5°; a name too long for a
 // 14 cm key shrinks, never under 1.2°, and past that ends in "…".
@@ -46,11 +54,14 @@ export function levelKeyWidth(names, h) {
 	return Math.min(LEVEL_W[1], Math.max(LEVEL_W[0], (em * px + LEVEL_PAD) * mPerPx));
 }
 
-/** The stack's middle (x, m) for keys w wide: its left edge fixed where 11 cm keys round LEVELS_X put it. */
-export const levelsX = (w) => LEVELS_X - LEVEL_W[0] / 2 + w / 2;
+/** The stack's middle (x, m; for a right main hand, mirrored for a left) for keys w wide: its inner edge fixed at LEVELS_IN. */
+export const levelsX = (w) => -(LEVELS_IN + w / 2);
 
 const DOORS_FADE = 0.15; // seconds: the doors fade out while the board is open (they showed through it), and back
-const DOOR_FOLLOW = 0.08; // the doors move to a new head height once it differs by this much
+const DOOR_FOLLOW = 0.08; // the doors move to a new head height, or a head further forward or back, once it differs by this much (m)
+
+/** How far below the eye line (degrees) a point is seen from the eyes, both in one space. */
+export const belowEyes = (eye, p) => Math.atan2(eye.y - p.y, Math.hypot(p.x - eye.x, p.z - eye.z)) * 180 / Math.PI;
 
 /** The doors' and levels' methods of the Dollhouse. */
 export const doorsPart = {
@@ -77,25 +88,48 @@ export const doorsPart = {
 
 	/**
 	 * The doors in front of where you stand, at waist height for eyes at
-	 * eyeY (stage space; by default where the lift puts them), tilted up
-	 * towards you: Walk in → a little right of the middle, the levels on the left.
+	 * eyeY and the head at headZ (stage space, forward is -z; by default
+	 * where the lift puts the eyes, over where you stand), the head's lean
+	 * taken up to DOOR_LEAN_MAX, tilted up towards you: Walk in → in the
+	 * middle, the levels beside the off hand (C7b, C7c).
 	 */
-	placeDoors(eyeY = DOLLHOUSE_PERSON - EYE_BELOW_TOP) {
-		this.doors.keys.get('in').group.position.set(DOOR_IN_X, 0, 0);
-		// The levels: at the doors' height, their stack's middle at LEVELS_X.
-		const n = this.levelCount, h = n > 6 ? LEVEL_KEY_MANY : LEVEL_KEY[1], x = levelsX(this.levelW ?? LEVEL_W[0]);
+	placeDoors(eyeY = DOLLHOUSE_PERSON - EYE_BELOW_TOP, headZ = 0) {
+		const side = this.doorSide = this.xr.mainHand === 'left' ? -1 : 1; // (+1: the levels on the left; the one main-hand helper, js/xr.js mainHand)
+		this.doors.keys.get('in').group.position.set(side * DOOR_IN_X, 0, 0);
+		// The levels: at the doors' height, beside the off hand.
+		const n = this.levelCount, h = n > 6 ? LEVEL_KEY_MANY : LEVEL_KEY[1], x = side * levelsX(this.levelW ?? LEVEL_W[0]);
 		for (let i = 0; i < n; i++) this.doors.keys.get(`level${i}`).group.position.set(x, (i - (n - 1) / 2) * (h + LEVEL_GAP), 0);
 		this.levelTitle.mesh.position.set(x, ((n - 1) / 2) * (h + LEVEL_GAP) + h / 2 + 0.02, 0.002);
-		this.doorGroup.position.set(0, eyeY - DOOR_BELOW_EYES, -DOOR_AHEAD);
+		const z = THREE.MathUtils.clamp(headZ, -DOOR_LEAN_MAX, DOOR_LEAN_MAX);
+		this.doorGroup.position.set(0, eyeY - DOOR_BELOW_EYES, z - DOOR_AHEAD);
 		this.doorGroup.rotation.set(-(Math.PI / 2 - THREE.MathUtils.degToRad(DOOR_TILT)), 0, 0);
 		this.doorEyes = eyeY;
+		this.doorHeadZ = headZ;
 	},
 
-	/** The doors follow a new head height (sitting down, standing up), never while being pressed. */
+	/**
+	 * The doors follow the head (sitting down, standing up, stepping or
+	 * leaning forward or back): placed again once the eyes are 8 cm higher
+	 * or lower, or 8 cm further forward or back, than when they were placed,
+	 * or when their centre is seen more than 56° below the eyes (build 247's
+	 * C7: never a corner past the rulebook's −60°). Never while a key is being
+	 * pressed; a hand only near them never stops them (C7c).
+	 */
 	followDoors(door) {
-		if (door.near || door.hot.size) return; // (hot: the keys a fingertip is on)
-		const eye = this.xr.stage.worldToLocal(this.xr.headWorld()).y;
-		if (eye > 0.5 && Math.abs(eye - this.doorEyes) > DOOR_FOLLOW) this.placeDoors(eye);
+		if (door.pressing) return; // (a fingertip in contact or pushed in, or a trigger held on a key: js/keys.js)
+		const head = this.xr.stage.worldToLocal(this.xr.headWorld());
+		if (head.y <= 0.5) return; // (no pose yet, or nonsense)
+		const moved = Math.abs(head.y - this.doorEyes) > DOOR_FOLLOW || Math.abs(head.z - this.doorHeadZ) > DOOR_FOLLOW;
+		if (moved || belowEyes(head, this.doorGroup.position) > DOOR_MAX_BELOW) this.placeDoors(head.y, head.z);
+	},
+
+	/**
+	 * The levels beside the off hand (C7b), checked each frame before the
+	 * fade: after the main-hand switch they swap sides at once, while faded
+	 * behind the open wing, and never travel.
+	 */
+	sideDoors() {
+		if (this.doorSide !== (this.xr.mainHand === 'left' ? -1 : 1)) this.placeDoors(this.doorEyes, this.doorHeadZ);
 	},
 
 	/** One key per level (a home with two or more), ground at the bottom; keys left over from a taller home stay hidden. */
@@ -110,7 +144,7 @@ export const doorsPart = {
 		this.levelCount = n;
 		this.showDoors(); // (the faded materials are collected again)
 		this.refreshLevels();
-		this.placeDoors(this.doorEyes);
+		this.placeDoors(this.doorEyes, this.doorHeadZ);
 	},
 
 	/** The level keys' words, ground first: each level's name (12 characters at most), or "Level i". */
@@ -163,7 +197,7 @@ export const doorsPart = {
 		this.doorGroup.visible = true;
 	},
 
-	/** The doors' and levels' edges (world): the centre always covers them (js/zones.js scaleCentre). */
+	/** The doors' and levels' edges (world): the centre covers them, up to ZONES.KEYS_MAX (js/zones.js scaleCentre). */
 	keyPoints() {
 		const pts = [];
 		for (const k of this.doors.list) {

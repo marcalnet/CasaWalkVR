@@ -38,7 +38,7 @@ import { PAUSE } from './pause.js';
 import { WING, wingRect, overlaps, zoneOf } from './wings.js';
 
 export const CARD = {
-	PLINTH: { over: 0.03, beside: 0.03, step: 0.01, far: 1.0, lowest: 60 }, // at the scale model: its lower edge this far over the plinth or a key (m); this far beside the keys when it moves aside (m), then outward by step until clear of the house, at most far from the middle
+	PLINTH: { over: 0.03, beside: 0.03, step: 0.01, far: 1.0, lowest: 60, keysClear: 1 }, // at the scale model: its lower edge this far over the plinth or a key (m); this far beside the keys when it moves aside (m), then outward by step until clear of the house, at most far from the middle; and never over a door or level key as seen (degrees apart: the keys stand nearer the eyes than the card, so they look wider than they are at its depth: build 247's C7c, the Tester's check)
 	INSIDE: { dist: 1.4, below: 15 }, // inside
 	AWAY: 40, AWAY_FOR: 1.0, FOLLOW: 0.5, // inside: looked this far away for this long, it glides back over FOLLOW (s)
 	QUIET: 20, QUIET_OPACITY: 0.6, // after this many seconds, this strong, its hand stopped
@@ -106,6 +106,7 @@ export class MoveCard {
 		const { D: PD } = xr.plinthSize, front = -(xr.plinthDistance - PD / 2), top = xr.plinthH;
 		const keys = this.plinthKeys();
 		const zone = this.houseZoneIn(S, eye);
+		const keysSeen = keys.flatMap((k) => zoneOf(k.box, eye, 0) ?? []), keysClear = THREE.MathUtils.degToRad(P.keysClear);
 		/** The card at x over the front edge: its centre, distance and size, its lower edge clear of what is under it. */
 		const fit = (x) => {
 			const at = new THREE.Vector3(x, top + P.over, front);
@@ -118,7 +119,7 @@ export class MoveCard {
 				dist = at.distanceTo(eye); g = this.size(dist);
 			}
 			const d = at.clone().sub(eye), az = Math.atan2(-d.x, -d.z), el = Math.atan2(d.y, Math.hypot(d.x, d.z)), rect = wingRect(az, el, g.w, g.h, dist, 0);
-			return { at, dist, g, el, low: rect.el0, clear: !zone || !overlaps(rect, zone, WING.minMargin) };
+			return { at, dist, g, el, low: rect.el0, clear: (!zone || !overlaps(rect, zone, WING.minMargin)) && !overlaps(rect, keysSeen, keysClear) };
 		};
 		let f = fit(0);
 		if (!f.clear || f.low < -THREE.MathUtils.degToRad(P.lowest)) {
@@ -133,7 +134,7 @@ export class MoveCard {
 		c.dist = f.dist; c.below = -THREE.MathUtils.radToDeg(f.el); c.lowest = -THREE.MathUtils.radToDeg(f.low); c.clear = f.clear;
 	}
 
-	/** The door and level keys on the plinth, as seen from above in its frame: [{ x0, x1, top }] (m). */
+	/** The door and level keys on the plinth, in its frame: [{ x0, x1, top, box }] (m; box: their Box3 in the plinth's frame). */
 	plinthKeys() {
 		const xr = this.xr, doll = xr.modes.dollhouse, S = xr.stage, out = [], box = new THREE.Box3(), p = new THREE.Vector3();
 		if (!doll?.doorGroup?.visible) return out;
@@ -141,10 +142,11 @@ export class MoveCard {
 			if (!k.group.visible) continue;
 			box.setFromObject(k.group);
 			if (box.isEmpty()) continue;
-			const r = { x0: Infinity, x1: -Infinity, top: -Infinity };
+			const r = { x0: Infinity, x1: -Infinity, top: -Infinity, box: new THREE.Box3() };
 			for (const x of [box.min.x, box.max.x]) for (const y of [box.min.y, box.max.y]) for (const z of [box.min.z, box.max.z]) {
 				S.worldToLocal(p.set(x, y, z));
 				r.x0 = Math.min(r.x0, p.x); r.x1 = Math.max(r.x1, p.x); r.top = Math.max(r.top, p.y);
+				r.box.expandByPoint(p);
 			}
 			out.push(r);
 		}
