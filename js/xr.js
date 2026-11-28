@@ -126,8 +126,8 @@ export class XRExperience {
 		this.handViews = this.input.controllers.map((c) => new HandView(c)); // bare hands, drawn (milestone C0.2)
 		this.readout = DEV.hands ? new HandReadout(this) : null; // (?hands: the bare-hand tuning readout, for development)
 		this.frameStats = DEV.stats ? new FrameStats(this) : null; // (?stats: fps and draw calls in the headset, for measuring)
-		this.devLog = DEV.log ? new DevLog(this) : null; // (?log: the last warnings and ownership changes on a card, for development)
-		this.rules = DEV.log || DEV.test ? new InteractionCheck(this) : null; // (the rulebook watching, docs/INTERACTION_RULES.md §17 step 2: development only, it changes nothing)
+		this.devLog = DEV.log || DEV.rules ? new DevLog(this) : null; // (?log: the last warnings and ownership changes on a card, for development)
+		this.rules = DEV.log || DEV.rules || DEV.test ? new InteractionCheck(this, { labels: DEV.rules }) : null; // (the rulebook watching and its invariants, docs/INTERACTION_RULES.md §17 steps 2-3: development only, it changes nothing)
 		// The safety net (js/safety.js): errors show a calm card; repeated ones end the session.
 		this.safety = new SafetyNet({
 			showCard: (ending) => this.ui?.showError(ending),
@@ -726,7 +726,7 @@ export class XRExperience {
 
 	update(dt) {
 		if (!this.session || !this.model) return;
-		if (this.hidden) return; // (Meta's menu covers the app: nothing reads input behind it)
+		if (this.hidden) { this.rules?.covered(); return; } // (Meta's menu covers the app: nothing reads input behind it; the rulebook checks nothing of ours is drawn)
 		this.frameDt = dt;
 		this.input.update(this.camera.matrix); // (also clears every controller's claims; the head pose tells a frozen hand: build 215's A1, A2)
 		this.input.readGestures(dt, this.headWorld(), this.viewYaw()); // bare hands: the teleport gesture, the closed hand (C0.4)

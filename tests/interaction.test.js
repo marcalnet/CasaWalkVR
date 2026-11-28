@@ -1,10 +1,11 @@
 // The interaction rulebook (js/interaction.js; docs/INTERACTION_RULES.md):
 // its transition table row by row, allowed and refused, the phases, bands and
-// shells. Step 2 of the plan: the rulebook watches only.
+// shells; step 3: every invariant, one snapshot that keeps it and one that
+// breaks it. The rulebook watches only, so far.
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { STATES, NEXT, ACTIVE, moveAllowed, stepHand, PHASES, bandOf, shellOf } from '../js/interaction.js';
+import { STATES, NEXT, ACTIVE, moveAllowed, stepHand, PHASES, bandOf, shellOf, INVARIANTS, breaches } from '../js/interaction.js';
 
 test('the table names every state, and only states (§3, §12.1)', () => {
 	assert.deepEqual(Object.keys(NEXT).sort(), [...STATES].sort(), 'a row per state');
@@ -34,14 +35,14 @@ test('what §12.1 refuses is refused', () => {
 
 test('stepHand: a hand not yet proved fresh is arriving and acts on nothing (S1)', () => {
 	let r = stepHand('absent', { present: true, fresh: false, doing: [] });
-	assert.deepEqual(r, { state: 'arriving', broke: [] });
+	assert.deepEqual([r.state, r.broke], ['arriving', []]);
 	r = stepHand('arriving', { present: true, fresh: false, doing: ['pointing'] });
 	assert.equal(r.state, 'arriving');
 	assert.deepEqual(r.broke, ['pointing while arriving']);
 	r = stepHand('arriving', { present: true, fresh: true, doing: ['pointing'] });
-	assert.deepEqual(r, { state: 'pointing', broke: [] }, 'proved this frame: free, then pointing');
+	assert.deepEqual([r.state, r.broke], ['pointing', []], 'proved this frame: free, then pointing');
 	r = stepHand('pointing', { present: true, fresh: false, doing: [] });
-	assert.deepEqual(r, { state: 'absent', broke: [] }, 'a hand frozen in use: absent (S1)');
+	assert.deepEqual([r.state, r.broke], ['absent', []], 'a hand frozen in use: absent (S1)');
 	r = stepHand('absent', { present: false, doing: [] });
 	assert.equal(r.state, 'absent');
 	r = stepHand('absent', { present: false, doing: ['holding'] });
@@ -51,26 +52,55 @@ test('stepHand: a hand not yet proved fresh is arriving and acts on nothing (S1)
 });
 
 test('stepHand: one thing per hand (§3, I4) and only the free main hand selects (I13)', () => {
-	assert.deepEqual(stepHand('holding', { present: true, fresh: true, doing: ['holding', 'grabbing'], holdsTool: true, main: true }).broke, ['holding and grabbing at once']);
-	assert.deepEqual(stepHand('free', { present: true, fresh: true, doing: ['aiming', 'grabbing'] }).broke.length, 1);
-	assert.deepEqual(stepHand('holding', { present: true, fresh: true, doing: ['holding', 'selecting'], holdsTool: true, main: true }).broke, ['selecting while holding a tool']);
-	assert.deepEqual(stepHand('free', { present: true, fresh: true, doing: ['selecting'], main: false }).broke, ['selecting by the tool hand']);
-	assert.deepEqual(stepHand('free', { present: true, fresh: true, doing: ['selecting'], main: true }), { state: 'selecting', broke: [] });
-	assert.deepEqual(stepHand('holding', { present: true, fresh: true, doing: ['using'], holdsTool: true, main: true }), { state: 'using', broke: [] }, 'using is holding with the trigger down');
-	assert.deepEqual(stepHand('arriving', { present: true, fresh: true, doing: ['holding'], holdsTool: true, main: true }), { state: 'holding', broke: [] }, 'back from a loss, still holding');
+	const step = (was, seen) => stepHand(was, { present: true, fresh: true, ...seen });
+	assert.equal(step('holding', { doing: ['holding', 'grabbing'], holdsTool: true, main: true }).atOnce, 'holding and grabbing at once');
+	assert.ok(step('free', { doing: ['aiming', 'grabbing'] }).atOnce);
+	assert.equal(step('holding', { doing: ['holding', 'selecting'], holdsTool: true, main: true }).selectBreak, 'selecting while holding a tool');
+	assert.equal(step('free', { doing: ['selecting'], main: false }).selectBreak, 'selecting by the tool hand');
+	const ok = (r, state) => assert.deepEqual([r.state, r.broke, r.atOnce, r.selectBreak, r.began], [state, [], null, null, null]);
+	ok(step('free', { doing: ['selecting'], main: true }), 'selecting');
+	ok(step('holding', { doing: ['using'], holdsTool: true, main: true }), 'using'); // (using is holding with the trigger down)
+	ok(step('arriving', { doing: ['holding'], holdsTool: true, main: true }), 'holding'); // (back from a loss, still holding)
 });
 
 test('stepHand: phases (§2.6, §12.2): nothing begins in a move; in the pause only its practice; with the card open only the card', () => {
-	assert.deepEqual(stepHand('free', { present: true, fresh: true, doing: ['aiming'] }, 'moving').broke, ['aiming began during moving']);
-	assert.deepEqual(stepHand('aiming', { present: true, fresh: true, doing: ['aiming'] }, 'moving').broke, [], 'begun before: it may go on');
-	assert.deepEqual(stepHand('free', { present: true, fresh: true, doing: ['aiming'] }, 'pause').broke, [], 'the practice jump');
-	assert.deepEqual(stepHand('free', { present: true, fresh: true, doing: ['grabbing'] }, 'card').broke, ['grabbing began during card']);
-	assert.deepEqual(stepHand('free', { present: true, fresh: true, doing: ['pointing'] }, 'card').broke, []);
-	assert.deepEqual(stepHand('free', { present: true, fresh: true, doing: ['grabbing'] }, 'switch').broke, []);
+	const began = (was, doing, phase) => stepHand(was, { present: true, fresh: true, doing }, phase).began;
+	assert.equal(began('free', ['aiming'], 'moving'), 'aiming');
+	assert.equal(began('aiming', ['aiming'], 'moving'), null, 'begun before: it may go on');
+	assert.equal(began('free', ['aiming'], 'pause'), null, 'the practice jump');
+	assert.equal(began('free', ['grabbing'], 'card'), 'grabbing');
+	assert.equal(began('free', ['pointing'], 'card'), null);
+	assert.equal(began('free', ['grabbing'], 'switch'), null);
 	assert.ok(Object.keys(PHASES).includes('covered'));
 });
 
 test('bands (§2.2) and shells (§2.3)', () => {
 	assert.deepEqual([bandOf(20), bandOf(10), bandOf(0), bandOf(-60), bandOf(-61)], ['above', 'interface', 'interface', 'interface', 'below']);
 	assert.deepEqual([shellOf(0.2), shellOf(0.3), shellOf(0.69), shellOf(0.7), shellOf(2.9), shellOf(3)], ['face', 'touch', 'touch', 'laser', 'laser', 'beyond']);
+});
+
+test('every invariant (§14): a snapshot that keeps it, and one that breaks it', () => {
+	const hand = (o = {}) => ({ side: 'R', state: 'free', drawnFor: 0, atOnce: null, selectBreak: null, began: null, unblocked: [], ...o });
+	const good = { phase: 'normal', hands: [hand(), hand({ side: 'L' })], tools: [{ name: 'meter', slot: true, hand: false }, { name: 'camera', slot: false, hand: true }],
+		placed: [{ what: 'the card', d: 0.55, deg: -20, held: false, fixed: true }, { what: 'the hand\'s keys', d: 0.45, deg: -70, held: false, fixed: false }],
+		fan: { shown: true, area: 'left', mainSide: 'right' }, card: { moved: 0, free: true }, covered: null };
+	assert.deepEqual(breaches(good), [], 'the good snapshot keeps them all (keys carried low by the hand are where the hand put them)');
+	const bad = {
+		I1: { hands: [hand({ state: 'arriving', drawnFor: 0.5 })] },
+		I2: { placed: [{ what: 'the card', d: 0.2, deg: 0, held: false, fixed: true }] },
+		I3: { tools: [{ name: 'meter', slot: true, hand: true }] },
+		I4: { hands: [hand({ atOnce: 'holding and grabbing at once' })] },
+		I5: { fan: { shown: true, area: 'right', mainSide: 'right' } },
+		I9: { phase: 'moving', hands: [hand({ state: 'aiming', began: 'aiming' })] },
+		I11: { placed: [{ what: 'the card', d: 0.6, deg: 25, held: false, fixed: true }] },
+		I12: { card: { moved: 0.05, free: true } },
+		I13: { hands: [hand({ selectBreak: 'selecting by the tool hand' })] },
+		I14: { hands: [hand({ unblocked: ['trigger'] })] },
+		I17: { covered: { drawn: ['a laser'] } },
+	};
+	assert.deepEqual(Object.keys(bad).sort(), Object.keys(INVARIANTS).sort(), 'a breaking snapshot for every invariant');
+	for (const [id, change] of Object.entries(bad)) assert.deepEqual(breaches({ ...good, ...change }).map((b) => b.id), [id], `${id} breaks alone`);
+	assert.deepEqual(breaches({ ...good, card: { moved: 0.05, free: false } }), [], 'I12: the card follows a switch or a recentre');
+	assert.deepEqual(breaches({ ...good, hands: [hand({ state: 'absent', drawnFor: 0.2 })] }), [], 'I1: a lost hand may fade out');
+	assert.deepEqual(breaches({ ...good, placed: [{ what: 'the meter', d: 0.1, deg: 0, held: true, fixed: false }] }), [], 'I2: a held tool may come to the eye');
 });

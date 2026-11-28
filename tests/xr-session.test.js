@@ -2782,3 +2782,24 @@ test('the rulebook watches (docs/INTERACTION_RULES.md §17, step 2): ordinary us
 	r.update(1 / 72);
 	assert.ok(r.hands.every((h) => h.state === 'arriving'), 'a fresh watch: neither controller has proved itself yet');
 });
+
+test('the rulebook\'s invariants (§17, step 3): under Meta\'s menu nothing of ours is drawn (I17); a breach is noted once, with the state changes before it', async () => {
+	const { InteractionCheck } = await import('../js/interaction-check.js');
+	const { x, frame, hands } = await setup();
+	x.rules = new InteractionCheck(x);
+	frame();
+	hands.left.grip.position.set(-0.45, 1.2, -0.3); hands.right.grip.position.set(0.35, 1.2, -0.3);
+	for (let i = 0; i < 10; i++) frame();
+	x.setHidden(true);
+	for (let i = 0; i < 5; i++) frame();
+	x.setHidden(false);
+	for (let i = 0; i < 5; i++) frame();
+	assert.deepEqual(x.rules.broken, [], `nothing breached:\n${x.rules.broken.join('\n')}`);
+	// A laser left on under the menu: I17, noted once however long it lasts.
+	x.setHidden(true);
+	hands.right.ray.visible = hands.right.line.visible = true; // (as if left on: setHidden hides the ray)
+	for (let i = 0; i < 5; i++) frame();
+	x.setHidden(false);
+	const b = x.rules.breaches.filter((e) => e.id === 'I17');
+	assert.ok(b.length === 1 && /a laser/.test(b[0].why) && Array.isArray(b[0].before), JSON.stringify(x.rules.breaches));
+});

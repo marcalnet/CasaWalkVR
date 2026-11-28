@@ -1,4 +1,4 @@
-// The headset's log card, for development only (?log on the page URL, js/dev.js;
+// The headset's log card, for development only (?log or ?rules on the page URL, js/dev.js;
 // the architecture re-score's debugging aids, 27 Nov 2026): a small card low
 // on the left of your view, the last LINES things that happened, newest at the
 // bottom, so a voice note can say "it said ...":
@@ -15,7 +15,7 @@ import * as THREE from 'three';
 import { canvasTexture } from './canvas-card.js';
 import { FONT } from './theme.js';
 
-export const LOG = { LINES: 8, W: 1024, LINE_PX: 30, WIDTH: 0.26, AT: [-0.17, -0.17, -0.7] }; // (the card: lines kept; canvas px; metres wide; where, from the eyes)
+export const LOG = { ALL: 5000, LINES: 8, W: 1024, LINE_PX: 30, WIDTH: 0.26, AT: [-0.17, -0.17, -0.7] }; // (the card: lines kept; canvas px; metres wide; where, from the eyes)
 
 const BUTTONS = ['trigger', 'grip', 'a', 'b', 'stickPress'];
 
@@ -48,6 +48,7 @@ export class DevLog {
 	constructor(xr) {
 		this.xr = xr;
 		this.lines = [];
+		this.all = []; // (the whole session's log, for the page after leaving VR: ?rules, js/page/session-log.js)
 		this.was = {};
 		this.t0 = null;
 		const h = LOG.LINES * LOG.LINE_PX + 16;
@@ -67,16 +68,25 @@ export class DevLog {
 
 	/** A line in the log (now). */
 	add(text) {
-		const t = this.t0 === null ? 0 : performance.now() / 1000 - this.t0;
-		this.lines.push(`${t.toFixed(1)} s  ${text}`);
+		const line = this.keep(text);
+		this.lines.push(line);
 		if (this.lines.length > LOG.LINES) this.lines.shift();
 		this.dirty = true;
+	}
+
+	/** A line in the session's whole log only (not on the card): returned, stamped. */
+	keep(text) {
+		const t = this.t0 === null ? 0 : performance.now() / 1000 - this.t0;
+		const line = `${t.toFixed(1)} s  ${text}`;
+		this.all.push(line);
+		if (this.all.length > LOG.ALL) this.all.shift();
+		return line;
 	}
 
 	/** Once a frame, last: what changed, then the card redrawn if it did. */
 	update() {
 		if (!this.xr.session) return;
-		this.t0 ??= performance.now() / 1000;
+		if (this.t0 === null) { this.t0 = performance.now() / 1000; this.all = []; } // (a new session: its own log)
 		const now = ownership(this.xr);
 		for (const line of changes(this.was, now)) this.add(line);
 		this.was = now;
@@ -98,6 +108,6 @@ export class DevLog {
 		this.texture.needsUpdate = true;
 	}
 
-	/** The session ends (js/xr.js handleEnd): the card hidden, the log emptied for the next session. */
+	/** The session ends (js/xr.js handleEnd): the card hidden, its lines emptied (the whole log stays for the page until the next session). */
 	end() { this.mesh.visible = false; this.lines = []; this.was = {}; this.t0 = null; this.dirty = true; }
 }

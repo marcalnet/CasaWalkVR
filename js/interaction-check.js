@@ -1,30 +1,44 @@
-// The rulebook's watch (docs/INTERACTION_RULES.md §17, step 2), for
-// development only: it runs with ?log or ?test (js/dev.js) and changes
-// nothing. Once a frame, last, it reads what each hand is doing in today's
-// app (holding a tool, grabbing the model, aiming, a fingertip on a key, a
-// laser on a key or a room, a tool spinning for it, a press waiting to be let
-// go), steps the rulebook (js/interaction.js) and keeps every place where the
-// app's picture breaks a rule ("R holding and grabbing at once", "L absent →
-// pointing"), with ?log on the headset's log card too. Also, for the log and
-// the later overlay: each hand's area, band and shell, and who the ladder
-// says owns its point (js/hand-owner.js).
+// The rulebook's watch (docs/INTERACTION_RULES.md §17, steps 2 and 3), for
+// development only: it runs with ?log, ?rules or ?test (js/dev.js) and
+// changes nothing. Once a frame, last, it reads what each hand is doing in
+// today's app (holding a tool, grabbing the model, aiming, a fingertip on a
+// key, a laser on a key or a room, a tool spinning for it, a press waiting to
+// be let go), steps the rulebook (js/interaction.js), and checks the
+// invariants (§14) on one snapshot of the frame. It keeps:
+//   broken    every change the table refuses ("R absent → pointing") and
+//             every invariant breached ("I5 the tools rest in the right
+//             area"), with the last 2 s of state changes before it
+//   changes   each hand's state changes, for those 2 s and the log
+// With ?log or ?rules each also goes to the headset's log card (js/dev-log.js);
+// with ?rules a label over each hand says its state, area, band, shell and
+// who owns its point (§16.1). Never in photos.
 
 import * as THREE from 'three';
-import { stepHand, bandOf, shellOf } from './interaction.js';
+import { stepHand, bandOf, shellOf, breaches } from './interaction.js';
 import { aimOwner } from './hand-owner.js';
 import { BUTTONS, buttonChanged } from './xr-input.js';
+import { areaOf, yawTo, bodyAreaOf, sideOf } from './zones.js';
+import { Label } from './panel.js';
 
-export const CHECK = { KEEP: 200, PROVE_MOVE: 1e-5 }; // the disagreements kept; a controller has proved itself once moved this far (m: a bare hand's rule, js/xr-input.js STALE.MOVE) or a button changed (§12.1)
+export const CHECK = { KEEP: 200, PROVE_MOVE: 1e-5, BEFORE: 2, LABEL_H: 0.022, ABOVE: 0.2 }; // the disagreements kept; a controller has proved itself once moved this far (m: a bare hand's rule, js/xr-input.js STALE.MOVE) or a button changed (§12.1); the state changes kept with a breach (s); the ?rules label's height and its place over the wrist (m)
+const PAD = { trigger: 0, grip: 1, stickPress: 3, a: 4, b: 5 }; // (the xr-standard gamepad's buttons: js/xr-input.js)
 
 export class InteractionCheck {
-	/** xr: the XRExperience. */
-	constructor(xr) {
+	/** xr: the XRExperience. labels: the ?rules label over each hand. */
+	constructor(xr, { labels = false } = {}) {
 		this.xr = xr;
-		this.hands = []; // per input entry: { state, area, band, shell, owner }
-		this.broken = []; // every disagreement this session: "12.3 s  R holding and grabbing at once"
+		this.hands = []; // per input entry: { state, area, band, shell, owner, drawnFor, through }
+		this.broken = []; // every disagreement: "12.3 s  R holding and grabbing at once"
+		this.breaches = []; // every invariant breach in full: { t, id, why, before (the state changes 2 s before) }
+		this.changes = []; // the state changes: { t, line }
 		this.proof = []; // per entry: a controller's proof (§12.1: moved or a button changed since it arrived)
 		this.t = 0;
-		this._p = new THREE.Vector3();
+		this.count = 0;
+		this.was = new Set(); // (the invariants broken last frame: a breach is noted once, when it begins)
+		this._p = new THREE.Vector3(); this._q = new THREE.Vector3();
+		this.card = null; // (the open card's place last frame, and the stage's)
+		this.labels = labels ? xr.input.controllers.map(() => { const l = new Label({ height: CHECK.LABEL_H }); l.mesh.name = 'rules-label'; xr.scene.add(l.mesh); return l; }) : [];
+		if (this.labels.length) xr.hideFromPhotos(...this.labels.map((l) => l.mesh));
 	}
 
 	/** The phase now (§2.6): covered, moving, pause, card, switch or normal. */
@@ -64,18 +78,54 @@ export class InteractionCheck {
 		return { present, fresh, doing, holdsTool: held?.c === c, main: c.handedness === xr.mainHand };
 	}
 
+	/** Whether anything of hand c's is drawn: a bare hand's model, a laser, an aim ray. */
+	drawn(c) {
+		const xr = this.xr, doll = xr.modes.dollhouse;
+		return (c.isHand && !!xr.handViews[c.index]?.group.visible) || !!c.line?.visible || !!doll?.handRays?.[c.index]?.visible;
+	}
+
+	/** The area (left, centre, right) of world point p, as the hands' are measured (js/xr.js updateAreas), or null. */
+	areaAt(p, head) {
+		const xr = this.xr, centre = xr.areas?.centre;
+		if (!centre) return null;
+		return xr.mode === 'walk' && xr.body ? bodyAreaOf(sideOf(head, xr.body.yaw, p)) : areaOf(yawTo(head, p), centre);
+	}
+
+	/** The interface things placed round you, for I2 and I11: [{ what, d, deg, held, fixed }]. */
+	placed(head) {
+		const xr = this.xr, out = [], at = (what, o, fixed) => {
+			const p = o.getWorldPosition(this._q), d = p.distanceTo(head);
+			out.push({ what, d, deg: THREE.MathUtils.radToDeg(Math.asin(THREE.MathUtils.clamp((p.y - head.y) / (d || 1), -1, 1))), held: false, fixed });
+		};
+		const keys = xr.ui.wrist;
+		if (keys.group.visible) at('the hand\'s keys', keys.group, false); // (over the hand, or at the edge at the hand's height: carried by the hand)
+		if (xr.fan?.group.visible) for (const s of xr.fan.slots) if (!s.held) at(`the ${s.name}`, s.object, false); // (likewise)
+		for (const panel of xr.ui.openPanels()) at('the card', panel.mesh, true);
+		if (xr.mode === 'dollhouse' && xr.modes.dollhouse.doorGroup.visible) for (const k of xr.modes.dollhouse.doors.list) if (k.group.visible) at(`the ${k.slot} key`, k.face, false); // (not held to the bands: Walk in → was designed at the 60° limit, 26 Nov, and measures 60-63° down as the head moves within the doors' 8 cm follow; the Designer's to decide)
+		if (xr.moveCard?.group.visible) at('the move card', xr.moveCard.group, true);
+		return out;
+	}
+
 	/** Once a frame, last (js/xr.js). */
 	update(dt = 0) {
 		const xr = this.xr;
 		if (!xr.session) return;
 		this.t += dt;
 		const phase = this.phase(), head = xr.headWorld();
-		xr.input.controllers.forEach((c, i) => {
-			const seen = this.seen(c), skip = this.hands[i]?.skip;
-			const prev = this.hands[i], was = prev && prev.source === c.source ? prev.state : 'absent'; // (a new source on this hand, controllers ↔ hands: it arrives anew, §13)
-			const { state, broke } = stepHand(skip ? (seen.present && seen.fresh ? seen.doing[0] ?? 'free' : was) : was, seen, phase);
-			const h = this.hands[i] = { state, area: xr.areas?.hands?.[i] ?? null, band: null, shell: null, owner: null, source: c.source };
-			if (state !== 'absent' && state !== 'arriving') {
+		const hands = xr.input.controllers.map((c, i) => {
+			const seen = this.seen(c), prev = this.hands[i], skip = prev?.skip;
+			const was = prev && prev.source === c.source ? prev.state : 'absent'; // (a new source on this hand, controllers ↔ hands: it arrives anew, §13)
+			const r = stepHand(skip ? (seen.present && seen.fresh ? seen.doing[0] ?? 'free' : was) : was, seen, phase);
+			const side = c.handedness === 'left' ? 'L' : c.handedness === 'right' ? 'R' : `#${i}`;
+			const away = r.state === 'absent' || r.state === 'arriving';
+			// Buttons held since before the controller was away (I14): marked while away, kept while held down.
+			const through = prev?.through ?? {};
+			const gp = c.isController ? c.source?.gamepad : null;
+			for (const k of BUTTONS) { const down = !!gp?.buttons[PAD[k]]?.pressed; through[k] = down && (through[k] || away); }
+			const h = { state: r.state, side, area: xr.areas?.hands?.[i] ?? null, band: null, shell: null, owner: null, through,
+				drawnFor: away && this.drawn(c) ? (prev?.drawnFor ?? 0) + dt : 0, atOnce: r.atOnce, selectBreak: r.selectBreak, began: r.began,
+				unblocked: away ? [] : BUTTONS.filter((k) => through[k] && c.state[k]), source: c.source };
+			if (!away) {
 				const p = c.isHand ? xr.input.joint(c, 'wrist', this._p) : c.grip.getWorldPosition(this._p);
 				if (p) {
 					const d = p.distanceTo(head);
@@ -84,9 +134,80 @@ export class InteractionCheck {
 				}
 				h.owner = xr.claims ? aimOwner(c, c.gesture?.shape?.pinchAt ?? c.touch.tip, { ...xr.claims, held: xr.heldNow(), board: xr.boardOpen }, !!xr.handViews[c.index]?.near) : null;
 			}
-			const side = c.handedness === 'left' ? 'L' : c.handedness === 'right' ? 'R' : `#${i}`;
-			for (const why of broke) this.note(`${side} ${why}`);
+			if (r.state !== was) this.change(`${side} ${was} → ${r.state}`);
+			for (const why of r.broke) this.note(`${side} ${why}`);
+			return h;
 		});
+		this.hands = hands;
+		this.checkInvariants(this.snapshot(phase, head));
+		this.drawLabels(head);
+	}
+
+	/** One frame's snapshot for the invariants (js/interaction.js INVARIANTS). */
+	snapshot(phase, head) {
+		const xr = this.xr, fan = xr.fan;
+		const snap = { phase, hands: this.hands, placed: this.placed(head), covered: null,
+			tools: (fan?.slots ?? []).map((s) => ({ name: s.name, slot: !s.held, hand: xr.tools.held?.tool === s.tool })),
+			fan: fan?.group.visible && fan.alpha > 0.5 ? { shown: true, area: this.areaAt(fan.group.getWorldPosition(this._q), head), mainSide: xr.mainHand } : null,
+			card: null };
+		// The card at the scale model stays where it was put (I12), but in a switch or when the plinth moves (a recentre).
+		const panel = xr.mode === 'dollhouse' ? xr.ui.menu : null;
+		if (panel?.placed?.plinth) {
+			const at = panel.mesh.getWorldPosition(new THREE.Vector3()), stage = xr.stage.position.clone();
+			const last = this.card?.panel === panel ? this.card : null;
+			snap.card = { moved: last ? at.distanceTo(last.at) : 0, free: !!last && !xr.handSwitch?.busy && last.stage.distanceTo(stage) < 1e-6 };
+			this.card = { panel, at, stage };
+		} else this.card = null;
+		return snap;
+	}
+
+	/** While Meta's menu covers the app (js/xr.js runs nothing else): I17, nothing of ours that follows a hand is drawn. */
+	covered() {
+		const xr = this.xr, drawn = [];
+		const shown = (o) => { for (let a = o; a; a = a.parent) if (!a.visible) return false; return !!o; }; // (with every parent: what is really drawn)
+		xr.input.controllers.forEach((c, i) => {
+			if (shown(xr.handViews[i]?.group)) drawn.push('a hand');
+			if (shown(c.line)) drawn.push('a laser');
+			if (shown(c.body) || shown(c.model)) drawn.push('a controller');
+		});
+		if (shown(xr.ui.wrist.group)) drawn.push('the hand\'s keys');
+		if (shown(xr.fan?.group)) drawn.push('the tools');
+		this.checkInvariants({ phase: 'covered', hands: [], placed: [], tools: [], fan: null, card: null, covered: { drawn } });
+	}
+
+	/** The invariants on one snapshot: each breach noted once, as it begins. */
+	checkInvariants(snap) {
+		const now = new Set();
+		for (const { id, why } of breaches(snap)) {
+			now.add(id);
+			if (this.was.has(id)) continue;
+			const before = this.changes.filter((e) => e.t >= this.t - CHECK.BEFORE).map((e) => e.line);
+			this.breaches.push({ t: this.t, id, why, before });
+			if (this.breaches.length > CHECK.KEEP) this.breaches.shift();
+			this.note(`${id} ${why}`);
+		}
+		this.was = now;
+	}
+
+	/** ?rules: a label over each hand (§16.1): its state (and held tool), area, band, shell, owner. */
+	drawLabels(head) {
+		const xr = this.xr, held = xr.tools?.held;
+		this.labels.forEach((l, i) => {
+			const c = xr.input.controllers[i], h = this.hands[i];
+			const p = h && h.state !== 'absent' ? (c.isHand ? xr.input.joint(c, 'wrist', this._p) : c.grip.getWorldPosition(this._p)) : null;
+			if (!p) { l.set(''); return; }
+			const tool = held?.c === c ? ` ${held.tool.name ?? 'tool'} (${held.mode})` : '';
+			l.set(`${h.side} ${h.state}${tool} · ${h.area ?? '—'} ${h.band ?? ''}/${h.shell ?? ''} · ${h.owner ?? 'no owner'}`);
+			l.mesh.position.copy(p).y += CHECK.ABOVE;
+			l.mesh.lookAt(head);
+		});
+	}
+
+	/** A hand's state change, kept 2 s for a breach's report and in the full log. */
+	change(line) {
+		this.changes.push({ t: this.t, line });
+		while (this.changes.length && this.changes[0].t < this.t - CHECK.BEFORE) this.changes.shift();
+		this.xr.devLog?.keep?.(line);
 	}
 
 	/**
@@ -96,15 +217,15 @@ export class InteractionCheck {
 	 */
 	skip(c) { const h = this.hands[c.index]; if (h) h.skip = true; }
 
-	/** A disagreement: kept (the last CHECK.KEEP), and on the log card with ?log. */
+	/** A disagreement: kept (the last CHECK.KEEP), and on the log card with ?log or ?rules. */
 	note(text) {
 		const line = `${this.t.toFixed(1)} s  ${text}`;
 		this.broken.push(line);
 		if (this.broken.length > CHECK.KEEP) this.broken.shift();
-		this.count = (this.count ?? 0) + 1;
+		this.count++;
 		this.xr.devLog?.add(`rules: ${text}`);
 	}
 
-	/** The session ends (js/xr.js handleEnd): everything forgotten but the count. */
-	end() { this.hands = []; this.proof = []; this.t = 0; }
+	/** The session ends (js/xr.js handleEnd): the hands forgotten (what was broken stays, for the page and the tests). */
+	end() { this.hands = []; this.proof = []; this.changes = []; this.was = new Set(); this.card = null; this.t = 0; for (const l of this.labels) l.set(''); }
 }

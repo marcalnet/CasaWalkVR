@@ -2371,11 +2371,16 @@ check('leaving VR pauses the sound', await page.evaluate(() => new Promise((ok) 
 
 const landings = STEADY ? await page.evaluate(() => window.__landings ?? null).catch(() => null) : null;
 fs.writeFileSync(path.join(out, `xr-fingerprint-${DEVICE}.json`), JSON.stringify({ fixture: fixture.includes('/private/') ? 'private' : fixture, device: DEVICE, prints, ...(STEADY ? { landings, places: steadyPlaces, dolls: steadyDolls, geometriesAt } : {}) }, null, 1));
-{ // The rulebook watching (docs/INTERACTION_RULES.md §17, step 2): what each hand did, all run long, against its rules.
+{ // The session's log on the page (?rules: docs/INTERACTION_RULES.md §16.1): text only, with Copy and Save.
+	const log = await page.evaluate(async () => { const { showSessionLog } = await import('./js/page/session-log.js'); showSessionLog(['0.0 s  R free \u2192 pointing', '<b>not html</b>']); const s = document.getElementById('session-log'); return s ? { text: s.querySelector('pre').textContent, bold: !!s.querySelector('b'), buttons: [...s.querySelectorAll('button')].map((b) => b.textContent) } : null; });
+	check('?rules: the session log on the page, as text, with Copy and Save', log && log.text.includes('R free') && !log.bold && log.buttons.join() === 'Copy,Save', JSON.stringify(log));
+	await page.evaluate(() => document.getElementById('session-log')?.remove());
+}
+{ // The rulebook watching (docs/INTERACTION_RULES.md §17, steps 2 and 3): what each hand did, all run long, against its rules and invariants.
 	const broken = await page.evaluate(() => window.__casawalk.xr.rules?.broken ?? null);
 	fs.writeFileSync(path.join(out, `xr-rules-${DEVICE}.json`), JSON.stringify({ broken, breaches: await page.evaluate(() => window.__casawalk.xr.rules?.breaches ?? null) }, null, 1)); // (all of it, to read)
 	check('the rulebook watched the whole run', Array.isArray(broken));
-	// (A report, not a check, while it only watches: each finding is a place where today's app and the rulebook differ, for steps 6-7 to settle; all of them in xr-rules-<device>.json.)
+	// (A report, not a check, while it only watches (the invariants' breaches too): each finding is a place where today's app and the rulebook differ, for steps 6-7 to settle; all of them in xr-rules-<device>.json.)
 	console.log(`RULEBOOK (watching): ${broken?.length ?? 0} findings${broken?.length ? `: ${[...new Set(broken.map((l) => l.replace(/^[0-9.]+ s  /, '').replace(/[0-9.]+ (s|cm)/g, 'n $1')))].join(' | ')}` : ''}`);
 }
 check('no page errors', errors.length === 0, errors.slice(0, 3).join(' | '));

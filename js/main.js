@@ -11,6 +11,7 @@ import { UserError, checkDecoders } from './formats.js';
 import { modelStats, applyMaterialPasses } from './optimise.js';
 import { ModelService } from './model-service.js';
 import { DEV } from './dev.js';
+import { showSessionLog } from './page/session-log.js';
 import { DEVICE } from './device.js';
 import { SIMPLIFY } from './simplify.js';
 import { workerObjParser } from './obj-worker-client.js';
@@ -114,6 +115,7 @@ const xr = new XRExperience({ renderer, scene, camera, rig, anchor, centerer, li
 	// The safety net (js/safety.js): what went wrong in VR, said on the page.
 	const failed = vrTrouble();
 	if (failed) setStatus(failed, true);
+	if (DEV.rules) showSessionLog(xr.devLog?.all); // (development: the session's log, to copy into a report)
 	// Photos taken in VR wait here, to be saved to Downloads.
 	renderPhotos().then(() => {
 		if (!newPhotos) return;

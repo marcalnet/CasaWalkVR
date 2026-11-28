@@ -17,6 +17,10 @@
 //             every change of who owns a controller's button, of a hand's area
 //             and of the main hand's keys (js/dev-log.js), for a voice note to
 //             quote ("it said ...")
+//   ?rules    the rulebook's overlay (docs/INTERACTION_RULES.md §16.1): over
+//             each hand its state, area, band, shell and owner; the log card
+//             (as ?log); after leaving VR the session's log on the page, with
+//             Copy and Save (js/page/session-log.js)
 //   ?off=...  one feature (or several, comma-separated) switched off, to ask
 //             "does it still happen without the other?" (OFF below):
 //             tools     the tool fan and the held tools
@@ -32,7 +36,7 @@ export const OFF = ['tools', 'portal', 'keysyield', 'tips'];
 export function devFlags(search = '') {
 	const p = new URLSearchParams(search);
 	const off = new Set(p.getAll('off').flatMap((v) => v.split(',')).map((w) => w.trim().toLowerCase()).filter((w) => OFF.includes(w)));
-	return { test: p.has('test'), hands: p.has('hands'), stats: p.has('stats'), nomerge: p.has('nomerge'), nofold: p.has('nofold'), sw: p.has('sw'), worker: p.has('worker'), tips: p.has('tips'), log: p.has('log'), off }; // (?tipwait went with build 247's C4: nothing waits in the dark)
+	return { test: p.has('test'), hands: p.has('hands'), stats: p.has('stats'), nomerge: p.has('nomerge'), nofold: p.has('nofold'), sw: p.has('sw'), worker: p.has('worker'), tips: p.has('tips'), log: p.has('log'), rules: p.has('rules'), off }; // (?tipwait went with build 247's C4: nothing waits in the dark)
 }
 
 /** The switches of this page (all off outside a browser). */
