@@ -13,8 +13,15 @@
 //   (change the code)
 //   XR_STEADY=1 XR_OUT=test-output/after XR_BASELINE=test-output/before/xr-fingerprint-metaQuest2.json npm run xr-test -- examples/example-home.sh3d
 //   node scripts/xr-compare.js test-output/before test-output/after
-// XR_STEADY fixes the model's
-// turn after the stick steps, so two runs give the same pictures.
+// XR_STEADY makes two runs draw the same: it fixes the model's turn after the
+// stick steps, stills the tools' bob, waits before each picture until the
+// hand's keys and the tools have stopped gliding (inside, the body's
+// direction set to the head's once it rests; a tip's looping hand held at one
+// moment of its loop; a held tool settled in the hand), makes the hands' tremble follow the
+// frame index (no random steps), and sets you where the baseline run stood
+// after each teleport and stick walk, and the model where it stood after each
+// grab (frame timing moves them a little: the run records those places in its
+// fingerprint file; XR_BASELINE replays them).
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -61,8 +68,8 @@ await page.addInitScript((name) => {
 	// session's own frame loop (the page's timers fire only a few times a second while it renders).
 	const was = { left: 0, right: 0 };
 	window.__frozen = false; // (true: the hands hold perfectly still, as when the headset freezes a hand it has lost; 'left' or 'right': that hand only)
-	let sign = 1; // (alternating, so every frame moves by at least 0.1 mm: a random step could be smaller than the app's 0.01 mm)
-	const tremble = () => { if (window.__frozen === true) return; sign = -sign; for (const side of ['left', 'right']) { if (window.__frozen === side) continue; const n = sign * (0.5 + 0.5 * Math.random()) * 1e-4; d.hands[side].position.x += n - was[side]; was[side] = n; } };
+	let frame = 0; // (by the frame index's parity, ±0.075 mm: every frame moves by far more than the app's 0.01 mm, and every run takes the same two places, so steady runs compare)
+	const tremble = () => { if (window.__frozen === true) return; frame++; for (const side of ['left', 'right']) { if (window.__frozen === side) continue; const n = (frame % 2 ? 1 : -1) * 0.75e-4; d.hands[side].position.x += n - was[side]; was[side] = n; } };
 	// A controller out of the cameras' sight (window.__lostGrip.add(hand)): the Quest goes on reporting it, its position only
 	// estimated (the pose's emulatedPosition: the stale-input checks, S5). IWER marks every pose estimated, so a controller's is
 	// set here: estimated only while out of sight.
@@ -99,9 +106,25 @@ const check = (name, ok, detail = '') => {
 	if (!ok) console.error(`(as it happens) ${line}`); // (shown even if a later step crashes)
 	if (process.env.XR_UNTIL && name.startsWith(process.env.XR_UNTIL)) { console.log(results.join('\n')); process.exit(0); } // (XR_UNTIL=<start of a check's name>: stop there, to debug one)
 };
+const geometriesAt = {}; // (XR_STEADY: the geometries uploaded by each shot, so a count that differs between two runs points at its step)
 const shot = async (name) => {
 	await page.waitForTimeout(250);
+	// XR_STEADY: the hand's keys and the tools glide on frame time (js/zones.js dampTowards): wait until they have come to rest, so a slow run's picture matches.
+	// Inside, the body's direction follows the head slowly and stops anywhere within 1° of it (js/zones.js followBody): set it to the head's once at rest.
+	if (STEADY) {
+		await page.waitForFunction(() => !window.__casawalk?.xr?.body?.following, null, { timeout: 3000, polling: 'raf' }).catch(() => {});
+		await page.evaluate(() => { const x = window.__casawalk?.xr; if (x?.body && !x.body.following) x.body.yaw = x.viewYaw(); });
+		await page.waitForFunction(() => { const x = window.__casawalk?.xr, still = (v) => !v || v.length() < 0.002; return !x?.session || (still(x.ui.wrist.vel) && still(x.fan?.vel)); }, null, { timeout: 3000, polling: 'raf' }).catch(() => {});
+		// A held tool settles into the hand on frame time (js/hold.js): wait until it moves under 0.3 mm a frame (the hands' tremble is 0.15 mm) for 5 frames.
+		await page.waitForFunction(() => { const x = window.__casawalk?.xr, o = x?.fan?.slots.find((s) => s.held)?.object, w = window.__heldStill ??= { p: null, n: 0 };
+			if (!o) return true; const p = o.getWorldPosition(new (x.rig.position.constructor)()); w.n = w.p && w.p.distanceTo(p) < 3e-4 ? w.n + 1 : 0; w.p = p; return w.n >= 5; }, null, { timeout: 3000, polling: 'raf' }).catch(() => {});
+		// A tip's looping hand (js/tip-demo.js), in the pause or on a move card: held at one moment of its loop for the picture.
+		await page.evaluate(() => { const x = window.__casawalk?.xr; for (const d of [x?.pause?.demo, x?.moveCard?.demo]) { const st = d?.state; if (!st || st.out || d.update !== Object.getPrototypeOf(d).update) continue; st.t = 2; st.fade = 1; d.draw(st); d.update = () => {}; d.steadyHeld = true; } });
+		await frames(3);
+	}
 	await page.screenshot({ path: path.join(out, `xr-${String(++step).padStart(2, '0')}-${name}.png`) });
+	if (STEADY) await page.evaluate(() => { const x = window.__casawalk?.xr; for (const d of [x?.pause?.demo, x?.moveCard?.demo]) if (d?.steadyHeld) { delete d.update; delete d.steadyHeld; } });
+	if (STEADY) geometriesAt[name] = await page.evaluate(() => window.__casawalk?.renderer.info.memory.geometries ?? null).catch(() => null);
 };
 const THREE_deg = (r) => r * 180 / Math.PI;
 const frames = (n = 10) => page.waitForTimeout(n * 20);
@@ -380,6 +403,22 @@ const diffs = (a, b, p = '') => {
 };
 const baseline = process.env.XR_BASELINE ? JSON.parse(fs.readFileSync(path.resolve(root, process.env.XR_BASELINE), 'utf8')) : null;
 const prints = {};
+// XR_STEADY: where you stood after each teleport and stick walk, in order (recorded; replayed from XR_BASELINE's).
+const steadyPlaces = [];
+/** After a stick walk (XR_STEADY): you stand where the baseline run stood (frame timing moves you a little), and it is recorded. */
+const steadyPlace = async () => {
+	if (!STEADY) return;
+	const k = steadyPlaces.length, was = baseline?.places?.[k] ?? null;
+	steadyPlaces.push(await page.evaluate((was) => { const r = window.__casawalk.xr.rig; if (was) { r.position.fromArray(was.slice(0, 3)); r.rotation.y = was[3]; r.updateMatrixWorld(true); } return [...r.position.toArray(), r.rotation.y]; }, was));
+};
+// XR_STEADY: where the model stood on (or over) the plinth after each grab, in order (recorded; replayed from XR_BASELINE's).
+const steadyDolls = [];
+/** After a grab moves the scale model (XR_STEADY): it stands where the baseline run's did (the grab's timing moves it a little). */
+const steadyDoll = async () => {
+	if (!STEADY) return;
+	const k = steadyDolls.length, was = baseline?.dolls?.[k] ?? null;
+	steadyDolls.push(await page.evaluate((was) => { const d = window.__casawalk.xr.modes.dollhouse; if (was) { d.doll.pos.fromArray(was.slice(0, 3)); d.doll.yaw = was[3]; d.apply(); } return [...d.doll.pos.toArray(), d.doll.yaw]; }, was));
+};
 /** Records the fingerprint at a named moment; with XR_BASELINE, checks it against the recorded one. */
 const fingerprint = async (label) => {
 	const fp = prints[label] = await page.evaluate(FINGERPRINT);
@@ -442,6 +481,13 @@ const enteredAt = Date.now();
 await enterVR.click();
 // Wait until the session is up: the keys float over the right hand and the plinth was placed.
 await waitXR();
+// XR_STEADY: the tools still, and each teleport lands where the baseline run's did (the aim's timing moves it a little).
+if (STEADY) await page.evaluate((places) => {
+	const x = window.__casawalk.xr, w = x.modes.walk, go = w.go.bind(w), V = x.rig.position.constructor;
+	x.fan.bob = 0;
+	window.__landings = [];
+	w.go = (target) => { const was = places?.[window.__landings.length]; const t = was ? new V(...was) : target; window.__landings.push(t.toArray()); return go(t); };
+}, baseline?.landings ?? null);
 {
 	// The dark after Enter VR (js/pause.js): how long it really lasted, in wall time and in frames. It ends when the room is
 	// ready (its frames steady); the pause's own cap (READY_LIMIT, 3 s of frame time) ending it means they never were.
@@ -588,6 +634,7 @@ await aim('left', [0.1, 1.15, -0.4], [0.1, 0.95, -1.4]); await frames(8);
 await button('left', 'squeeze', 0); await frames(4);
 s = await state();
 check('grip moves the model', Math.hypot(s.pos[0] - pos0[0], s.pos[1] - pos0[1]) > 0.2, `${pos0.map((v) => v.toFixed(2))} -> ${s.pos.map((v) => v.toFixed(2))}`);
+await steadyDoll();
 await shot('moved');
 
 // Pushing it down stops just above the plinth top (0.6 m): never exactly on
@@ -908,6 +955,7 @@ check('B closes the board', (await state()).menu === null);
 	await gesture('right', { type: 'pinch' }); await frames(4); await handAimAt(roomPt); await frames(8);
 	await page.waitForFunction(() => (window.__casawalk.xr.modes.dollhouse.handAim?.age ?? 0) >= 0.35, null, { timeout: 8000, polling: 'raf' }).catch(() => {}); // (B6, as inside: the ray shown 0.3 s)
 	await gesture('right', { type: 'pinchEnd' }); await frames(4); await settled(); await frames(4);
+	await steadyPlace(); // (the landing shown a moment before letting go: its timing moves it a little)
 	const inside = await state();
 	check('bare hands: opening the pinch once the ray has shown 0.3 s steps inside (B6 at the scale model too: harmony, conflict 5)', inside.mode === 'walk' && inside.anchorScale === 1, JSON.stringify({ mode: inside.mode }));
 	// Walking: pinch and hold, the arc; it settles (white, then blue); let go: go.
@@ -1017,6 +1065,7 @@ check('B closes the board', (await state()).menu === null);
 	await gesture('right', { type: 'fistEnd' }); await frames(4);
 	const floating = await page.evaluate(() => { const d = window.__casawalk.xr.modes.dollhouse; return { floating: !!d.floating, line: d.dropLine.visible, lifted: d.doll.pos.y > 0.7 }; });
 	check('bare hands: a closed hand on the model holds it; let go in the air it floats', held === 'hand' && floating.floating && floating.line && floating.lifted, JSON.stringify({ held, ...floating, at: grabAt.map((v) => +v.toFixed(2)) }));
+	await steadyDoll();
 	await shot('hands-floating');
 	await page.evaluate(() => { const d = window.__casawalk.xr.modes.dollhouse; d.doll.yaw += Math.PI / 2; d.apply(); }); // (turned a quarter in the air: build 215's A6)
 	await page.evaluate(() => { window.__device.hands.right.position.set(0.5, 1.0, 0.3); window.__device.hands.left.position.set(-0.5, 1.0, 0.3); });
@@ -1206,7 +1255,9 @@ check('at the scale model, a short B press does nothing (held, it would leave VR
 	await lookDown(-0.85); await frames(3);
 	await shot('plinth-doors');
 	await lookDown(); await frames(3);
-	await aimW('right', R, doors.in); await frames(20); // (the laser rests on it first)
+	await aimW('right', R, doors.in); await frames(3);
+	// (The laser rests on it first: 0.15 s of the app's own time, js/keys.js; a busy machine runs few frames in a fixed wait.)
+	await page.waitForFunction(() => { const x = window.__casawalk.xr, d = x.modes.dollhouse.doors, h = d.hover[x.input.hands.right.index]; return h?.k === d.keys.get('in') && h.t >= 0.3; }, null, { timeout: 5000, polling: 'raf' }).catch(() => {});
 	await click('right', 'trigger'); await settled();
 	s = await state();
 	check('Walk in → on the plinth goes inside', s.mode === 'walk' && s.anchorScale === 1, JSON.stringify({ mode: s.mode }));
@@ -1319,9 +1370,10 @@ await stick('left', 0, -1); await frames(40); await stick('left', 0, 0); await f
 s = await state();
 const walked = Math.hypot(s.head[0] - h0[0], s.head[2] - h0[2]);
 check('left stick walks (about 0.75 m/s)', walked > 0.2 && walked < 1.0, `${walked.toFixed(2)} m`);
+await steadyPlace();
 
 // Hold a grip and pull the hand back: nothing moves (the slide went on 26 Nov 2026; the grip only takes tools).
-h0 = s.head;
+h0 = (await state()).head; // (after steadyPlace: XR_STEADY may have set you where the baseline stood)
 await aim('right', [0.2, 1.1, -0.5], [0.2, 1.1, -1.5]); await frames(3);
 await button('right', 'squeeze', 1); await frames(3);
 for (let i = 1; i <= 5; i++) { await aim('right', [0.2, 1.1, -0.5 + i * 0.06], [0.2, 1.1, -1.5]); await frames(2); }
@@ -1391,6 +1443,7 @@ const walkUntil = async (pred, arg, timeout = 15000) => {
 	await stick('left', 0, -1);
 	const ok = await page.waitForFunction(pred, arg, { timeout, polling: 'raf' }).then(() => true, () => false);
 	await stick('left', 0, 0); await frames(3);
+	await steadyPlace();
 	return ok;
 };
 // The stick stops at walls (always, since 26 Nov 2026): walking at a wall stops a body's width in front of it, and never goes through.
@@ -2313,7 +2366,8 @@ await page.evaluate(() => window.__casawalk.xr.modes.dollhouse.recentre()); awai
 await page.evaluate(() => window.__casawalk.xr.end()); await frames(5);
 check('leaving VR pauses the sound', await page.evaluate(() => new Promise((ok) => setTimeout(() => ok(window.__casawalk.xr.sound.ctx?.state), 200))) === 'suspended');
 
-fs.writeFileSync(path.join(out, `xr-fingerprint-${DEVICE}.json`), JSON.stringify({ fixture: fixture.includes('/private/') ? 'private' : fixture, device: DEVICE, prints }, null, 1));
+const landings = STEADY ? await page.evaluate(() => window.__landings ?? null).catch(() => null) : null;
+fs.writeFileSync(path.join(out, `xr-fingerprint-${DEVICE}.json`), JSON.stringify({ fixture: fixture.includes('/private/') ? 'private' : fixture, device: DEVICE, prints, ...(STEADY ? { landings, places: steadyPlaces, dolls: steadyDolls, geometriesAt } : {}) }, null, 1));
 check('no page errors', errors.length === 0, errors.slice(0, 3).join(' | '));
 console.log(results.join('\n'));
 await browser.close();

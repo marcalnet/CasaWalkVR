@@ -125,6 +125,7 @@ export class ToolFan {
 		xr.scene.add(this.group);
 		xr.hideFromPhotos(this.group, ...this.slots.map((s) => s.object));
 		this.selected = null; // the tool a grip would take (it turns): { slot, rival, since }
+		this.bob = 0.004; // how far the resting tools bob up and down (m; the emulator's steady runs set 0, so two runs draw the same)
 	}
 
 	/**
@@ -426,7 +427,7 @@ export class ToolFan {
 		const shown = this.alpha > 0.05;
 		this.slots.forEach((s, i) => {
 			const lift = s === this.touched ? 0.012 : 0;
-			const bob = 0.004 * Math.sin(this.t * 2 + i * 1.7);
+			const bob = this.bob * Math.sin(this.t * 2 + i * 1.7);
 			this.slotAt(i, s.home.position).y += lift + bob;
 			s.pose.rotation.y = this.mirror * (VIEW[s.name] ?? 0) + s.spin.angle; // (mirrored over the right hand: the marker's cap still turns to you; plus its turn while selected, C5)
 			if (!s.held) s.object.visible = shown;
