@@ -131,10 +131,15 @@ export function shellOf(d) { return d < 0.30 ? 'face' : d < 0.70 ? 'touch' : d <
 //     tools: [{ name, slot (the fan says it rests), hand (the tools say a
 //              hand holds it) }],
 //     placed: [{ what, d (m from the eyes), deg (above eye level), held,
-//              fixed (placed in the world, not carried by a hand) }],
+//              fixed (placed in the world, not carried by a hand), group
+//              (the key group it belongs to: 'doors', or null) }],
+//     pressed: [the key groups under a press this frame (I11's exception)],
 //     fan: { shown, area, mainSide },
 //     card: { moved (m since last frame), free (no switch or recentre) },
 //     covered: { drawn: [what of ours is drawn while covered] } | null,
+//     keyCover: { what (the tool and the key), for (s) }: a resting tool at
+//              full size covering a live door or level key (or the Levels
+//              title with them) as seen | null,
 //     doubled: { side, for (s) }: a hand model and a controller both drawn
 //              for the same side (S11) | null,
 //   }
@@ -144,7 +149,7 @@ export function shellOf(d) { return d < 0.30 ? 'face' : d < 0.70 ? 'touch' : d <
 // interface layer, js/photo.js); its test is the photo checks.
 // ---------------------------------------------------------------------------
 
-export const INV = { DRAWN_GRACE: 0.3, FACE: 0.30, FACE_SLACK: 0.002, ABOVE: 10, BELOW: -60, BAND_SLACK: 1, CARD_STILL: 0.002 }; // (s a lost hand may fade out; the face shell, m; the bands and their measuring slack, °; how far the card may drift, m)
+export const INV = { DRAWN_GRACE: 0.3, FACE: 0.30, FACE_SLACK: 0.002, ABOVE: 10, BELOW: -60, BAND_SLACK: 1, CARD_STILL: 0.002, COVER: 0.4 }; // (s a lost hand may fade out; the face shell, m; the bands and their measuring slack, °; how far the card may drift, m; how long a full-size resting tool may cover a live door or level key, s)
 
 export const INVARIANTS = {
 	/** I1: a drawn hand is a fresh hand (no hand model, laser or aim ray from a hand that is absent or arriving, past a short fade). */
@@ -162,14 +167,18 @@ export const INVARIANTS = {
 	/**
 	 * I11: nothing placed above +10°, below −60° or inside 0.30 m (things that follow a hand go where the hand puts them).
 	 * Not during a move between places: Walk in's zoom carries the whole plinth, its doors with it, and nothing takes a press then (§2.6).
+	 * Not for a key group under a press, only while the press lasts (a key never moves under a finger: the person's own
+	 * pose, build 247's C7d); the frame after, it holds again.
 	 */
-	I11: (s) => { if (s.phase === 'moving') return null; const p = s.placed.find((p) => p.fixed && (p.deg > INV.ABOVE + INV.BAND_SLACK || p.deg < INV.BELOW - INV.BAND_SLACK)); return p ? `${p.what} at ${p.deg.toFixed(0)}°` : null; },
+	I11: (s) => { if (s.phase === 'moving') return null; const p = s.placed.find((p) => p.fixed && !(p.group && s.pressed?.includes(p.group)) && (p.deg > INV.ABOVE + INV.BAND_SLACK || p.deg < INV.BELOW - INV.BAND_SLACK)); return p ? `${p.what} at ${p.deg.toFixed(0)}°` : null; },
 	/** I12: the Settings card at the scale model stays at its place (60°, beside the plinth), except during a switch or a recentre. */
 	I12: (s) => (s.card && s.card.free && s.card.moved > INV.CARD_STILL ? `the card moved ${(s.card.moved * 100).toFixed(1)} cm` : null),
 	/** I13: only the free, fresh main hand selects. */
 	I13: (s) => { const h = s.hands.find((h) => h.selectBreak); return h ? `${h.side} ${h.selectBreak}` : null; },
 	/** I14: a button held down through a hand's absence (lost, put down, under the menu) waits to be let go: the app never reads it as pressed. */
 	I14: (s) => { const h = s.hands.find((h) => h.unblocked?.length); return h ? `${h.side} ${h.unblocked.join(', ')} held from before, read as pressed` : null; },
+	/** I18: no live door or level key, or the Levels title while its keys are live, stays covered by a resting tool at full size (build 247's C7d: the tool makes room within a moment). */
+	I18: (s) => (s.keyCover && s.keyCover.for > INV.COVER ? `${s.keyCover.what} at full size for ${s.keyCover.for.toFixed(1)} s` : null),
 	/** I17: under Meta's menu nothing of ours that follows a hand is drawn. */
 	I17: (s) => (s.covered?.drawn.length ? `drawn while covered: ${s.covered.drawn.join(', ')}` : null),
 	/** I19: one hand, one input shown: never a hand model and a controller drawn for the same side (S11), past the moment a hand takes to fade out as its controller arrives. */

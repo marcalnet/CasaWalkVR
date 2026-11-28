@@ -213,6 +213,7 @@ export class Dollhouse {
 		const xr = this.xr, ui = xr.ui, input = xr.input;
 		this.sideDoors(); // (on the main hand's side: C7b)
 		this.fadeDoors(dt);
+		this.doorPress = false; // (this frame's keys.js `pressing`, set by followDoors: false when the doors don't run, never last frame's)
 		if (ui.buttons()) return;
 		const point = ui.point();
 		// The doors (not while a menu is open in front of them). They sit where hands and
@@ -220,7 +221,7 @@ export class Dollhouse {
 		// deliberate push from the front (DELIBERATE); a laser only when the door is in
 		// front of the model, pressed and let go over it.
 		const door = this.doors.update(dt, { active: this.doorsLive, rules: DELIBERATE, blockers: xr.targets().pointable, laserOnRelease: true });
-		this.followDoors(door);
+		this.followDoors(door, dt);
 		let action = point.action ?? door.action;
 		if (action?.id?.startsWith('level:')) { // a level key: show the home up to that level (the chosen one does nothing)
 			const i = Number(action.id.slice(6));

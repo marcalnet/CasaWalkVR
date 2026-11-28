@@ -17,7 +17,7 @@ import * as THREE from 'three';
 import { stepHand, bandOf, shellOf, breaches } from './interaction.js';
 import { aimOwner } from './hand-owner.js';
 import { BUTTONS, buttonChanged } from './xr-input.js';
-import { areaOf, yawTo, bodyAreaOf, sideOf } from './zones.js';
+import { areaOf, yawTo, bodyAreaOf, sideOf, covers, SIGHT } from './zones.js';
 import { Label } from './panel.js';
 
 export const CHECK = { KEEP: 200, LOG: 20000, PROVE_MOVE: 1e-5, BEFORE: 2, LABEL_H: 0.022, ABOVE: 0.2 }; // the disagreements kept; a controller has proved itself once moved this far (m: a bare hand's rule, js/xr-input.js STALE.MOVE) or a button changed (§12.1); the state changes kept with a breach (s); the ?rules label's height and its place over the wrist (m)
@@ -99,15 +99,15 @@ export class InteractionCheck {
 
 	/** The interface things placed round you, for I2 and I11: [{ what, d, deg, held, fixed }]. */
 	placed(head) {
-		const xr = this.xr, out = [], at = (what, o, fixed) => {
+		const xr = this.xr, out = [], at = (what, o, fixed, group = null) => {
 			const p = o.getWorldPosition(this._q), d = p.distanceTo(head);
-			out.push({ what, d, deg: THREE.MathUtils.radToDeg(Math.asin(THREE.MathUtils.clamp((p.y - head.y) / (d || 1), -1, 1))), held: false, fixed });
+			out.push({ what, d, deg: THREE.MathUtils.radToDeg(Math.asin(THREE.MathUtils.clamp((p.y - head.y) / (d || 1), -1, 1))), held: false, fixed, group });
 		};
 		const keys = xr.ui.wrist;
 		if (keys.group.visible) at('the hand\'s keys', keys.group, false); // (over the hand, or at the edge at the hand's height: carried by the hand)
 		if (xr.fan?.group.visible) for (const s of xr.fan.slots) if (!s.held) at(`the ${s.name}`, s.object, false); // (likewise)
 		for (const panel of xr.ui.openPanels()) at('the card', panel.mesh, true);
-		if (xr.mode === 'dollhouse' && xr.modes.dollhouse.doorGroup.visible) for (const k of xr.modes.dollhouse.doors.list) if (k.group.visible) at(`the ${k.slot} key`, k.face, true); // (held to the bands since build 247's C7: about 51° down as placed, placed again past 56°)
+		if (xr.mode === 'dollhouse' && xr.modes.dollhouse.doorGroup.visible) for (const k of xr.modes.dollhouse.doors.list) if (k.group.visible) at(`the ${k.slot} key`, k.face, true, 'doors'); // (held to the bands since build 247's C7: about 51° down as placed, placed again past 56°)
 		if (xr.moveCard?.group.visible) at('the move card', xr.moveCard.group, true);
 		return out;
 	}
@@ -151,6 +151,27 @@ export class InteractionCheck {
 	}
 
 	/**
+	 * I18 (build 247's C7d): a resting tool at full size (not making room) in front of a live door or level key, or the
+	 * Levels title while its keys are live, as seen,
+	 * and for how long; null when none. Not while the main hand selects a tool, a tool is held, the tools fly (not yet
+	 * rested: the switch, or between home and the edge), or in a move: then a tool may cover a key at full size.
+	 */
+	keyCover(head) {
+		const xr = this.xr, fan = xr.fan, last = this.cover;
+		let what = null;
+		if (fan?.group.visible && fan.alpha > 0.5 && fan.rested && !fan.flight && !fan.selected && !xr.tools?.held && !xr.layerFx) {
+			const keys = xr.yieldKeys();
+			for (const s of fan.slots) {
+				if (s.held || s.glide || s.home.scale.x < 0.75) continue; // (made room, or nearly)
+				const k = keys.find((k) => covers(head, s.home.getWorldPosition(this._p), SIGHT.TOOL_R, k.p, k.r));
+				if (k) { what = `the ${s.name} over the ${k.slot}${k.slot === 'Levels title' ? '' : ' key'}`; break; }
+			}
+		}
+		this.cover = what ? { what, for: (last?.what === what ? last.for : 0) + (this.dt ?? 0) } : null;
+		return this.cover;
+	}
+
+	/**
 	 * I19 (S11): a side drawn twice, a bare hand's model and a controller at once, and for how long; null when none.
 	 * (The hand model of entry i is drawn for that entry's side, as is its controller: js/hands.js, js/xr-input.js.)
 	 */
@@ -163,15 +184,19 @@ export class InteractionCheck {
 			if (shown(xr.handViews[i]?.group)) s.hand = true;
 			if (shown(c.body) || shown(c.model)) s.pad = true;
 		});
-		const side = ['left', 'right'].find((k) => sides[k]?.hand && sides[k]?.pad) ?? null;
-		this._doubled = side ? { side, for: (last?.side === side ? last.for : 0) + (this.dt ?? 0) } : null;
-		return this._doubled;
+		// (A timer per side: one side clearing never restarts the other's.)
+		const now = {};
+		for (const k of ['left', 'right']) if (sides[k]?.hand && sides[k]?.pad) now[k] = (last?.[k] ?? 0) + (this.dt ?? 0);
+		this._doubled = now;
+		const side = ['left', 'right'].filter((k) => k in now).sort((a, b) => now[b] - now[a])[0];
+		return side ? { side, for: now[side] } : null; // (the longest drawn twice)
 	}
 
 	/** One frame's snapshot for the invariants (js/interaction.js INVARIANTS). */
 	snapshot(phase, head) {
 		const xr = this.xr, fan = xr.fan;
-		const snap = { phase, hands: this.hands, placed: this.placed(head), covered: null, doubled: this.doubled(),
+		const snap = { phase, hands: this.hands, placed: this.placed(head), covered: null, keyCover: this.keyCover(head), doubled: this.doubled(),
+			pressed: xr.mode === 'dollhouse' && xr.modes.dollhouse.doorPress ? ['doors'] : [], // (I11's press exception: the door and level keys, one group, while a key of theirs is pressed)
 			tools: (fan?.slots ?? []).map((s) => ({ name: s.name, slot: !s.held, hand: xr.tools.held?.tool === s.tool })),
 			fan: fan?.group.visible && fan.alpha > 0.5 ? { shown: true, area: this.areaAt(fan.group.getWorldPosition(this._q), head), mainSide: xr.mainHand } : null,
 			card: null };
@@ -267,5 +292,5 @@ export class InteractionCheck {
 	keep(line) { this.log.push(line); if (this.log.length > CHECK.LOG) this.log.shift(); }
 
 	/** The session ends (js/xr.js handleEnd): the hands forgotten, the session's log with them (what was broken stays, for the page and the tests). */
-	end() { this.log = []; this.hands = []; this.proof = []; this.changes = []; this.was = new Set(); this.card = null; this._doubled = null; this.t = 0; for (const l of this.labels) l.set(''); }
+	end() { this.log = []; this.hands = []; this.proof = []; this.changes = []; this.was = new Set(); this.card = null; this.cover = null; this._doubled = null; this.t = 0; for (const l of this.labels) l.set(''); }
 }

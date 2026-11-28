@@ -105,7 +105,7 @@ The handbook's caution about 0.5–0.8 m (too far to touch comfortably, near for
 | Area | Owner | Allowed | Forbidden |
 |---|---|---|---|
 | **The model** (the house on the plinth) | The model | Grab and turn, point at a room, walk in, draw, measure | A key or card covering it |
-| **The plinth's front edge** | The doors and level keys, and a tip waiting for its move | Pressing those keys (a deliberate push: a hand resting on the table never presses) | A hand at rest pressing anything |
+| **The plinth's front edge** | The doors and level keys, and a tip waiting for its move | Pressing those keys (a deliberate push: a hand resting on the table never presses). A resting tool in front of one, as seen, makes room for it (C7d) | A hand at rest pressing anything |
 | **The Settings place** (60° to the main-hand side) | The Settings card | Using the card | The card moving with your head or body |
 | **Everything else in the gallery** | No one | Looking | The teleport (there is nowhere to go at the scale model) |
 
@@ -522,13 +522,14 @@ The recording (section 16.3) has the rest.
 | I8 | A portal never appears in the ladder's answer: a hand in a portal can still aim | "Teleport fails in a portal" |
 | I9 | In a move, under Meta's menu or while leaving: no action is emitted | Phases |
 | I10 | No state outlasts its watchdog | Section 7 |
-| I11 | No interface above +10°, below −60°, or inside 0.30 m, except a held tool | Bands and shells. Not during a move between places: Walk in's zoom carries the plinth and its doors, and nothing takes a press then |
+| I11 | No interface above +10°, below −60°, or inside 0.30 m, except a held tool, and a key group under a press (only the pressed key's group, only while the press lasts: a key never moves under a finger). On release that group re-places at once (gliding only if every frame stays inside, else at its end place in one frame), and the first frame after release is inside | Bands and shells. Not during a move between places: Walk in's zoom carries the plinth and its doors, and nothing takes a press then. The press exception: build 247's C7d (the person's own pose, not a placement) |
 | I12 | The Settings card at the scale model is at its fixed place (60°, beside the plinth), except during a switch | B9 |
 | I13 | The selected (spinning) tool is the one a grip would take, and only the free, fresh main hand selects | C5 |
 | I14 | A button down when a hand becomes Free is Blocked until let go | S5, S6 |
 | I15 | Nothing in the interface layer appears in a photo or the viewfinder | Photos |
 | I16 | One closing hand, one result: a fist or grip starts at most one take or grab per frame, and every rule reads the same distance (measured once, in the rulebook) | The double take |
 | I17 | Under Meta's menu (the session covered), nothing of ours that follows a hand is drawn: hands, controllers, lasers, the main hand's keys, the tools and what a hand holds | Phases; the user, 27 Nov |
+| I18 | No live door or level key, or the Levels title while its keys are live, stays covered, as seen, by a resting tool at full size for more than 0.4 s: the tool makes room (half size, faint), as the main hand's keys do. Not while the main hand selects, a tool is held, the tools fly, or in a move | Build 247's C7d: what moves with a hand makes room for a fixed live key |
 | I19 | One hand, one input shown: never a hand model and a controller drawn for the same side, past 0.3 s (a hand fading out as its controller arrives) | S11 |
 
 ## 15. Numbers

@@ -34,7 +34,7 @@
 import * as THREE from 'three';
 import { WRIST } from './theme.js';
 import { KeyPad } from './keys.js';
-import { SIGHT, covers, TOOLS, edgeSpot, keepFromEyes, dampTowards } from './zones.js';
+import { SIGHT, YIELD, covers, TOOLS, edgeSpot, keepFromEyes, dampTowards } from './zones.js';
 import { isOff } from './dev.js';
 import { REPORT_HOLD } from './dev.js';
 
@@ -44,7 +44,7 @@ export const KEYS = {
 	ABOVE: 0.15, // over the hand (m), as the tools (js/tool-fan.js ABOVE)
 	APART: WRIST.key + 0.012, // Settings beside ← Back, to the outer side (m)
 	REST: 0.6, // their strength at rest; full while a tip is within reach
-	YIELD: { scale: 0.5, opacity: 0.3 }, // making room
+	YIELD, // making room (js/zones.js: the resting tools make room the same way, C7d)
 	LOST_HOLD: 1, LOST_FADE: 0.2, // tracking lost: they stay, then fade (s)
 	TAKE: { hand: 0.07, controller: 0.05 },
 	TYPE: { readAt: 0.45, label: [1.4, 1.8], fit: 0.8 }, // the words: Kalam, 1.4° at least, up to 1.8° where the word fits 80% of the key (build 215's C5: 11-14 mm capitals at 0.45 m) // a tip this near a tool in the fan is on it (the fan's take distance)
@@ -156,7 +156,7 @@ export class WristMenu {
 		// The look: making room over a live key; full strength while a tip is within reach.
 		this.sightYield = this.sightYieldNow(head, dt);
 		if (!this.reach) this.yieldTo = this.yielded ? 1 : 0; // (held while a tip is within reach: a key never shrinks from under a finger)
-		this.yieldK += (this.yieldTo - this.yieldK) * (1 - Math.exp(-dt / 0.15));
+		this.yieldK += (this.yieldTo - this.yieldK) * (1 - Math.exp(-dt / YIELD.ease));
 		const y = this.yieldK, strength = (this.reach ? 1 : KEYS.REST) * (1 - (1 - KEYS.YIELD.opacity) * y) * this.alpha;
 		for (const k of Object.values(this.keys)) {
 			k.group.scale.setScalar(1 - (1 - KEYS.YIELD.scale) * y); // (each about its own middle: Settings stays beside ← Back)

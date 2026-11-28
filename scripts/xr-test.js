@@ -479,7 +479,8 @@ const inputLog = (label) => page.evaluate((label) => {
 	const side = (k) => x ? x.input.controllers.map((c, i) => c.handedness === k ? { hand: shown(x.handViews[i]?.group), pad: shown(c.body) || shown(c.model) } : null).filter(Boolean) : [];
 	const doubled = ['left', 'right'].filter((k) => side(k).some((e) => e.hand) && side(k).some((e) => e.pad));
 	return { line: `INPUT ${label}: mode ${d?.primaryInputMode ?? '?'}; session [${src}]; app ${app}; skinned ${skins.length ? skins.join(', ') : 'none'}`, doubled };
-}, label).then(({ line, doubled }) => { console.log(line); check(`S11: one hand, one input shown at "${label}" (never a hand model and a controller for the same side)`, !doubled.length, `${doubled.join(', ')}: ${line}`); }, () => {});
+}, label).then(({ line, doubled }) => { console.log(line); check(`S11: one hand, one input shown at "${label}" (never a hand model and a controller for the same side)`, !doubled.length, `${doubled.join(', ')}: ${line}`); },
+	(e) => check(`S11: one hand, one input shown at "${label}" (never a hand model and a controller for the same side)`, false, `the input log failed: ${e.message}`));
 const fingerprint = async (label) => {
 	await inputLog(label);
 	const fp = prints[label] = await page.evaluate(FINGERPRINT);
@@ -1077,6 +1078,15 @@ check('B closes the board', (await state()).menu === null);
 		return { aim: !!d.handAim, ray: d.handRays.some((l) => l.visible), marker: d.markers.some((m) => m.visible), spot: !!d.handAim?.spot, block: x.aimBlock(c, c.gesture?.shape?.pinchAt) }; });
 	check('bare hands at the scale model: a pinch held aims a ray at the model, the marker shows', pointing.aim && pointing.ray && pointing.marker && pointing.spot, JSON.stringify(pointing));
 	await shot('hands-point-inside');
+	{ // Build 247's C7d: a resting tool in front of a live door or level key, as seen, makes room (half size, faint): the levels stay readable.
+		const cover = await page.evaluate(async () => {
+			const { covers, SIGHT } = await import('./js/zones.js');
+			const x = window.__casawalk.xr, head = x.headWorld(), keys = x.yieldKeys();
+			return { fan: { mode: x.fan.mode, rested: x.fan.rested, flight: !!x.fan.flight, selected: x.fan.selected?.slot?.name ?? null, held: !!x.tools.held },
+				tools: x.fan.slots.filter((s) => !s.held).map((s) => { const p = s.home.getWorldPosition(head.clone()), k = keys.find((k) => covers(head, p, SIGHT.TOOL_R, k.p, k.r)); return { tool: s.name, over: k?.slot ?? null, scale: +s.home.scale.x.toFixed(2) }; }) };
+		});
+		check('bare hands at the scale model: a resting tool over a door or level key or the Levels title, as seen, has made room, at home or waiting at the centre\'s edge (build 247, C7d)', cover.tools.every((c) => !c.over || c.scale <= 0.6), JSON.stringify(cover));
+	}
 	await gesture('right', { type: 'open' }); await frames(4);
 	const cancelled = await page.evaluate(() => { const d = window.__casawalk.xr.modes.dollhouse; return !d.handAim && d.handRays.every((l) => !l.visible); });
 	check('bare hands: turning the palm up cancels the aim', cancelled);
@@ -1378,7 +1388,52 @@ check('at the scale model, a short B press does nothing (held, it would leave VR
 	const seatedInfo = await page.evaluate(() => { const x = window.__casawalk.xr, V = x.rig.position.constructor, d = x.modes.dollhouse; return { seated: +(x.headWorld().y - d.doors.keys.get('in').face.getWorldPosition(new V()).y).toFixed(2), eye: +x.stage.worldToLocal(x.headWorld()).y.toFixed(2), doorEyes: +d.doorEyes.toFixed(2), hot: d.doors.list.filter((k) => k.hot).map((k) => k.slot), rings: d.doors.rings.map((r) => !!r?.visible) }; });
 	const seated = seatedInfo.seated;
 	check('seated, the doors are still at waist height (the right hand resting ready, pose R: only a press stops them following, C7c)', seated > 0.42 && seated < 0.58, JSON.stringify(seatedInfo));
+	const snapsBefore = await page.evaluate(() => window.__casawalk.xr.modes.dollhouse.doorSnaps ?? 0);
 	await page.evaluate(() => window.__device.position.set(0, 1.6, 0)); await frames(10);
+	{ // Standing up again (the eyes 50 cm higher): from the new eyes the doors where they were are past −60°, so their re-place
+		// doesn't glide: it ends at once at its end place (build 247's C7d, the Designer after the emulator runs).
+		const up = await page.evaluate(() => { const x = window.__casawalk.xr, d = x.modes.dollhouse; return { snaps: d.doorSnaps ?? 0, gliding: !!d.doorGlide, inside: d.doorsInside(x.headWorld()), i11: (x.rules?.broken ?? []).filter((l) => /\bI11\b/.test(l)) }; });
+		check('standing up: the doors\' re-place would start past −60°, so it snaps to its end place (never a glide through the limit), and I11 stays quiet (C7d)', up.snaps > snapsBefore && !up.gliding && up.inside && !up.i11.length, JSON.stringify({ ...up, snapsBefore }));
+	}
+	{ // I11's press exception (C7d; the Tester's step): a key held keeps its place under the finger, even past −60° as the eyes
+		// move; on release the doors are placed again that frame. The chosen level key (pressing it does nothing; Walk in → would
+		// walk in on release, and I11 doesn't apply in a move). Eyes 15 cm lower while held (the step as asked), then 25 cm higher
+		// (the doors past −60° from there: the exception in use). I11 has no slack frames: the count unchanged proves both.
+		const i11 = () => page.evaluate(() => (window.__casawalk.xr.rules?.broken ?? []).filter((l) => /\bI11\b/.test(l)).length);
+		const target = await page.evaluate(() => { const x = window.__casawalk.xr, d = x.modes.dollhouse, k = d.doors.list.find((k) => k.slot.startsWith('level') && k.spec?.look === 'chosen' && k.group.visible); return k ? { slot: k.slot, at: k.face.getWorldPosition(x.rig.position.clone()).toArray() } : null; });
+		const before = await i11();
+		const seen = [];
+		for (const dy of [-0.15, 0.25]) {
+			await aimW('right', await toLocal([target.at[0] + 0.05, target.at[1] + 0.25, target.at[2] + 0.30]), target.at); await frames(3); // (from 25 cm over it and 30 cm nearer you, in tracking space; at it, in the world)
+			await page.waitForFunction((slot) => { const x = window.__casawalk.xr, d = x.modes.dollhouse.doors, h = d.hover[x.input.hands.right.index]; return h?.k === d.keys.get(slot) && h.t >= 0.3; }, target.slot, { timeout: 5000, polling: 'raf' }).catch(() => {}); // (the laser rests on it before the trigger: armed)
+			await button('right', 'trigger', 1); await frames(5);
+			// Frame by frame from here (inside the app's own frames): the lowest key seen while held, by the raw rule (no slack),
+			// and the exact frame the press ends (keys.js `pressing` false again): the doors' snaps and every key's angle then.
+			await page.evaluate(() => {
+				const x = window.__casawalk.xr, d = x.modes.dollhouse, V = x.rig.position.constructor, own = d.followDoors;
+				const low = () => Math.min(...d.doors.list.filter((k) => k.group.visible).map((k) => { const p = k.face.getWorldPosition(new V()), h = x.headWorld(); return Math.atan2(p.y - h.y, Math.hypot(p.x - h.x, p.z - h.z)) * 180 / Math.PI; }));
+				const w = window.__press = { at: d.doorGroup.position.clone(), lowest: Infinity, moved: false, snaps: d.doorSnaps ?? 0, release: null };
+				d.followDoors = function (door, dt) {
+					const was = w.pressing, r = own.call(this, door, dt);
+					w.pressing = !!door.pressing;
+					if (door.pressing) { w.lowest = Math.min(w.lowest, low()); if (this.doorGroup.position.distanceTo(w.at) > 1e-6) w.moved = true; }
+					else if (was && !w.release) w.release = { lowest: low(), inside: this.doorsInside(x.headWorld()), snaps: (this.doorSnaps ?? 0) - w.snaps, gliding: !!this.doorGlide };
+					return r;
+				};
+			});
+			await page.evaluate((dy) => window.__device.position.set(0, 1.6 + dy, 0), dy); await frames(10);
+			const mid = await page.evaluate(() => { const x = window.__casawalk.xr, d = x.modes.dollhouse; return { press: !!d.doorPress, inside: d.doorsInside(x.headWorld()) }; });
+			await button('right', 'trigger', 0); await frames(3);
+			const w = await page.evaluate(() => { const x = window.__casawalk.xr, d = x.modes.dollhouse, w = window.__press; delete d.followDoors; return { lowest: +w.lowest.toFixed(1), moved: w.moved, release: w.release && { ...w.release, lowest: +w.release.lowest.toFixed(1) }, mode: x.mode }; });
+			seen.push({ dy, mid, ...w });
+			await page.evaluate(() => window.__device.position.set(0, 1.6, 0)); await restRight(); await frames(10);
+		}
+		const after = await i11();
+		const [down, up] = seen;
+		check('I11\'s press exception (C7d): a level key held keeps the doors still as the eyes move; from 25 cm higher a key is past −60° while held (the exception used), and on the frame the press ends the doors snap once and every key is inside; I11 counted nothing',
+			!!target && seen.every((e) => e.mid.press && !e.moved && e.release?.inside && e.release.lowest >= -60 && e.mode === 'dollhouse') && up.lowest < -60 && up.release.snaps === 1 && !up.release.gliding && down.release.snaps === 0 && after === before,
+			JSON.stringify({ target: target?.slot, seen, i11: [before, after] }));
+	}
 	await restLeft(); await frames(3);
 	await lookDown(-0.85); await frames(3);
 	await shot('plinth-doors');
@@ -2549,6 +2604,8 @@ fs.writeFileSync(path.join(out, `xr-fingerprint-${DEVICE}.json`), JSON.stringify
 		console.log(`CLOCK: frame times held: ${JSON.stringify(clock)}`);
 		check('S11: a frame time never steps back but at Enter VR (the page\'s clock and the session\'s meeting); held at 0 there', clock && clock.elsewhere === 0, JSON.stringify(clock));
 	}
+	for (const [id, what] of [['I11', 'no fixed interface past +10° or −60° (the doors: a re-place never glides through the limit, C7d)'], ['I18', 'no live door or level key, or the Levels title, covered by a full-size resting tool past 0.4 s (C7d)']])
+		check(`${id}: ${what}, all run long`, !broken?.some((l) => new RegExp(`\\b${id}\\b`).test(l)), broken?.filter((l) => new RegExp(`\\b${id}\\b`).test(l)).slice(0, 3).join(' | '));
 	check('I19 (S11): never a hand model and a controller drawn for the same side, all run long', !broken?.some((l) => /\bI19\b/.test(l)), broken?.filter((l) => /\bI19\b/.test(l)).slice(0, 3).join(' | '));
 	// (A report, not a check, while it only watches (the invariants' breaches too): each finding is a place where today's app and the rulebook differ, for steps 6-7 to settle; all of them in xr-rules-<device>.json.)
 	console.log(`RULEBOOK (watching): ${broken?.length ?? 0} findings${broken?.length ? `: ${[...new Set(broken.map((l) => l.replace(/^[0-9.]+ s  /, '').replace(/[0-9.]+ (s|cm)/g, 'n $1')))].join(' | ')}` : ''}`);

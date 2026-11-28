@@ -56,7 +56,7 @@ import { Pause } from './pause.js';
 import { ToolGlow } from './tool-glow.js';
 import { SessionStore } from './session-store.js';
 import { aimOwner } from './hand-owner.js';
-import { scaleCentre, walkCentre, followBody, areaOf, bodyAreaOf, sideOf, yawTo } from './zones.js';
+import { scaleCentre, walkCentre, followBody, areaOf, bodyAreaOf, sideOf, yawTo, SIGHT } from './zones.js';
 import { takePhoto, photoName, saveFile, INTERFACE_LAYER } from './photo.js';
 import { readSetting, forgetRetired } from './settings.js';
 import { buildShowroom, buildStage, fitPlinth, placePlate, buildWalkSky, recolourSphere, PLINTH_HEIGHT } from './xr-scene.js';
@@ -626,20 +626,40 @@ export class XRExperience {
 	 * { p (world centre), r (half-diagonal, m) }.
 	 */
 	liveKeys() {
-		const out = [];
-		for (const pad of this.livePads()) {
-			for (const k of pad.list) {
-				let o = k.group, shown = true;
-				while (o) { if (!o.visible) { shown = false; break; } o = o.parent; }
-				if (shown) out.push({ p: k.face.getWorldPosition(new THREE.Vector3()), r: Math.hypot(k.w, k.h) / 2 });
-			}
-		}
+		const out = this.padKeys();
 		for (const panel of this.ui.openPanels()) {
 			const g = panel.mesh.geometry.parameters;
 			out.push({ p: panel.mesh.getWorldPosition(new THREE.Vector3()), r: Math.hypot(g.width, g.height) / 2 });
 		}
 		// While a hand is within reach of the tools, they are live keys for the main hand's keys' line of sight: those never hide the tool you reach for.
-		if (this.fan?.reach) for (const s of this.fan.slots) if (!s.held) out.push({ p: s.home.getWorldPosition(new THREE.Vector3()), r: TOOL_SIGHT_R });
+		if (this.fan?.reach) for (const s of this.fan.slots) if (!s.held) out.push({ p: s.home.getWorldPosition(new THREE.Vector3()), r: SIGHT.TOOL_R });
+		return out;
+	}
+
+	/** The live door and level keys, shown, as round things for a line of sight: { p (world), r, slot } (liveKeys; the resting tools make room for them, js/tool-fan.js, C7d). */
+	padKeys() {
+		const out = [];
+		for (const pad of this.livePads()) {
+			for (const k of pad.list) {
+				let o = k.group, shown = true;
+				while (o) { if (!o.visible) { shown = false; break; } o = o.parent; }
+				if (shown) out.push({ p: k.face.getWorldPosition(new THREE.Vector3()), r: Math.hypot(k.w, k.h) / 2, slot: k.slot });
+			}
+		}
+		return out;
+	}
+
+	/**
+	 * What the resting tools make room for (build 247's C7d; the Designer: the
+	 * stack and its title as one): the live door and level keys, and the
+	 * Levels title while its keys are live. (The main hand's keys don't make
+	 * room for the title: liveKeys has the keys only.)
+	 */
+	yieldKeys() {
+		const out = this.padKeys(), t = this.modes.dollhouse.levelTitle?.mesh;
+		let o = t, shown = !!t && out.length > 0;
+		while (shown && o) { if (!o.visible) shown = false; o = o.parent; }
+		if (shown) { const g = t.geometry.parameters; out.push({ p: t.getWorldPosition(new THREE.Vector3()), r: Math.hypot(g.width * t.scale.x, g.height * t.scale.y) / 2, slot: 'Levels title' }); }
 		return out;
 	}
 
@@ -845,7 +865,6 @@ export class XRExperience {
 	}
 }
 
-const TOOL_SIGHT_R = 0.06; // a tool in the fan, as a live key for the main hand's keys' line of sight: its size at fan scale (m)
 /** The longest frame time the headset takes in one step (s): a stall counts as this much, never more. */
 export const FRAME_MAX = 0.1;
 /** A frame's time as the headset takes it: never backwards (0), never more than FRAME_MAX; NaN as 0. */

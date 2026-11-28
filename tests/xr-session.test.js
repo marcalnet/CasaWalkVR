@@ -483,12 +483,93 @@ test('the doors and level keys: never a corner past 60° below the eyes, the hea
 			assert.ok(l.worst <= 60, `path ${n}, ${(up * 100).toFixed(0)} cm higher, ${(fwd * 100).toFixed(0)} cm forward: ${l.what}'s corner at ${l.worst.toFixed(1)}°`);
 		}
 	}
-	// Back upright: the doors come back where they were, within the touch shell.
-	headAt(0, 0);
+	// Back upright: the doors come back where they were (once their 0.25 s glide ends), within the touch shell.
+	headAt(0, 0); for (let i = 0; i < 20; i++) frame();
 	assert.ok(d.doorGroup.position.distanceTo(start) < 0.08 + 1e-6, `back: ${d.doorGroup.position.toArray().map((v) => v.toFixed(3))}`);
 	const back = x.stage.localToWorld(d.doorGroup.position.clone());
 	assert.ok(back.distanceTo(x.headWorld()) < 0.70, 'within the touch shell again');
 	x.camera.position.set(0, 1.6, 0); x.camera.updateMatrix();
+});
+
+test('every re-place of the doors glides there: 0.25 s, smoothstep; a press begun mid-glide holds it until let go (build 247\'s C7, the Designer, 28 Nov)', async () => {
+	const { x, frame } = await setup();
+	const d = x.modes.dollhouse, V = THREE.Vector3;
+	frame();
+	const base = x.stage.worldToLocal(x.headWorld());
+	d.placeDoors(base.y, base.z); frame();
+	const from = d.doorGroup.position.clone();
+	const w = x.stage.localToWorld(base.clone().add(new V(0, 0.10, 0))); // (the eyes 10 cm higher: past the 8 cm follow)
+	x.camera.position.copy(x.rig.worldToLocal(w)); x.camera.updateMatrix(); x.camera.updateMatrixWorld(true);
+	frame();
+	const to = d.doorGlide?.to.clone();
+	assert.ok(to && Math.abs(to.y - from.y - 0.10) < 1e-6, 'a re-place 10 cm up, gliding');
+	const k = (p) => (p.y - from.y) / (to.y - from.y);
+	for (let i = 0; i < 8; i++) frame(); // (8 frames of 1/72 s after the one that re-placed, which glides one frame too: t = 0.5)
+	assert.ok(Math.abs(k(d.doorGroup.position) - 0.5) < 0.03, `half way at 0.125 s (smoothstep): ${k(d.doorGroup.position).toFixed(3)}`);
+	const held = d.doorGroup.position.clone(); // (a press begins: the pad's answer says pressing, js/keys.js; the doors' follow is stepped alone)
+	for (let i = 0; i < 30; i++) d.followDoors({ pressing: true }, 1 / 72);
+	assert.ok(d.doorGroup.position.distanceTo(held) < 1e-9 && d.doorGlide, 'held where it was while pressing');
+	for (let i = 0; i < 20; i++) d.followDoors({ pressing: false }, 1 / 72);
+	assert.ok(d.doorGroup.position.distanceTo(to) < 1e-9 && !d.doorGlide, 'let go: it finishes, and stops there');
+	// Standing up 40 cm (the doors seen 66° below from the new eyes): the glide would start past −60°, so it ends at once at its end place.
+	const eyesAt = (dy) => { const e = x.stage.localToWorld(base.clone().add(new V(0, dy, 0))); x.camera.position.copy(x.rig.worldToLocal(e)); x.camera.updateMatrix(); x.camera.updateMatrixWorld(true); };
+	eyesAt(0.40);
+	assert.ok(!d.doorsInside(x.headWorld()), 'from the new eyes, the doors where they are now are past −60°');
+	frame();
+	assert.ok(!d.doorGlide && d.doorsInside(x.headWorld()) && Math.abs(d.doorGroup.position.y - (from.y + 0.40)) < 0.05, `snapped to its end place (40 cm higher) in one frame: ${d.doorGroup.position.y.toFixed(3)}`);
+	// A press holds them while the eyes go 15 cm lower: on release they are placed again that frame, inside (I11's press exception).
+	eyesAt(0); for (let i = 0; i < 40; i++) frame();
+	const pressedAt = d.doorGroup.position.clone();
+	eyesAt(0.55);
+	for (let i = 0; i < 10; i++) d.followDoors({ pressing: true }, 1 / 72);
+	assert.ok(d.doorGroup.position.distanceTo(pressedAt) < 1e-9 && d.doorPress && !d.doorsInside(x.headWorld()), 'pressed: nothing moves, though past −60° from the eyes');
+	const buttons = x.ui.buttons; x.ui.buttons = () => true; d.update(1 / 72); x.ui.buttons = buttons; // (the wing takes the buttons: the doors don't run this frame)
+	assert.ok(!d.doorPress, 'doorPress is this frame\'s keys.js `pressing`: false when the doors don\'t run, never last frame\'s');
+	d.followDoors({ pressing: false }, 1 / 72);
+	assert.ok(!d.doorPress && d.doorsInside(x.headWorld()), 'the first frame after the press: inside');
+	x.camera.position.set(0, 1.6, 0); x.camera.updateMatrix();
+});
+
+test('the resting tools make room for a live door or level key they cover as seen: half size and faint, eased; full at once while the main hand selects; back once clear for 0.4 s (build 247\'s C7d)', async () => {
+	const { x, frame } = await setup();
+	const { YIELD } = await import('../js/zones.js');
+	const fan = x.fan, s = fan.slots[1], V = THREE.Vector3, dt = 1 / 72;
+	frame();
+	const slots = x.yieldKeys().map((k) => k.slot);
+	assert.ok(slots.includes('in') && slots.includes('level1') && slots.includes('Levels title') && !x.liveKeys().some((k) => k.slot === 'Levels title'), `the tools make room for the keys and the Levels title (the stack as one); the main hand's keys for the keys only (${slots})`);
+	const head = x.headWorld();
+	s.home.updateWorldMatrix(true, false);
+	const at = s.home.getWorldPosition(new V()), behind = at.clone().add(at.clone().sub(head).normalize().multiplyScalar(0.3));
+	let keys = [{ p: behind, r: 0.06, slot: 'level1' }];
+	x.yieldKeys = () => keys; // (a key straight behind the camera, as seen)
+	Object.assign(fan, { alpha: 1, mode: 'home', flight: null, selected: null, rested: true });
+	const mats = []; s.object.traverse((o) => { for (const m of [].concat(o.material ?? [])) mats.push([m, m.opacity]); });
+	for (let i = 0; i < 72; i++) fan.yieldTools(head, dt);
+	assert.ok(Math.abs(s.home.scale.x - YIELD.scale) < 0.01 && mats.every(([m, o]) => Math.abs(m.opacity - o * YIELD.opacity) < 0.01), `made room: scale ${s.home.scale.x.toFixed(2)}`);
+	const { covers, SIGHT } = await import('../js/zones.js');
+	const each = fan.slots.map((o) => ({ tool: o.name, covers: covers(head, o.home.getWorldPosition(new V()), SIGHT.TOOL_R, behind, 0.06, true), scale: +o.home.scale.x.toFixed(2) }));
+	assert.ok(each.every((e) => (e.covers ? e.scale < 0.6 : e.scale === 1)), `only the covering tools (each tool's own line of sight): ${JSON.stringify(each)}`);
+	fan.selected = { slot: fan.slots[0] }; fan.yieldTools(head, dt);
+	assert.ok(s.home.scale.x === 1 && mats.every(([m, o]) => m.opacity === o), 'the main hand selects: full at once, its materials as they were');
+	fan.selected = null;
+	for (let i = 0; i < 72; i++) fan.yieldTools(head, dt);
+	keys = [];
+	for (let i = 0; i < 20; i++) fan.yieldTools(head, dt); // (0.28 s clear: still making room)
+	assert.ok(s.home.scale.x < 0.6, 'clear for under 0.4 s: still small');
+	for (let i = 0; i < 72; i++) fan.yieldTools(head, dt);
+	assert.ok(s.home.scale.x > 0.99, 'clear for 0.4 s: back to full');
+	keys = [{ p: behind, r: 0.06, slot: 'level1' }]; Object.defineProperty(x, 'layerFx', { get: () => ({ pause: false }), configurable: true }); // (a move between places)
+	for (let i = 0; i < 30; i++) fan.yieldTools(head, dt);
+	assert.ok(s.home.scale.x > 0.99, 'never in a move between places');
+	delete x.layerFx;
+	// Waiting at the centre's edge, at rest there, they make room too (the Designer, after the emulator runs); on their way there, not.
+	Object.assign(fan, { mode: 'edge', rested: false });
+	for (let i = 0; i < 30; i++) fan.yieldTools(head, dt);
+	assert.ok(s.home.scale.x > 0.99, 'on their way between home and the edge (not yet rested): full size');
+	fan.rested = true;
+	for (let i = 0; i < 72; i++) fan.yieldTools(head, dt);
+	assert.ok(Math.abs(s.home.scale.x - YIELD.scale) < 0.01, `at rest at the centre's edge: made room (${s.home.scale.x.toFixed(2)})`);
+	delete x.yieldKeys; fan.reset();
 });
 
 test('a tall levels stack never goes into the plinth: 2 to 7 levels, the head up to 15 cm forward and 5 cm lower; never a corner past 60° below: raised, not held back (the Tester, on 4f9be8a)', async () => {
@@ -3157,5 +3238,14 @@ test('S11, one hand, one input shown: a frame time that steps back (the page\'s 
 	for (let i = 0; i < 36; i++) { pad.grip.visible = pad.body.visible = true; x.handViews[0].alpha = 1; x.handViews[0].group.visible = true; x.rules.update(1 / 72); }
 	const b = x.rules.breaches.filter((e) => e.id === 'I19');
 	assert.ok(b.length === 1 && /left side/.test(b[0].why), JSON.stringify(x.rules.breaches.map((e) => `${e.id} ${e.why}`)));
+	x.handViews[0].hide(); x.rules.update(1 / 72);
+	// A timer per side (the Tester's nit): both sides doubled 0.2 s, then the left clears: the right's 0.2 s more makes 0.4 s, caught.
+	const right = hands.right, n0 = x.rules.breaches.filter((e) => e.id === 'I19').length;
+	const show = (i, pad) => { pad.grip.visible = pad.body.visible = true; x.handViews[i].alpha = 1; x.handViews[i].group.visible = true; };
+	for (let i = 0; i < 14; i++) { show(0, pad); show(1, right); x.rules.update(1 / 72); }
 	x.handViews[0].hide();
+	for (let i = 0; i < 14; i++) { show(1, right); x.rules.update(1 / 72); }
+	const r = x.rules.breaches.filter((e) => e.id === 'I19').slice(n0);
+	assert.ok(r.length === 1 && /right side for 0\.[34]/.test(r[0].why), JSON.stringify(r));
+	x.handViews[1].hide();
 });

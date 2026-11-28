@@ -190,7 +190,9 @@ export function dampTowards(pos, vel, target, dt, time = TOOLS.SPRING) {
  * key's + IN (1°), or once covering, OUT (2° of hysteresis). Both at full
  * size, so making room never makes it "clear". A live key behind always wins.
  */
-export const SIGHT = { IN: THREE.MathUtils.degToRad(1), OUT: THREE.MathUtils.degToRad(3), CLEAR_FOR: 0.4 };
+export const SIGHT = { IN: THREE.MathUtils.degToRad(1), OUT: THREE.MathUtils.degToRad(3), CLEAR_FOR: 0.4, TOOL_R: 0.06 }; // (TOOL_R: a tool in the fan as a round thing, its size at fan scale (m): for the main hand's keys' line of sight, and a resting tool's own, build 247's C7d)
+/** Making room (the main hand's keys, and the resting tools: build 247's C7d): this small, this faint, eased in this long (s). */
+export const YIELD = { scale: 0.5, opacity: 0.3, ease: 0.15 };
 
 const _o = new THREE.Vector3(), _k = new THREE.Vector3();
 /** True if a round thing (centre at, radius r) covers a key (centre key, half-diagonal keyR) seen from eye; was: it covered last frame. */
