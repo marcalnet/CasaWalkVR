@@ -2783,6 +2783,37 @@ test('recording and replay (docs/INTERACTION_RULES.md §16.3, §17 step 4): a se
 	assert.deepEqual(y.rules.log, file.rules.log, 'the same state changes at the same moments');
 	assert.ok(y.input.controllers.every((c) => c.source?.replay), 'the stand-in sources stay connected until the session ends');
 	assert.throws(() => new Player(y, { version: 99, frames: [] }), /version 99/, 'a recording from another format is refused');
+	assert.deepEqual(JSON.parse(x.recorder.parts().join('')), file, 'the page\'s file, written frame by frame, is the same recording');
+});
+
+test('a recording\'s size (the Tester\'s finding on step 4a): ten minutes of two bare hands at 72 fps keep at most RECORD.BYTES of input, about 2 minutes; its file, written frame by frame, stays under 48 MB', async () => {
+	const { Recorder, RECORD, unpack } = await import('../js/record.js');
+	const M = () => ({ matrix: new THREE.Matrix4(), visible: true });
+	const names = ['wrist', ...Array.from({ length: 24 }, (_, i) => `joint-${i}`)];
+	const hand = (hd) => { const joints = {}; for (const n of names) joints[n] = { visible: true, position: new THREE.Vector3(0.1, 1.2, -0.3), quaternion: new THREE.Quaternion(), jointRadius: 0.008 };
+		return { source: { hand: new Map(), handedness: hd, profiles: ['generic-hand'], targetRayMode: 'tracked-pointer', gamepad: null }, ray: M(), grip: M(), hand: { visible: true, joints } }; };
+	const xr = { camera: { matrix: new THREE.Matrix4() }, viewerMatrix: () => new THREE.Matrix4(), input: { controllers: [hand('left'), hand('right')] }, renderer: { xr: {} }, rules: null, pendingRecentre: false, hidden: false };
+	const rec = new Recorder(xr);
+	rec.begin();
+	for (let i = 0; i < 72 * 600; i++) {
+		for (const c of xr.input.controllers) for (const j of Object.values(c.hand.joints)) j.position.x = 0.1 + 0.00002 * (i % 50); // (the values change every frame, as a hand's do)
+		xr.camera.matrix.elements[13] = 1.6 + 0.00001 * (i % 30);
+		rec.capture(1 / 72);
+	}
+	const kept = rec.frames.length, seconds = kept / 72;
+	assert.ok(rec.bytes <= RECORD.BYTES && seconds > 100 && seconds < 200, `${(rec.bytes / 2 ** 20).toFixed(1)} MB kept: ${kept} frames, ${seconds.toFixed(0)} s`);
+	const one = unpack(rec.frames.at(-1));
+	assert.ok(one.src[1].j['joint-3'][0] === xr.input.controllers[1].hand.joints['joint-3'].position.x && one.head[13] === xr.camera.matrix.elements[13], 'packed and unpacked: the same numbers, as rounded');
+	// Float32 keeps 0.01 mm only under about 128 m: what is recorded is in the headset's tracking space (a play area), never the home's.
+	// The freshness rule's 0.01 mm step (js/xr-input.js STALE.MOVE) survives at 0, 50 and 100 m; the times are kept as they were (64 bits).
+	for (const far of [0, 50, 100]) {
+		const f = { at: 3600.123456789, dt: 1 / 72, now: 86400.123456789, hidden: false, recentre: false, head: Array(16).fill(0), view: null, src: [] };
+		const a = unpack(rec.pack({ ...f, head: Object.assign(Array(16).fill(0), { 12: far + 0.00001 }) })), b = unpack(rec.pack({ ...f, head: Object.assign(Array(16).fill(0), { 12: far + 0.00002 }) }));
+		assert.ok(a.head[12] === far + 0.00001 && b.head[12] === far + 0.00002 && a.now === f.now && a.at === f.at && a.dt === f.dt, `${far} m: a 0.01 mm step kept (${a.head[12]}, ${b.head[12]}), the times exact`);
+	}
+	rec.end();
+	const size = rec.parts().reduce((n, part) => n + part.length, 0);
+	assert.ok(size < 48 * 2 ** 20, `its file: ${(size / 2 ** 20).toFixed(1)} MB`);
 });
 
 test('Enter VR\'s first frame (found by step 4a\'s replay): the head is the session\'s own before anything reads it; with no viewer pose yet, no areas, no tools, no keys', async () => {

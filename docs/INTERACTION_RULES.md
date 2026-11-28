@@ -600,7 +600,7 @@ Never in photos; never shown without the switch.
 ### 16.3 Recording and replay (`?record`)
 
 - With `?record`, each frame's input is kept: the head pose, every source's pose, buttons and hand joints, the phase and the time.
-- It is kept compactly, in memory, for at most 10 minutes. On leaving VR, the page offers it as a file (development only).
+- It is kept compactly, in memory: at most 10 minutes, or 20 MB of input, whichever comes first (about 2 minutes with bare hands, 8 with controllers; the oldest goes first). On leaving VR, the page offers it as a file, written frame by frame (development only).
 - The emulator replays the file into the same build, frame by frame, with the invariants on. So a rare glitch seen once on the headset becomes a test that runs on every change.
 - **Privacy:** a recording holds poses and button presses only. There is no image and no file content.
 

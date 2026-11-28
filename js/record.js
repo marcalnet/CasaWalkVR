@@ -1,9 +1,21 @@
 // Recording and replay of the headset's input (docs/INTERACTION_RULES.md
 // §16.3, §17 step 4), for development only: with ?record (js/dev.js) each
 // frame's raw input is kept from Enter VR to leaving, at most RECORD.MAX
-// seconds (the oldest go first), and the page offers it as a file after
-// leaving VR (js/page/session-log.js). A recording holds poses, buttons and
-// times only: no image, no file content.
+// seconds or RECORD.BYTES of input (the oldest go first: about 2 minutes with
+// bare hands, 8 with controllers), and the page offers it as a file after
+// leaving VR (js/page/session-log.js), written frame by frame (parts()), never
+// as one string. A recording holds poses, buttons and times only: no image,
+// no file content.
+//
+// In memory each frame is packed (pack()): its times as they were (64 bits),
+// its numbers in one Float32Array (exact for the values kept, rounded to
+// 0.00001 m and under about 128 m: everything recorded is in the headset's
+// tracking space, a play area, never the home's world), and its
+// sources' unchanging details (an id, a bare hand or not, handedness,
+// profiles, ray mode, the gamepad's and the hand's sizes) as one shared
+// object per kind. A bare-hand frame is about 2 KB; as plain arrays it was
+// about ten times that (the Tester's finding: 10 minutes of bare hands would
+// not fit a Quest 2's tab, nor its file one string).
 //
 // One frame (Recorder.capture, at the start of js/xr.js update, before
 // anything reads input): its time step, the wall clock, whether Meta's menu
@@ -30,9 +42,11 @@
 
 import { SETTINGS, readSetting } from './settings.js';
 
-export const RECORD = { VERSION: 1, MAX: 600, RING: 60 }; // (the file's format; seconds kept with ?record; seconds kept for the report with ?rules alone, §16.3b)
+export const RECORD = { VERSION: 1, MAX: 600, RING: 60, BYTES: 20 * 2 ** 20 }; // (the file's format; seconds kept with ?record; seconds kept for the report with ?rules alone, §16.3b; the most input kept, packed, bytes)
+const FRAME_OVER = 120; // (a packed frame's own object, its times and flags, about: bytes)
 
-const r5 = (v) => Math.round(v * 1e5) / 1e5; // (0.01 mm, 0.00001 of a radian or a button's travel: below any rule's measure)
+const r5 = (v) => Math.round(v * 1e5) / 1e5;
+const IDENTITY = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]); // (0.01 mm, 0.00001 of a radian or a button's travel: below any rule's measure)
 const BTN = (b) => [b.pressed ? 1 : 0, b.touched ? 1 : 0, r5(b.value ?? 0)];
 
 /** Whether the XR frame reports source's grip as only estimated (js/xr-input.js poseEstimated, read the same way). */
@@ -44,22 +58,43 @@ function estimated(xr, source) {
 
 export class Recorder {
 	/** xr: the XRExperience. seconds: how much is kept (RECORD.MAX with ?record, RECORD.RING for the report alone). */
-	constructor(xr, { seconds = RECORD.MAX } = {}) {
+	constructor(xr, { seconds = RECORD.MAX, bytes = RECORD.BYTES } = {}) {
 		this.xr = xr;
 		this.seconds = seconds;
-		this.frames = [];
+		this.budget = bytes;
+		this.frames = []; // (packed: pack())
+		this.bytes = 0;
+		this.kinds = new Map(); // (a source's unchanging details, one shared object per kind: pack())
 		this.on = false;
 		this.t = 0;
 		this.ids = new WeakMap(); // (a source object → its connection id)
 		this.nextId = 1;
 		this.wasRecentre = false;
+		this.kept = null; // (the last session's recording, packed, from end() to the next begin())
+		this.decoded = null;
 	}
 
 	/** Enter VR: a new recording, with the remembered settings it starts from (the main hand, units, sound, the view). */
-	begin() { this.frames = []; this.on = true; this.t = 0; this.wasRecentre = false; this.settings = Object.fromEntries(Object.keys(SETTINGS).map((n) => [n, readSetting(n)])); }
+	begin() { this.frames = []; this.bytes = 0; this.kinds.clear(); this.kept = this.decoded = null; this.on = true; this.t = 0; this.wasRecentre = false; this.settings = Object.fromEntries(Object.keys(SETTINGS).map((n) => [n, readSetting(n)])); }
 
-	/** Leaving VR (before the rulebook's watch forgets the session: js/xr.js endingParts): the recording stops, kept as a file for the page and the tests. */
-	end() { if (this.on) this.result = this.file(); this.on = false; }
+	/** Leaving VR (before the rulebook's watch forgets the session: js/xr.js endingParts): the recording stops, kept for the page and the tests. */
+	end() {
+		if (this.on) this.kept = { seconds: r5(this.t), settings: this.settings ?? {}, rules: this.rulesNow(), frames: this.frames };
+		this.frames = []; this.bytes = 0; this.on = false;
+	}
+
+	/** The last session's recording as a file's contents (JSON-able; Recorder.file()'s), or undefined. Small recordings only (the tests, the emulator): the page saves with parts(). */
+	get result() { return this.kept ? (this.decoded ??= this.whole(this.kept)) : undefined; }
+
+	/** The last session's recording as a file, in parts (one string per frame): new Blob(parts()) never builds it as one string. */
+	parts() {
+		const k = this.kept;
+		if (!k) return [];
+		const out = [`{"version":${RECORD.VERSION},"seconds":${k.seconds},"settings":${JSON.stringify(k.settings)},"rules":${JSON.stringify(k.rules)},"frames":[`];
+		k.frames.forEach((f, i) => out.push((i ? ',' : '') + JSON.stringify(unpack(f))));
+		out.push(']}');
+		return out;
+	}
 
 	/** One frame's input, before anything reads it (js/xr.js update). */
 	capture(dt) {
@@ -68,10 +103,36 @@ export class Recorder {
 		this.t += dt;
 		const recentre = !!xr.pendingRecentre && !this.wasRecentre; // (a recentre asked for since the last frame: the reset event, or Enter VR)
 		this.wasRecentre = !!xr.pendingRecentre;
-		this.frames.push({ at: this.t, dt, now: performance.now() / 1000, // (times as they were: a rounded step would drift the replay's clock)
+		const f = this.pack({ at: this.t, dt, now: performance.now() / 1000, // (times as they were: a rounded step would drift the replay's clock)
 			hidden: !!xr.hidden, recentre,
 			head: Array.from(xr.camera.matrix.elements, r5), view: xr.viewerMatrix?.() ? Array.from(xr.viewerMatrix().elements, r5) : null, src: xr.input.controllers.map((c) => this.source(c)) });
-		while (this.frames.length > 1 && this.t - this.frames[0].at > this.seconds) this.frames.shift();
+		this.frames.push(f);
+		this.bytes += f.data.byteLength + FRAME_OVER;
+		let drop = 0;
+		while (drop < this.frames.length - 1 && (this.t - this.frames[drop].at > this.seconds || this.bytes > this.budget)) this.bytes -= this.frames[drop++].data.byteLength + FRAME_OVER;
+		if (drop) this.frames.splice(0, drop);
+	}
+
+	/**
+	 * One frame packed: its numbers in one Float32Array (the head, the view,
+	 * then per source its ray and grip matrices with whether each is shown,
+	 * estimated, the gamepad's buttons and axes, and a bare hand's shown flag
+	 * and joints, NaN for a joint not tracked), its sources' details shared.
+	 */
+	pack(f) {
+		const v = [...f.head, ...(f.view ?? [])];
+		const kinds = f.src.map((s) => {
+			if (!s) return null;
+			v.push(...s.ray, ...s.grip, s.est ? 1 : 0);
+			if (s.gp) { for (const b of s.gp.b) v.push(...b); v.push(...s.gp.ax); }
+			const joints = s.j ? Object.keys(s.j) : null;
+			if (s.j) { v.push(s.hv ? 1 : 0); for (const n of joints) v.push(...(s.j[n] ?? NO_JOINT)); }
+			const kind = { id: s.id, hand: s.hand, hd: s.hd, prof: s.prof, mode: s.mode, nb: s.gp ? s.gp.b.length : -1, na: s.gp ? s.gp.ax.length : 0, joints };
+			const key = JSON.stringify(kind);
+			if (!this.kinds.has(key)) this.kinds.set(key, kind);
+			return this.kinds.get(key);
+		});
+		return { at: f.at, dt: f.dt, now: f.now, hidden: f.hidden, recentre: f.recentre, view: !!f.view, kinds, data: Float32Array.from(v) };
 	}
 
 	/** One input entry this frame, or null (no source). */
@@ -91,11 +152,39 @@ export class Recorder {
 		return out;
 	}
 
-	/** The recording as a file's contents (JSON-able): its frames, and what the rulebook's watch saw (for the replay to compare). */
-	file() {
+	/** What the rulebook's watch saw this session (for the replay to compare), or null. */
+	rulesNow() {
 		const rules = this.xr.rules;
-		return { version: RECORD.VERSION, seconds: r5(this.t), settings: this.settings ?? {}, frames: this.frames, rules: rules ? { log: [...rules.log], broken: [...rules.broken] } : null };
+		return rules ? { log: [...rules.log], broken: [...rules.broken] } : null;
 	}
+
+	/** The recording so far as a file's contents (JSON-able): its frames, and what the rulebook's watch saw. */
+	file() { return this.whole({ seconds: r5(this.t), settings: this.settings ?? {}, rules: this.rulesNow(), frames: this.frames }); }
+
+	/** A packed recording as a file's contents. */
+	whole(k) { return { version: RECORD.VERSION, seconds: k.seconds, settings: k.settings, frames: k.frames.map(unpack), rules: k.rules }; }
+}
+
+const NO_JOINT = Array(8).fill(NaN);
+
+/** A packed frame (Recorder.pack) back as the file's frame: the same numbers, rounded as recorded. */
+export function unpack(p) {
+	const d = p.data;
+	let k = 0;
+	const take = (n) => { const out = new Array(n); for (let i = 0; i < n; i++) out[i] = r5(d[k++]); return out; };
+	const head = take(16), view = p.view ? take(16) : null;
+	const src = p.kinds.map((kind) => {
+		if (!kind) return null;
+		const out = { id: kind.id, hand: kind.hand, hd: kind.hd, prof: kind.prof, mode: kind.mode, ray: take(17), grip: take(17), est: d[k++] === 1, gp: null };
+		if (kind.nb >= 0) { const b = []; for (let i = 0; i < kind.nb; i++) b.push(take(3)); out.gp = { b, ax: take(kind.na) }; }
+		if (kind.joints) {
+			out.hv = d[k++] === 1;
+			out.j = {};
+			for (const n of kind.joints) { const j = take(8); out.j[n] = Number.isNaN(j[0]) ? null : j; }
+		}
+		return out;
+	});
+	return { at: p.at, dt: p.dt, now: p.now, hidden: p.hidden, recentre: p.recentre, head, view, src };
 }
 
 export class Player {
@@ -118,7 +207,7 @@ export class Player {
 		wx.getFrame = function () {
 			const real = player.realGetFrame?.call(wx) ?? null;
 			return {
-				getPose: (space, ref) => (space?.replay ? { emulatedPosition: !!space.est, transform: { matrix: new Float32Array(16) } } : real?.getPose(space, ref) ?? null),
+				getPose: (space, ref) => (space?.replay ? { emulatedPosition: !!space.est, transform: { matrix: IDENTITY } } : real?.getPose(space, ref) ?? null), // (only emulatedPosition is read: js/xr-input.js poseEstimated; the matrices come from the recording itself)
 				getViewerPose: (ref) => (player.view ? { transform: { matrix: new Float32Array(player.view) }, views: real?.getViewerPose?.(ref)?.views ?? [] } : null),
 				getJointPose: (...a) => real?.getJointPose?.(...a) ?? null,
 				session: real?.session ?? xr.session,

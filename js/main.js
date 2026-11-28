@@ -116,7 +116,7 @@ const xr = new XRExperience({ renderer, scene, camera, rig, anchor, centerer, li
 	const failed = vrTrouble();
 	if (failed) setStatus(failed, true);
 	if (DEV.rules) showSessionLog(xr.devLog?.all); // (development: the session's log, to copy into a report)
-	if (DEV.record) showRecording(xr.recorder?.result); // (development: the session's input, to replay in the emulator)
+	if (DEV.record) showRecording(xr.recorder); // (development: the session's input, to replay in the emulator)
 	// Photos taken in VR wait here, to be saved to Downloads.
 	renderPhotos().then(() => {
 		if (!newPhotos) return;

@@ -32,9 +32,10 @@ export function showSessionLog(lines) {
 	(document.getElementById('photos-section') ?? document.getElementById('panel')).after(section);
 }
 
-/** ?record: the session's recording (js/record.js Recorder.file()) offered as a file under the files card, replacing the last one. */
-export function showRecording(file) {
+/** ?record: the last session's recording (js/record.js Recorder, after end()) offered as a file under the files card, replacing the last one; written frame by frame, never as one string. */
+export function showRecording(recorder) {
 	document.getElementById('session-recording')?.remove();
+	const file = recorder?.kept;
 	if (!file?.frames?.length) return;
 	const section = document.createElement('section');
 	section.id = 'session-recording';
@@ -45,7 +46,7 @@ export function showRecording(file) {
 	line.textContent = `${file.frames.length} frames, ${Math.round(file.seconds)} s of input (poses and buttons only). Replay it with: node scripts/xr-replay.js <file>`;
 	const save = document.createElement('button');
 	save.textContent = 'Save';
-	save.addEventListener('click', () => saveFile(new Blob([JSON.stringify(file)], { type: 'application/json' }), `casawalk-recording-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.json`));
+	save.addEventListener('click', () => saveFile(new Blob(recorder.parts(), { type: 'application/json' }), `casawalk-recording-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.json`));
 	section.append(title, line, save);
 	(document.getElementById('session-log') ?? document.getElementById('photos-section') ?? document.getElementById('panel')).after(section);
 }
