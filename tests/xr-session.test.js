@@ -2750,3 +2750,35 @@ test('debugging aids (the architecture re-score, 27 Nov): ?log notes who owns a 
 		y.portals.update = was;
 	} finally { DEV.off.clear(); }
 });
+
+test('the rulebook watches (docs/INTERACTION_RULES.md §17, step 2): ordinary use breaks no rule; a picture that does is caught', async () => {
+	const { InteractionCheck } = await import('../js/interaction-check.js');
+	const { x, frame, press, hands, settle } = await setup();
+	x.rules = new InteractionCheck(x);
+	frame();
+	hands.left.grip.position.set(-0.45, 1.2, -0.3); hands.right.grip.position.set(0.35, 1.2, -0.3); // (moved since they arrived: proved, §12.1)
+	for (let i = 0; i < 10; i++) frame();
+	assert.deepEqual(x.rules.hands.map((h) => h.state), ['free', 'free'], 'two controllers, moved since they arrived: free');
+	// Grab the model with the right grip, let go.
+	press('right', 'grip'); frame(); frame();
+	assert.equal(x.rules.hands[1].state, 'grabbing');
+	press('right', 'grip', false); for (let i = 0; i < 5; i++) frame();
+	assert.equal(x.rules.hands[1].state, 'free');
+	// A tool in hand, then walk in and back.
+	x.rules.skip(hands.right); x.tools.take(x.fan.meter, hands.right); frame(); frame(); // (a shortcut: a real take goes through the selection)
+	assert.equal(x.rules.hands[1].state, 'holding');
+	x.tools.putBack(); frame();
+	x.menuAction('in'); settle(); x.menuAction('back'); settle();
+	for (let i = 0; i < 5; i++) frame();
+	assert.deepEqual(x.rules.broken, [], `no disagreement:\n${x.rules.broken.join('\n')}`);
+	// A picture that breaks the rules: the hand holding a tool also grabbing the model.
+	x.rules.skip(hands.right); x.tools.take(x.fan.meter, hands.right);
+	x.modes.dollhouse.grab = { c: hands.right };
+	x.rules.update(1 / 72);
+	x.modes.dollhouse.grab = null; x.tools.putBack();
+	assert.ok(x.rules.broken.some((l) => /R holding and grabbing at once$/.test(l)), x.rules.broken.join('\n'));
+	// A controller that has not moved since it arrived: arriving, never acting.
+	const r = new InteractionCheck(x);
+	r.update(1 / 72);
+	assert.ok(r.hands.every((h) => h.state === 'arriving'), 'a fresh watch: neither controller has proved itself yet');
+});

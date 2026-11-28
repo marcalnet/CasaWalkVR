@@ -69,7 +69,8 @@ await page.addInitScript((name) => {
 	const was = { left: 0, right: 0 };
 	window.__frozen = false; // (true: the hands hold perfectly still, as when the headset freezes a hand it has lost; 'left' or 'right': that hand only)
 	let frame = 0; // (by the frame index's parity, ±0.075 mm: every frame moves by far more than the app's 0.01 mm, and every run takes the same two places, so steady runs compare)
-	const tremble = () => { if (window.__frozen === true) return; frame++; for (const side of ['left', 'right']) { if (window.__frozen === side) continue; const n = (frame % 2 ? 1 : -1) * 0.75e-4; d.hands[side].position.x += n - was[side]; was[side] = n; } };
+	const wasC = { left: 0, right: 0 }; // (the controllers tremble too, 0.02 mm, as real ones do: a controller proves it is really there by moving, docs/INTERACTION_RULES.md §12.1; within the 2 mm a put-down one may move)
+	const tremble = () => { if (window.__frozen === true) return; frame++; const n = (frame % 2 ? 1 : -1) * 0.75e-4, m = n / 4; for (const side of ['left', 'right']) { const c = d.controllers?.[side]; if (c) { c.position.x += m - wasC[side]; wasC[side] = m; } if (window.__frozen === side) continue; d.hands[side].position.x += n - was[side]; was[side] = n; } };
 	// A controller out of the cameras' sight (window.__lostGrip.add(hand)): the Quest goes on reporting it, its position only
 	// estimated (the pose's emulatedPosition: the stale-input checks, S5). IWER marks every pose estimated, so a controller's is
 	// set here: estimated only while out of sight.
@@ -631,6 +632,8 @@ await aim('left', [-0.2, 1.0, -0.4], [-0.2, 0.8, -1.4]);
 await frames(3);
 await button('left', 'squeeze', 1); await frames(4);
 await aim('left', [0.1, 1.15, -0.4], [0.1, 0.95, -1.4]); await frames(8);
+// (XR_STEADY: let go once the held model has followed the hand all the way: let go part way, the frame timing decides whether it floats or settles.)
+if (STEADY) await page.waitForFunction(() => { const g = window.__casawalk.xr.modes.dollhouse.grab, w = window.__grabStill ??= { p: null, n: 0 }; if (!g) return true; const p = g.pos.clone(); w.n = w.p && w.p.distanceTo(p) < 3e-4 ? w.n + 1 : 0; w.p = p; return w.n >= 5; }, null, { timeout: 5000, polling: 'raf' }).catch(() => {});
 await button('left', 'squeeze', 0); await frames(4);
 s = await state();
 check('grip moves the model', Math.hypot(s.pos[0] - pos0[0], s.pos[1] - pos0[1]) > 0.2, `${pos0.map((v) => v.toFixed(2))} -> ${s.pos.map((v) => v.toFixed(2))}`);
@@ -2174,7 +2177,7 @@ await enterVR.click(); await waitXR(); await frames(10);
 {
 	const until = (fn, arg, ms = 5000) => page.waitForFunction(fn, arg, { timeout: ms, polling: 'raf' }).then(() => true, () => false);
 	const right = () => page.evaluate(() => { const x = window.__casawalk.xr, c = x.input.hands.right; return { lost: c.lost, active: x.input.active().includes(c), laser: c.line.visible, trigger: c.state.trigger, tracked: c.touch.tracked }; });
-	const takeTool = (name, side, hand = false) => page.evaluate(({ name, side, hand }) => { const x = window.__casawalk.xr, c = x.input.controllers.find((e) => e.handedness === side && (hand ? e.isHand : e.isController)); x.tools.take(x.fan.slots.find((s) => s.name === name).tool, c); }, { name, side, hand });
+	const takeTool = (name, side, hand = false) => page.evaluate(({ name, side, hand }) => { const x = window.__casawalk.xr, c = x.input.controllers.find((e) => e.handedness === side && (hand ? e.isHand : e.isController)); x.rules?.skip(c); x.tools.take(x.fan.slots.find((s) => s.name === name).tool, c); }, { name, side, hand }); // (a shortcut past the selection: the rulebook's watch is told)
 	const toUse = async () => { await page.evaluate(() => { window.__device.controllers.right.position.set(0.3, 1.3, -0.35); }); return until(() => window.__casawalk.xr.tools.held?.mode === 'use'); };
 	for (const side of ['left', 'right']) for (const id of ['trigger', 'squeeze', side === 'left' ? 'y-button' : 'b-button']) await button(side, id, 0); // (nothing held from before)
 	await page.evaluate(() => window.__device.quaternion.set(Math.sin(-0.3 / 2), 0, 0, Math.cos(-0.3 / 2)));
@@ -2368,6 +2371,13 @@ check('leaving VR pauses the sound', await page.evaluate(() => new Promise((ok) 
 
 const landings = STEADY ? await page.evaluate(() => window.__landings ?? null).catch(() => null) : null;
 fs.writeFileSync(path.join(out, `xr-fingerprint-${DEVICE}.json`), JSON.stringify({ fixture: fixture.includes('/private/') ? 'private' : fixture, device: DEVICE, prints, ...(STEADY ? { landings, places: steadyPlaces, dolls: steadyDolls, geometriesAt } : {}) }, null, 1));
+{ // The rulebook watching (docs/INTERACTION_RULES.md §17, step 2): what each hand did, all run long, against its rules.
+	const broken = await page.evaluate(() => window.__casawalk.xr.rules?.broken ?? null);
+	fs.writeFileSync(path.join(out, `xr-rules-${DEVICE}.json`), JSON.stringify({ broken, breaches: await page.evaluate(() => window.__casawalk.xr.rules?.breaches ?? null) }, null, 1)); // (all of it, to read)
+	check('the rulebook watched the whole run', Array.isArray(broken));
+	// (A report, not a check, while it only watches: each finding is a place where today's app and the rulebook differ, for steps 6-7 to settle; all of them in xr-rules-<device>.json.)
+	console.log(`RULEBOOK (watching): ${broken?.length ?? 0} findings${broken?.length ? `: ${[...new Set(broken.map((l) => l.replace(/^[0-9.]+ s  /, '').replace(/[0-9.]+ (s|cm)/g, 'n $1')))].join(' | ')}` : ''}`);
+}
 check('no page errors', errors.length === 0, errors.slice(0, 3).join(' | '));
 console.log(results.join('\n'));
 await browser.close();

@@ -46,6 +46,7 @@ import { Veil } from './veil.js';
 import { HandReadout } from './hand-readout.js';
 import { FrameStats } from './frame-stats.js';
 import { DevLog } from './dev-log.js';
+import { InteractionCheck } from './interaction-check.js';
 import { DEV, isOff } from './dev.js';
 import { attachTransientPointer } from './transient-pointer.js';
 import { SeeThrough, SEE_THROUGH_MAX } from './walls.js';
@@ -126,6 +127,7 @@ export class XRExperience {
 		this.readout = DEV.hands ? new HandReadout(this) : null; // (?hands: the bare-hand tuning readout, for development)
 		this.frameStats = DEV.stats ? new FrameStats(this) : null; // (?stats: fps and draw calls in the headset, for measuring)
 		this.devLog = DEV.log ? new DevLog(this) : null; // (?log: the last warnings and ownership changes on a card, for development)
+		this.rules = DEV.log || DEV.test ? new InteractionCheck(this) : null; // (the rulebook watching, docs/INTERACTION_RULES.md §17 step 2: development only, it changes nothing)
 		// The safety net (js/safety.js): errors show a calm card; repeated ones end the session.
 		this.safety = new SafetyNet({
 			showCard: (ending) => this.ui?.showError(ending),
@@ -380,7 +382,7 @@ export class XRExperience {
 	 * was one more line here by hand: the audits' S5, C1, C2.)
 	 */
 	endingParts() {
-		return [this.depth, this.ui, this.pause, this.veil, ...this.handViews, this.readout, this.frameStats, this.devLog, this.handSwitch, this.moveCard, this.tools, this.fan, this.glow, this.tweens, this.haptics, this.sound, this.input];
+		return [this.depth, this.ui, this.pause, this.veil, ...this.handViews, this.readout, this.frameStats, this.devLog, this.rules, this.handSwitch, this.moveCard, this.tools, this.fan, this.glow, this.tweens, this.haptics, this.sound, this.input];
 	}
 
 	/**
@@ -767,6 +769,7 @@ export class XRExperience {
 		this.sound.update(dt);
 		if (this.photoPending) this.capturePhoto();
 		this.ui.runPhotoFx(dt);
+		this.rules?.update(dt); // (the rulebook watching: what each hand did this frame, against its rules)
 		this.devLog?.update(); // (last: what changed this frame)
 	}
 }
