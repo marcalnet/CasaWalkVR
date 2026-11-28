@@ -225,10 +225,13 @@ export function restStep(r, stirred, handIn, now) {
  * Y), 'key' (rung 4: the door and level keys on the plinth, by laser), 'fan' (rung
  * 5, a resting tool within reach: a grip there takes it, or is spent; never a
  * pinch; and a controller's trigger while its tip selects a tool, so its laser
- * stands aside: laserYields), and
+ * stands aside: laserYields), 'model' (rung 6: a grip or a closed hand that
+ * starts the scale model's grab), and
  * 'ui' for the parts not yet moved to the gate (the pause).
+ * A bare hand's grip is its closed hand (§12.3: grip ↔ fist): the fan and
+ * the model claim a closing fist as the hand's 'grip'.
  */
-export const OWNERS = ['tool', 'card', 'hand keys', 'key', 'fan', 'ui'];
+export const OWNERS = ['tool', 'card', 'hand keys', 'key', 'fan', 'model', 'ui'];
 
 /** Who owns button b of source c this frame ('trigger', 'grip', 'a', 'b', 'stickPress'), or null. */
 export function ownerOf(c, b) { return c.claim?.[b] ?? null; }

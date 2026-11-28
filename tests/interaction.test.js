@@ -181,10 +181,11 @@ test('the gate\'s questions (7(b), 7(c)): a laser stands aside for a held tool o
 	assert.ok(pointsAtInterface(c('hand keys')) && pointsAtInterface(c('ui')) && !pointsAtInterface(c('tool')) && !pointsAtInterface(c('fan')) && !pointsAtInterface(c(null)));
 	assert.ok(OWNERS.includes('hand keys'));
 	assert.ok(pointsAtInterface(c('key')) && !laserYields(c('key')), 'the door and level keys are the interface a laser points at (7(e))');
-	assert.deepEqual(OWNERS.slice(0, 5), ['tool', 'card', 'hand keys', 'key', 'fan'], 'the owners in the ladder\'s order (§4: rungs 1-5)');
+	assert.deepEqual(OWNERS.slice(0, 6), ['tool', 'card', 'hand keys', 'key', 'fan', 'model'], 'the owners in the ladder\'s order (§4: rungs 1-6)');
+	assert.ok(!pointsAtInterface(c('model')) && !laserYields(c('model')), 'the model\'s grab is no interface and leaves the laser (7(f))');
 });
 
-test('the gate: the parts moved to it no longer write a source\'s owners themselves (7(a)-(e))', async () => {
+test('the gate: the parts moved to it no longer write a source\'s owners themselves (7(a)-(f))', async () => {
 	const fs = await import('node:fs'), path = await import('node:path');
 	const src = (f) => fs.readFileSync(path.resolve(import.meta.dirname, '../js', f), 'utf8').replace(/^\s*\/\/.*$/gm, '');
 	const writes = (f, b) => new RegExp(`\\.claim\\.${b}\\s*=(?!=)`).test(src(f));
@@ -198,4 +199,9 @@ test('the gate: the parts moved to it no longer write a source\'s owners themsel
 	}
 	assert.match(src('dollhouse-doors.js'), /new KeyPad\([^)]*'key'\)/, 'the doors pad is the ladder\'s rung 4');
 	assert.ok(!/'ui'/.test(src('keys.js')) && !/'ui'/.test(src('tool-fan.js')), 'no key pad or fan reads the owner \'ui\'');
+	// 7(f): the model's grab (a grip, or a bare hand's closing fist: its grip, §12.3) starts only through the gate, as 'model'.
+	for (const f of ['xr-dollhouse.js', 'dollhouse-aim.js', 'dollhouse-hold.js']) assert.ok(!/\.claim\.grip/.test(src(f)) && !/claimsFist/.test(src(f)), `${f}: the grab reads no grip owner itself`);
+	assert.match(src('xr-dollhouse.js'), /claim\(c, 'grip', 'model'\)\) this\.startGrab\(c\)/, 'a controller\'s grip grabs only if the gate gives it to the model');
+	assert.match(src('dollhouse-aim.js'), /claim\(c, 'grip', 'model'\)\) \{ this\.cancelHandAim\(\); this\.startGrab\(c\)/, 'a closing bare hand grabs only if the gate gives it to the model');
+	assert.ok(!/claimsFist|fistTaken/.test(src('tool-fan.js')), 'the fan claims a closing bare hand at the gate, as its grip');
 });

@@ -46,7 +46,7 @@ import { doorsPart } from './dollhouse-doors.js';
 import { landingPart, houseBounds, headHeading } from './dollhouse-landing.js';
 import { holdPart } from './dollhouse-hold.js';
 import { aimPart } from './dollhouse-aim.js';
-import { laserYields } from './interaction.js'; // (the gate: who owns a button this frame)
+import { laserYields, claim } from './interaction.js'; // (the gate: who owns a button this frame)
 
 const DOLLHOUSE_LIFT_START = 0.25; // used for the first frames, before the head height is known
 const DOLLHOUSE_LIFT_MAX = 1.4; // (lying on the floor is not a case to support)
@@ -249,7 +249,7 @@ export class Dollhouse {
 			}
 
 			// Grip: hold the model (anywhere; no aiming needed).
-			if (c.state.down.grip && c.claim.grip === null && !this.grab) this.startGrab(c);
+			if (c.state.down.grip && !this.grab && claim(c, 'grip', 'model')) this.startGrab(c); // (the gate: rung 6, only a grip no one above owns)
 			if (this.grab?.c === c && c.state.up.grip) this.release();
 		}
 		// Bare hands: hold with a closed hand, step inside with the teleport gesture.

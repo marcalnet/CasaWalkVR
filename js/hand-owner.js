@@ -19,8 +19,8 @@
 //               closed hands within 15 cm of a tool; a pinch there is an aim,
 //               held 0.25 s (the fist guard)"). It never claims a pinch or a
 //               pull here: grips reach the fan through the gate
-//               (js/interaction.js claim(c, 'grip', 'fan')), a closing hand
-//               through its claimsFist; fistGuard() below holds a pinch
+//               (js/interaction.js claim(c, 'grip', 'fan')), a closing hand's
+//               too (its grip, §12.3); fistGuard() below holds a pinch
 //               beside a tool
 //   model       at the scale model, the point at the model
 // Pure: runs in Node tests.
