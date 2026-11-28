@@ -34,10 +34,10 @@ export class KeyPad {
 	 * the share of its width the word may fill) }. Without one, the sizes of
 	 * before (canvas px).
 	 */
-	constructor(xr, name = 'keys', type = null, owner = 'ui') {
+	constructor(xr, name, type, owner) {
 		this.xr = xr;
 		this.name = name;
-		this.owner = owner; // (who a laser on these keys claims the trigger for, at the gate: js/interaction.js OWNERS)
+		this.owner = owner; // (who a laser on these keys claims the trigger for, at the gate: one of js/interaction.js OWNERS, never a default: 'hand keys' or 'key')
 		this.type = type;
 		this.keys = new Map(); // slot -> key
 		this.touches = []; // per input entry: { slot: touch state }

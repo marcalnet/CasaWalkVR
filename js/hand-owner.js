@@ -111,18 +111,26 @@ export function fistGuard(rec, events, near, closing, dt) {
  */
 export function handGuard(rec, events, { near, closing, aiming = false, blocked = false, moving = false }, dt) {
 	const has = (t) => events.some((e) => e.type === t);
+	// Withheld until the hand is seen open: its fists are dropped; a fistEnd or a loss ends it. Also during a move (the
+	// Tester's review of 95c971a: a fistEnd in a move went unseen, and the first fist after it was withheld once).
+	const withhold = () => {
+		if (!rec.noTake) return;
+		for (let i = events.length - 1; i >= 0; i--) if (events[i].type === 'fist') events.splice(i, 1);
+		if (has('fistEnd') || has('lost')) rec.noTake = false;
+	};
 	if (blocked || moving) {
 		const guard = rec.wait !== null ? 'opened' : null;
 		rec.wait = null;
 		if (blocked) rec.noTake = false; // (a block lasts until the hand is seen open)
+		else withhold();
 		return { guard, dropped: false };
 	}
 	const guard = fistGuard(rec, events, near, closing, dt);
 	let dropped = false;
-	if (aiming && has('fist') && !has('open')) { rec.noTake = true; events.push({ type: 'open' }); dropped = true; } // (a pinch that started no aim never withholds the fist that follows: the model grab, a key, the waist)
-	if (rec.noTake) {
-		for (let i = events.length - 1; i >= 0; i--) if (events[i].type === 'fist') events.splice(i, 1);
-		if (has('fistEnd') || has('lost')) rec.noTake = false;
+	if (aiming && has('fist')) { // (a pinch that started no aim never withholds the fist that follows: the model grab, a key, the waist)
+		rec.noTake = true; dropped = true;
+		if (!has('open')) events.push({ type: 'open' }); // (an open in the same frame drops the aim already; its fist is withheld all the same: the Tester's review)
 	}
+	withhold();
 	return { guard, dropped };
 }

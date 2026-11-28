@@ -53,7 +53,7 @@ import { HOLD, magnetStep, toolPose, Stillness } from './hold.js';
 import { TOOL_OUTLINE } from './theme.js';
 import { TOOL_COLOURS } from './tool-models.js';
 import { bezierThrough, SWITCH } from './hand-switch.js';
-import { claim, ownerOf } from './interaction.js'; // (the gate: who owns a button this frame)
+import { claim, pointsAtInterface } from './interaction.js'; // (the gate: who owns a button this frame)
 
 export const ABOVE = 0.15; // the fan's middle, above the fan hand (metres)
 const SPACING = 0.115; // between tools in the arc (the marker and the meter lie across it, 9 and 11 cm long)
@@ -440,7 +440,7 @@ export class ToolFan {
 	mainFree(take) {
 		const xr = this.xr;
 		if (!take?.touch.tracked || xr.boardOpen || xr.layerFx) return false;
-		return !xr.handViews?.[take.index]?.near && ownerOf(take, 'trigger') !== 'ui';
+		return !xr.handViews?.[take.index]?.near && !pointsAtInterface(take); // (a laser on a key or the card: the rulebook's one answer)
 	}
 
 	/** Moves a fan middle outward (along `outward`) until no tool rests within KEYS_CLEAR of the main hand's keys. */

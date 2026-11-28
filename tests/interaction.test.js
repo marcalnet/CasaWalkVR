@@ -180,9 +180,11 @@ test('the gate\'s questions (7(b), 7(c)): a laser stands aside for a held tool o
 	assert.ok(laserYields(c('tool')) && laserYields(c('fan')) && !laserYields(c('hand keys')) && !laserYields(c(null)));
 	assert.ok(pointsAtInterface(c('hand keys')) && pointsAtInterface(c('ui')) && !pointsAtInterface(c('tool')) && !pointsAtInterface(c('fan')) && !pointsAtInterface(c(null)));
 	assert.ok(OWNERS.includes('hand keys'));
+	assert.ok(pointsAtInterface(c('key')) && !laserYields(c('key')), 'the door and level keys are the interface a laser points at (7(e))');
+	assert.deepEqual(OWNERS.slice(0, 5), ['tool', 'card', 'hand keys', 'key', 'fan'], 'the owners in the ladder\'s order (§4: rungs 1-5)');
 });
 
-test('the gate: the parts moved to it no longer write a source\'s owners themselves (7(a)-(d))', async () => {
+test('the gate: the parts moved to it no longer write a source\'s owners themselves (7(a)-(e))', async () => {
 	const fs = await import('node:fs'), path = await import('node:path');
 	const src = (f) => fs.readFileSync(path.resolve(import.meta.dirname, '../js', f), 'utf8').replace(/^\s*\/\/.*$/gm, '');
 	const writes = (f, b) => new RegExp(`\\.claim\\.${b}\\s*=(?!=)`).test(src(f));
@@ -190,4 +192,10 @@ test('the gate: the parts moved to it no longer write a source\'s owners themsel
 	assert.ok(!writes('xr-ui.js', 'b'), '← Back held on B or Y claims through the gate');
 	assert.ok(!writes('xr-ui.js', 'trigger') && !writes('xr-ui.js', 'grip'), 'the card claims through the gate (7(d))');
 	assert.ok(!writes('tool-fan.js', 'grip') && !writes('tool-fan.js', 'trigger'), 'the fan claims through the gate');
+	// 7(e): every key pad names its owner at the gate (no default 'ui'), the doors as 'key'; the fan's reach lock asks the rulebook, never a name.
+	for (const f of fs.readdirSync(path.resolve(import.meta.dirname, '../js')).filter((n) => n.endsWith('.js'))) {
+		for (const m of src(f).matchAll(/new KeyPad\(([^)]*)\)/g)) assert.equal(m[1].split(',').length, 4, `${f}: a key pad names its owner (${m[0]})`);
+	}
+	assert.match(src('dollhouse-doors.js'), /new KeyPad\([^)]*'key'\)/, 'the doors pad is the ladder\'s rung 4');
+	assert.ok(!/'ui'/.test(src('keys.js')) && !/'ui'/.test(src('tool-fan.js')), 'no key pad or fan reads the owner \'ui\'');
 });

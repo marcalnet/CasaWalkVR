@@ -222,13 +222,13 @@ export function restStep(r, stirred, handIn, now) {
  * 2, the open Settings card: a laser on it, a pull spent on closing it, and
  * every grip while it is open: it owns both hands, §12.2), 'hand keys'
  * (rung 3: the main hand's keys and Skip, by laser, and ← Back held on B or
- * Y), 'fan' (rung
+ * Y), 'key' (rung 4: the door and level keys on the plinth, by laser), 'fan' (rung
  * 5, a resting tool within reach: a grip there takes it, or is spent; never a
  * pinch; and a controller's trigger while its tip selects a tool, so its laser
  * stands aside: laserYields), and
- * 'ui' for the parts not yet moved to the gate (rungs 2-4 and the pause).
+ * 'ui' for the parts not yet moved to the gate (the pause).
  */
-export const OWNERS = ['tool', 'card', 'hand keys', 'fan', 'ui'];
+export const OWNERS = ['tool', 'card', 'hand keys', 'key', 'fan', 'ui'];
 
 /** Who owns button b of source c this frame ('trigger', 'grip', 'a', 'b', 'stickPress'), or null. */
 export function ownerOf(c, b) { return c.claim?.[b] ?? null; }
@@ -259,8 +259,8 @@ export function holdsTool(c) { return ownerOf(c, 'trigger') === 'tool'; }
  */
 export function laserYields(c) { const o = ownerOf(c, 'trigger'); return o === 'tool' || o === 'fan'; }
 
-/** The owners that are the interface a laser points at (rungs 2-4; 'ui' until each part has moved to its own name). */
-export const POINTED = new Set(['card', 'hand keys', 'ui']);
+/** The owners that are the interface a laser points at (rungs 2-4; 'ui' until the pause has moved to its own name, 7(h)). */
+export const POINTED = new Set(['card', 'hand keys', 'key', 'ui']);
 /** Whether source c's laser is on the interface this frame (a key or the card owns its trigger). */
 export function pointsAtInterface(c) { return POINTED.has(ownerOf(c, 'trigger')); }
 

@@ -2657,6 +2657,8 @@ await page.evaluate(() => window.__casawalk.xr.modes.dollhouse.recentre()); awai
 await page.evaluate(() => window.__casawalk.xr.end()); await frames(5);
 check('leaving VR pauses the sound', await page.evaluate(() => new Promise((ok) => setTimeout(() => ok(window.__casawalk.xr.sound.ctx?.state), 200))) === 'suspended');
 { // Recording and replay (docs/INTERACTION_RULES.md §16.3, §17 step 4): a session recorded here, played back into the next one, makes the same state changes at the same moments.
+	// (The recording must hold the whole scripted session: at least 1 s of the app's time, its ~75 frames at full speed. Seconds, not
+	// frames: on a loaded machine the same session is fewer, longer frames; the Tester's finding, 28 Nov.)
 	await restLeft();
 	await enterVR.click(); await waitXR(); await frames(10);
 	await aim('right', [0.25, 1.3, -0.3], [0, 1.0, -1.2]); await frames(10); // (onto the model: pointing)
@@ -2674,7 +2676,7 @@ check('leaving VR pauses the sound', await page.evaluate(() => new Promise((ok) 
 	const first = log ? log.findIndex((l, i) => l !== rec?.log[i]) : -2;
 	console.log(`RECORDING: ${rec?.frames} frames, ${rec?.seconds?.toFixed(1)} s, ${((rec?.bytes ?? 0) / 1024).toFixed(0)} KB, ${rec?.log.length} state changes`);
 	check('recording and replay (§16.3, step 4): a session recorded in the emulator replays identically (the same state changes at the same moments)',
-		!!rec && rec.frames > 50 && rec.log.some((l) => /grabbing/.test(l)) && !!log && first === -1 && log.length === rec.log.length,
+		!!rec && rec.seconds >= 1 && rec.log.some((l) => /grabbing/.test(l)) && !!log && first === -1 && log.length === rec.log.length,
 		first >= 0 ? `first difference at line ${first}: recorded "${rec.log[first]}", replayed "${log[first]}"` : JSON.stringify({ frames: rec?.frames, lines: rec?.log.length, replayed: log?.length }));
 }
 

@@ -98,7 +98,7 @@ export const doorsPart = {
 		// without opening anything. A big Walk in → in front of you at waist
 		// height, tilted up towards you, the levels on its left. Pressed by
 		// touch, a controller's tip or its laser.
-		this.doors = new KeyPad(xr, 'plinth-door', DOOR_TYPE);
+		this.doors = new KeyPad(xr, 'plinth-door', DOOR_TYPE, 'key'); // (the ladder's rung 4, at the gate: js/interaction.js)
 		this.doorGroup = new THREE.Group();
 		this.doorGroup.name = 'plinth-doors';
 		this.doorGroup.add(this.doors.add('in', ...DOOR_IN).group);

@@ -77,4 +77,15 @@ test('edge 6 (the Designer, 28 Nov): a hand that really aims and closes into a f
 		const after = Array.from({ length: Math.ceil(GUARD.HOLD * 72) + 2 }, () => step(r, [], { near: true }));
 		assert.ok(after.every((o) => !o.ev.includes('pinch')) && r.wait === null, 'nothing aims after it');
 	}
+	// The Tester's review of 95c971a: a hand withheld (noTake) that opens during a move is seen open; the first fist after takes.
+	r = rec();
+	step(r, ['pinch']); step(r, ['fist'], { aiming: true });
+	assert.ok(!step(r, ['fist'], { moving: true }).ev.includes('fist') && r.noTake, 'in a move: still withheld until seen open');
+	step(r, ['fistEnd'], { moving: true });
+	assert.ok(!r.noTake && step(r, ['fist']).ev.includes('fist'), 'seen open during the move: the first fist after it takes');
+	// An open and a fist in the same frame while aiming: the aim drops (by the open) and the fist is withheld all the same.
+	r = rec();
+	step(r, ['pinch']);
+	const both = step(r, ['open', 'fist'], { aiming: true });
+	assert.ok(both.dropped && r.noTake && !both.ev.includes('fist') && both.ev.filter((t) => t === 'open').length === 1, `one gesture, never an aim and a take (${both.ev})`);
 });

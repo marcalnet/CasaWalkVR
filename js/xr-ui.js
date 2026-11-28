@@ -291,7 +291,6 @@ export class XRUI {
 		return null;
 	}
 
-	/** A press at empty space: closes what is open, like the orb (sound close; a controller's vibration close). */
 	/**
 	 * Early in the frame, after the held tools and before the fan (the ladder:
 	 * the card is rung 2, the resting tools rung 5): while the card is open it
@@ -312,6 +311,7 @@ export class XRUI {
 		}
 	}
 
+	/** A press at empty space: closes what is open, like the orb (sound close; a controller's vibration close). */
 	closeOnEmpty(c) {
 		const wings = !!this.menu;
 		this.closeAll(); // (the wing makes its own close sound)
