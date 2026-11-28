@@ -36,7 +36,7 @@ import { WRIST } from './theme.js';
 import { KeyPad } from './keys.js';
 import { SIGHT, covers, TOOLS, edgeSpot, keepFromEyes, dampTowards } from './zones.js';
 import { isOff } from './dev.js';
-import { REPORT } from './report.js';
+import { REPORT_HOLD } from './dev.js';
 
 export const SKIP_HOLD = 0.5; // Skip (a move card's: build 247's C4) is held this long (s): a passing hand never skips
 export const BACK_HOLD = 1; // ← Back, round, is held this long (s), a ring filling; B and Y too (build 215's C8 and C9)
@@ -60,7 +60,7 @@ export function keysFor(mode) {
 		back: { id: 'back', look: 'outline', icon: 'back', label: '← Back', caption: mode === 'walk' ? 'Scale model' : 'Leave VR', hold: BACK_HOLD },
 		settings: { id: 'settings', look: 'plain', icon: 'settings', label: 'Settings', caption: 'and help' },
 		skip: { id: 'skipTip', look: 'plain', label: 'Skip', hold: SKIP_HOLD }, // (only while a move card waits: js/move-card.js, build 247's C4)
-		report: { id: 'report', look: 'plain', label: 'Report', hold: REPORT.HOLD }, // (development, ?record or ?rules: js/report.js; docs/INTERACTION_RULES.md §16.3b)
+		report: { id: 'report', look: 'plain', label: 'Report', hold: REPORT_HOLD }, // (development, ?record or ?rules: js/report.js; docs/INTERACTION_RULES.md §16.3b)
 	};
 }
 

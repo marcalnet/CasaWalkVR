@@ -525,7 +525,7 @@ async function buildPiece(piece, ctx) {
 	if (piece.model) {
 		if (!ctx.modelCache.has(piece.model)) {
 			let loaded = null;
-			try { loaded = await ctx.loadModel(piece.model); } catch (e) { console.warn('Model failed', piece.model, e); }
+			try { loaded = await ctx.loadModel(piece.model); } catch (e) { console.warn('Model failed', e); } // (never the entry's name: a warning may reach a report, js/dev-log.js)
 			ctx.modelCache.set(piece.model, loaded);
 		}
 		raw = ctx.modelCache.get(piece.model);

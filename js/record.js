@@ -43,7 +43,7 @@
 import { SETTINGS, readSetting } from './settings.js';
 
 export const RECORD = { VERSION: 1, MAX: 600, RING: 60, BYTES: 20 * 2 ** 20 }; // (the file's format; seconds kept with ?record; seconds kept for the report with ?rules alone, §16.3b; the most input kept, packed, bytes)
-const FRAME_OVER = 120; // (a packed frame's own object, its times and flags, about: bytes)
+export const FRAME_OVER = 120; // (a packed frame's own object, its times and flags, about: bytes)
 
 const r5 = (v) => Math.round(v * 1e5) / 1e5; // (0.01 mm, 0.00001 of a radian or a button's travel: below any rule's measure)
 const IDENTITY = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]); // (the replay's stand-in poses: js/xr-input.js reads only emulatedPosition)

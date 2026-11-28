@@ -9,7 +9,6 @@
 // Built from text only (textContent), never from HTML.
 
 import { saveFile } from '../photo.js';
-import { reportZip, reportName } from '../report.js';
 
 /** Shows `lines` (the session's log) under the files card, replacing the last one; nothing when empty. */
 export function showSessionLog(lines) {
@@ -64,7 +63,10 @@ export function showReports(reports) {
 	const line = document.createElement('p');
 	line.className = 'hint';
 	line.textContent = 'Each holds the picture as you saw it (hands, keys and tools included), the last minute of input, the rules\' state and the log. To send one, attach the file.';
-	section.append(title, line);
+	const caution = document.createElement('p');
+	caution.className = 'hint';
+	caution.textContent = 'The picture shows the home as drawn: use a sample home, or one you\'re happy to share, when it goes to someone else.'; // (docs/INTERACTION_RULES.md §16.3b)
+	section.append(title, line, caution);
 	for (const r of reports) {
 		const row = document.createElement('p');
 		const what = document.createElement('span');
@@ -74,6 +76,7 @@ export function showReports(reports) {
 		save.addEventListener('click', async () => {
 			save.disabled = true;
 			try {
+				const { reportZip, reportName } = await import('../report.js'); // (development only: report.js and fflate load on the first Download)
 				saveFile(await reportZip(r), reportName(r.at));
 				r.picture = r.input = null; // (saved: its picture and input let go, the memory back; one download each)
 				save.textContent = 'Saved';

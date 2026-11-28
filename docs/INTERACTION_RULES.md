@@ -625,7 +625,8 @@ Never in photos; never shown without the switch.
 **Confirmation:** a short haptic pulse on the hand that pressed, and a quiet camera-like click. No flash, no card: the report shouldn't change what it records.
 
 **On the page:**
-- Reports are kept for the session: at most 10 in memory; the oldest goes first, as with photos.
+- Reports are kept for the session: at most 10 in memory; the oldest goes first, as with photos, and a short note says so. Their pictures and input together are kept under 60 MB: past that a new report is refused, with a short, calm note to leave VR and download some first. None is dropped silently.
+- The page's list says the caution below: the picture shows the home as drawn.
 - After leaving VR, each report is listed under the files card, and its **Download** button saves one file: a zip (with vendored fflate) holding `picture.png`, `input.json`, `rules.json` and `log.txt`, named `casawalk-report-<date-time>.zip`.
 - To send it to us, attach the file.
 

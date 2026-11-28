@@ -22,7 +22,11 @@
 //   band, shell and owner, every tool's place, the phase, the last refusals
 //   and invariant breaches.
 // - log: the session's log so far.
-// At most REPORT.KEEP are kept for the session (the oldest goes first). After
+// At most REPORT.KEEP are kept for the session (the oldest goes first, and a
+// short note says so), and at most REPORT.BYTES of pictures and input (counted
+// as the recorder counts its frames): past that a new report is refused, with
+// a short, calm note to leave VR and download some first. None is ever
+// dropped silently. After
 // leaving VR the page lists them (js/page/session-log.js), each saved as one
 // zip (reportZip): picture.png, input.json, rules.json, log.txt.
 //
@@ -32,10 +36,25 @@
 import * as THREE from 'three';
 import { zipSync, strToU8 } from 'fflate';
 import { renderView } from './photo.js';
-import { fileParts } from './record.js';
+import { fileParts, FRAME_OVER } from './record.js';
 import { ownership } from './dev-log.js';
+import { REPORT_HOLD } from './dev.js';
+import { Label } from './panel.js';
 
-export const REPORT = { HOLD: 1, KEEP: 10, INPUT: 60, EYE: [1832, 1920] }; // (s held; reports kept; seconds of input; the eye's size when the session gives none: a Quest 2's)
+export const REPORT = { HOLD: REPORT_HOLD, KEEP: 10, INPUT: 60, BYTES: 60 * 2 ** 20, NOTE: 3, EYE: [1832, 1920] }; // (s held; reports kept; seconds of input; the most kept, pictures and input (a Quest 2's picture is a few MB, a minute of bare hands about 9 MB: five to ten reports); the note's seconds; the eye's size when the session gives none: a Quest 2's)
+export const REPORT_NOTE = { full: 'Reports full: leave VR and download some first', oldest: 'Report kept: the oldest of 10 went' };
+
+/** The memory reports hold (bytes): their pictures, and their input's frames counted once each (reports share the recorder's frames). */
+export function reportBytes(reports) {
+	const frames = new Set();
+	let bytes = 0;
+	for (const r of reports) {
+		bytes += r.picture?.size ?? 0;
+		for (const f of r.input?.frames ?? []) frames.add(f);
+	}
+	for (const f of frames) bytes += f.data.byteLength + FRAME_OVER;
+	return bytes;
+}
 
 export class Reporter {
 	/** xr: the XRExperience. */
@@ -46,16 +65,34 @@ export class Reporter {
 		this.done = false; // (a held press made its report: nothing more until let go)
 		this.pending = null; // the inputs that asked, for this frame's end: capture()
 		this.busy = false;
+		this.label = null; // (the short note: made on first use)
+		this.noteFor = 0; // (its seconds left)
 	}
 
 	/** Enter VR: a new session's reports. */
-	begin() { this.reports = []; this.held = 0; this.done = false; this.pending = null; }
+	begin() { this.reports = []; this.held = 0; this.done = false; this.pending = null; this.say(null); }
 
 	/** Leaving VR: the reports stay, for the page. */
-	end() { this.held = 0; this.done = false; this.pending = null; }
+	end() { this.held = 0; this.done = false; this.pending = null; this.say(null); }
+
+	/** A short note low in the view for REPORT.NOTE seconds (null: hidden). Development only; never in photos. */
+	say(text) {
+		const xr = this.xr;
+		if (text && !this.label && xr.camera?.add) {
+			this.label = new Label({ height: 0.02 });
+			this.label.mesh.name = 'report-note';
+			this.label.mesh.position.set(0, -0.12, -0.6);
+			xr.camera.add(this.label.mesh);
+			xr.hideFromPhotos?.(this.label.mesh);
+		}
+		this.note = text;
+		this.noteFor = text ? REPORT.NOTE : 0;
+		if (this.label) { if (text) this.label.set(text); this.label.mesh.visible = !!text; }
+	}
 
 	/** Once a frame: both thumbsticks pressed in together and held REPORT.HOLD ask for a report, once per press. */
 	update(dt) {
+		if (this.noteFor > 0 && (this.noteFor -= dt) <= 0) this.say(null);
 		const pads = this.xr.input.controllers.filter((c) => c.isController && !c.lost && !c.resting);
 		if (!(pads.length === 2 && pads.every((c) => c.state.stickPress))) { this.held = 0; this.done = false; return; }
 		if (this.done) return;
@@ -74,6 +111,7 @@ export class Reporter {
 		const xr = this.xr, by = this.pending ?? [];
 		this.pending = null;
 		if (this.busy) return null;
+		if (reportBytes(this.reports) >= REPORT.BYTES) { this.say(REPORT_NOTE.full); return null; } // (refused, never one dropped to make room)
 		this.busy = true;
 		let report = null;
 		try {
@@ -87,7 +125,7 @@ export class Reporter {
 			const picture = await new Promise((done, fail) => canvas.toBlob((b) => (b ? done(b) : fail(new Error('The report\'s picture could not be encoded'))), 'image/png'));
 			report = { at, picture, input, rules, log, view: { width, height, projection: [...camera.projectionMatrix.elements], world: [...camera.matrixWorld.elements], layers: camera.layers.mask } };
 			this.reports.push(report);
-			while (this.reports.length > REPORT.KEEP) this.reports.shift();
+			if (this.reports.length > REPORT.KEEP) { this.reports.shift(); this.say(REPORT_NOTE.oldest); }
 		} catch (e) {
 			console.warn('Report failed', e);
 		} finally {

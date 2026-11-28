@@ -48,7 +48,6 @@ import { FrameStats } from './frame-stats.js';
 import { DevLog } from './dev-log.js';
 import { InteractionCheck } from './interaction-check.js';
 import { Recorder, Player, RECORD } from './record.js';
-import { Reporter } from './report.js';
 import { DEV, isOff } from './dev.js';
 import { attachTransientPointer } from './transient-pointer.js';
 import { SeeThrough, SEE_THROUGH_MAX } from './walls.js';
@@ -132,7 +131,9 @@ export class XRExperience {
 		this.rules = DEV.log || DEV.rules || DEV.record || DEV.test ? new InteractionCheck(this, { labels: DEV.rules }) : null; // (the rulebook watching and its invariants, docs/INTERACTION_RULES.md §17 steps 2-3: development only, it changes nothing)
 		this.recorder = DEV.record || DEV.test ? new Recorder(this) : DEV.rules ? new Recorder(this, { seconds: RECORD.RING }) : null; // (?record: each frame's input, from Enter VR, for the page and the replay, js/record.js; ?rules alone: the last 60 s, for the report)
 		this.player = null; this.replayNext = null; // (a recording played back from the next Enter VR: replay())
-		this.reporter = this.recorder ? new Reporter(this) : null; // (the report capture, §16.3b: the thumbsticks always, js/report.js)
+		// (The report capture, §16.3b: the thumbsticks always, js/report.js. Loaded only in development, with fflate: a normal session loads neither.)
+		this.reporter = null;
+		this.reporterReady = this.recorder ? import('./report.js').then(({ Reporter }) => { this.reporter = new Reporter(this); if (this.session) this.reporter.begin(); return this.reporter; }) : Promise.resolve(null);
 		this.reportKey = DEV.record || DEV.rules; // (and the Report key over the main hand's keys, with the switch on)
 		// The safety net (js/safety.js): errors show a calm card; repeated ones end the session.
 		this.safety = new SafetyNet({

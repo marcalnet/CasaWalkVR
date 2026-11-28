@@ -3,7 +3,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { unzipSync, strFromU8 } from 'fflate';
-import { Reporter, REPORT, reportZip, reportName, rulesState } from '../js/report.js';
+import { Reporter, REPORT, REPORT_NOTE, reportZip, reportName, rulesState, reportBytes } from '../js/report.js';
+import { logText } from '../js/dev-log.js';
+import fs from 'node:fs';
+import path from 'node:path';
 import { Recorder } from '../js/record.js';
 
 /** A pretend headset with two controllers (only what the reporter and the recorder read). */
@@ -79,4 +82,43 @@ test('the rules\' state in a report: each hand\'s state, area and owner, every t
 	assert.ok(s.refusals.length === 20 && s.refusals[0] === '10 s  something', 'the last 20 refusals');
 	assert.deepEqual(s.breaches, [{ t: 3, id: 'I2', why: 'the marker 21 cm from the eyes', where: { step: 'a step' } }]);
 	assert.ok('keys' in s.ownership, 'who owns what (js/dev-log.js ownership)');
+});
+
+test('a report\'s memory: pictures and input counted (shared frames once); past 60 MB a new report is refused with a calm note, never one dropped', async () => {
+	const frame = (n) => ({ data: new Float32Array(n), at: 0 });
+	const shared = [frame(1000), frame(1000)];
+	const a = { picture: new Blob([new Uint8Array(5000)]), input: { frames: shared } }, b = { picture: new Blob([new Uint8Array(3000)]), input: { frames: [shared[1], frame(500)] } };
+	assert.equal(reportBytes([a, b]), 5000 + 3000 + 4000 + 4000 + 2000 + 3 * 120, 'the pictures, and each frame once');
+	assert.equal(reportBytes([{ picture: null, input: null }]), 0, 'a downloaded report holds nothing');
+	assert.ok(REPORT.BYTES === 60 * 2 ** 20 && REPORT.KEEP === 10);
+	const xr = fakeXR(), r = new Reporter(xr);
+	r.begin();
+	r.reports = [{ picture: { size: REPORT.BYTES }, input: null }];
+	r.pending = [xr.R];
+	assert.equal(await r.capture(), null, 'full: refused');
+	assert.ok(r.reports.length === 1 && r.note === REPORT_NOTE.full && xr.felt.length === 0, 'the one kept stays; the note asks to download some first; no pulse, no click');
+	for (let i = 0; i < 73 * 3; i++) r.update(1 / 72);
+	assert.equal(r.note, null, 'the note goes after 3 s');
+});
+
+test('the log keeps a warning\'s own words and an Error\'s message, never its other arguments (no file name can reach a report)', () => {
+	assert.equal(logText(['Model failed', new Error('could not read')]), 'Model failed: could not read');
+	assert.equal(logText(['Model failed', 'chair.obj', { name: 'kitchen.sh3d' }]), 'Model failed');
+	assert.equal(logText([new Error('boom'), 'extra']), 'boom');
+	assert.equal(logText([{ file: 'home.sh3d' }]), '(not text)');
+	const src = fs.readFileSync(new URL('../js/sh3d.js', import.meta.url), 'utf8');
+	assert.ok(!/console\.warn\('Model failed', piece\.model/.test(src), 'the failed model\'s warning names no entry');
+});
+
+test('a normal session never loads report.js: nothing the page imports statically reaches it (it loads only with ?record, ?rules or ?test, or on a Download)', () => {
+	const root = path.resolve(import.meta.dirname, '..'), seen = new Set();
+	const walk = (file) => {
+		if (seen.has(file)) return;
+		seen.add(file);
+		const src = fs.readFileSync(file, 'utf8');
+		for (const m of src.matchAll(/^\s*(?:import|export)\s[^'"]*?from\s+'(\.{1,2}\/[^']+)'|^\s*import\s+'(\.{1,2}\/[^']+)'/gm)) walk(path.resolve(path.dirname(file), m[1] ?? m[2]));
+	};
+	walk(path.join(root, 'js/main.js'));
+	assert.ok(seen.size > 30, `the walk reached the page's modules (${seen.size})`);
+	assert.ok(!seen.has(path.join(root, 'js/report.js')), 'report.js is not in the static import graph');
 });

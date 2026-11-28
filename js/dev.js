@@ -38,6 +38,9 @@
 //             tips      the pause's tips (moves are plain fades)
 // Pure: devFlags() reads any address, so it runs in Node tests.
 
+/** The report capture's hold (s): the Report key's and the thumbsticks' (js/report.js, js/wrist-menu.js). Here, so a normal session never loads report.js. */
+export const REPORT_HOLD = 1;
+
 /** What ?off= can switch off (an unknown word is ignored). */
 export const OFF = ['tools', 'portal', 'keysyield', 'tips'];
 

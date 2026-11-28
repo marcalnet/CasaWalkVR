@@ -36,6 +36,19 @@ export function ownership(xr) {
 	return out;
 }
 
+/**
+ * A warning's or error's words for the log: only its first argument, when that
+ * is our own text (or an Error's message), plus the message of an Error passed
+ * after it; never its other arguments. So no warning can carry a file's name
+ * or content into the log, and from there into a report (js/report.js; the
+ * Lead's privacy check of step 4b).
+ */
+export function logText(args) {
+	const [first, ...rest] = args, err = rest.find((x) => x instanceof Error);
+	const text = typeof first === 'string' ? first : first instanceof Error ? first.message : '(not text)';
+	return err ? `${text}: ${err.message}` : text;
+}
+
 /** The changes from snapshot `was` to `now`, as log lines ("R trigger: — → ui"). */
 export function changes(was, now) {
 	const lines = [], v = (x) => x ?? '—';
@@ -62,7 +75,7 @@ export class DevLog {
 		xr.hideFromPhotos(this.mesh);
 		for (const level of ['warn', 'error']) {
 			const own = console[level].bind(console);
-			console[level] = (...a) => { own(...a); try { this.add(`${level === 'warn' ? 'warning' : 'error'}: ${a.map((x) => x?.message ?? String(x)).join(' ')}`); } catch { /* (an object with no prototype can't become text: the call itself has completed, and the log never throws in an error path) */ } };
+			console[level] = (...a) => { own(...a); try { this.add(`${level === 'warn' ? 'warning' : 'error'}: ${logText(a)}`); } catch { /* (the call itself has completed, and the log never throws in an error path) */ } };
 		}
 	}
 
