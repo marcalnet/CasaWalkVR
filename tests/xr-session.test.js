@@ -2751,6 +2751,35 @@ test('debugging aids (the architecture re-score, 27 Nov): ?log notes who owns a 
 	} finally { DEV.off.clear(); }
 });
 
+test('the rulebook\'s watch, the Tester\'s review of steps 2-3: the log keeps the first frame, the watch follows the ladder, a breach says where and when', async () => {
+	const { InteractionCheck } = await import('../js/interaction-check.js');
+	const { DevLog } = await import('../js/dev-log.js');
+	const { x, frame, hands } = await setup();
+	const own = { warn: console.warn, error: console.error };
+	try {
+		console.warn = console.error = () => {};
+		x.devLog = new DevLog(x); x.rules = new InteractionCheck(x);
+		x.devLog.all = ['a line from the last session'];
+		// The session's first frame: the watch runs before the log's update(); its lines (S1's moment) stay, the last session's go.
+		frame();
+		assert.ok(!x.devLog.all.includes('a line from the last session') && x.devLog.all.some((l) => /absent → arriving/.test(l)), `the first frame kept:\n${x.devLog.all.join('\n')}`);
+		// §4's ladder: the laser on a key or the card (rung 4) before a selected tool (5) before the laser on the model (6).
+		const d = x.modes.dollhouse, R = hands.right;
+		x.fan.selected = { slot: x.fan.slots[0], rival: null, since: 0 }; const was = x.fan.hands; x.fan.hands = () => ({ take: R });
+		d.markers[R.index] = Object.assign(d.markers[R.index] ?? {}, { visible: true });
+		assert.deepEqual(x.rules.seen(R).doing.filter((s) => s === 'selecting' || s === 'pointing'), ['selecting', 'pointing'], 'a tool in reach ranks over the laser on a room');
+		R.claim.trigger = 'ui';
+		assert.deepEqual(x.rules.seen(R).doing.filter((s) => s === 'selecting' || s === 'pointing'), ['pointing', 'selecting'], 'the laser on a key or the card ranks over a tool in reach');
+		R.claim.trigger = null; d.markers[R.index].visible = false; x.fan.selected = null; x.fan.hands = was;
+		// A breach says where it came from (the emulator's step, the head, the hands, the tools), and its log line names its clock.
+		globalThis.__step = 'the test\'s step';
+		x.rules.checkInvariants({ phase: 'normal', hands: [{ side: 'R', atOnce: 'holding and grabbing at once' }], placed: [], tools: [], fan: null, card: null, covered: null });
+		const b = x.rules.breaches.at(-1);
+		assert.ok(b.id === 'I4' && b.where.step === 'the test\'s step' && b.where.head.length === 3 && b.where.hands.length === 2 && b.where.hands.every((h) => h.at?.length === 3), JSON.stringify(b.where));
+		assert.match(x.devLog.all.at(-1), /^[0-9.]+ s  rules: I4 R holding and grabbing at once \(frame time [0-9.]+ s\)$/, 'two clocks, labelled');
+	} finally { console.warn = own.warn; console.error = own.error; delete globalThis.__step; }
+});
+
 test('the rulebook watches (docs/INTERACTION_RULES.md §17, step 2): ordinary use breaks no rule; a picture that does is caught', async () => {
 	const { InteractionCheck } = await import('../js/interaction-check.js');
 	const { x, frame, press, hands, settle } = await setup();

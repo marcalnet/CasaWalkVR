@@ -76,6 +76,7 @@ export class DevLog {
 
 	/** A line in the session's whole log only (not on the card): returned, stamped. */
 	keep(text) {
+		if (this.t0 === null && this.xr.session) this.begin(); // (the session's first line starts its log, whichever part writes it first: the rulebook's watch runs before update(), and its Enter VR frame is S1's moment)
 		const t = this.t0 === null ? 0 : performance.now() / 1000 - this.t0;
 		const line = `${t.toFixed(1)} s  ${text}`;
 		this.all.push(line);
@@ -86,13 +87,16 @@ export class DevLog {
 	/** Once a frame, last: what changed, then the card redrawn if it did. */
 	update() {
 		if (!this.xr.session) return;
-		if (this.t0 === null) { this.t0 = performance.now() / 1000; this.all = []; } // (a new session: its own log)
+		if (this.t0 === null) this.begin(); // (a new session with no line yet)
 		const now = ownership(this.xr);
 		for (const line of changes(this.was, now)) this.add(line);
 		this.was = now;
 		this.mesh.visible = true;
 		if (this.dirty) this.draw();
 	}
+
+	/** A new session's log: its clock starts, the last session's lines go (the page has shown them). */
+	begin() { this.t0 = performance.now() / 1000; this.all = []; }
 
 	draw() {
 		this.dirty = false;

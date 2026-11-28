@@ -107,12 +107,14 @@ let step = 0;
 const results = [];
 const check = (name, ok, detail = '') => {
 	const line = `${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? `  (${detail})` : ''}`;
+	page?.evaluate((n) => { window.__step = n; }, `after check: ${name.slice(0, 80)}`).catch(() => {}); // (the rulebook's breaches say which step they came in: js/interaction-check.js where())
 	results.push(line);
 	if (!ok) console.error(`(as it happens) ${line}`); // (shown even if a later step crashes)
 	if (process.env.XR_UNTIL && name.startsWith(process.env.XR_UNTIL)) { console.log(results.join('\n')); process.exit(0); } // (XR_UNTIL=<start of a check's name>: stop there, to debug one)
 };
 const geometriesAt = {}; // (XR_STEADY: the geometries uploaded by each shot, so a count that differs between two runs points at its step)
 const shot = async (name) => {
+	await page.evaluate((n) => { window.__step = n; }, `shot ${name}`).catch(() => {});
 	await page.waitForTimeout(250);
 	// XR_STEADY: the hand's keys and the tools glide on frame time (js/zones.js dampTowards): wait until they have come to rest, so a slow run's picture matches.
 	// Inside, the body's direction follows the head slowly and stops anywhere within 1° of it (js/zones.js followBody): set it to the head's once at rest.

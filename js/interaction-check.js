@@ -73,8 +73,11 @@ export class InteractionCheck {
 		if (walk?.tele?.c === c || doll?.handAim?.c === c || xr.layerFx?.pause?.aim?.c === c) doing.push('aiming');
 		if (c.isController ? BUTTONS.some((k) => c.mask[k]) : (c.touch.tracked && c.touch.select.blocked) || !!c.gesture?.blocked) doing.push('blocked');
 		if (xr.handViews[c.index]?.near) doing.push('touching');
-		if ((c.isController && c.claim.trigger === 'ui' && !xr.layerFx) || doll?.markers[c.index]?.visible || doll?.hover?.c === c) doing.push('pointing'); // (in a move the pause claims every trigger as 'ui' so nothing acts: not pointing)
+		// In §4's ladder order: pointing at a key or the card is rung 4, a tool selected (in reach) rung 5, pointing at the model rung 6.
+		const atKey = c.isController && c.claim.trigger === 'ui' && !xr.layerFx; // (in a move the pause claims every trigger as 'ui' so nothing acts: not pointing)
+		if (atKey) doing.push('pointing');
 		if (xr.fan?.selected && xr.fan.hands().take === c) doing.push('selecting');
+		if (!atKey && (doll?.markers[c.index]?.visible || doll?.hover?.c === c)) doing.push('pointing'); // (the laser or aim ray on a room of the model)
 		return { present, fresh, doing, holdsTool: held?.c === c, main: c.handedness === xr.mainHand };
 	}
 
@@ -182,11 +185,22 @@ export class InteractionCheck {
 			now.add(id);
 			if (this.was.has(id)) continue;
 			const before = this.changes.filter((e) => e.t >= this.t - CHECK.BEFORE).map((e) => e.line);
-			this.breaches.push({ t: this.t, id, why, before });
+			this.breaches.push({ t: this.t, id, why, before, where: this.where() });
 			if (this.breaches.length > CHECK.KEEP) this.breaches.shift();
 			this.note(`${id} ${why}`);
 		}
 		this.was = now;
+	}
+
+	/**
+	 * A breach's context, to find its moment again: the emulator's step (window.__step, set by scripts/xr-test.js),
+	 * the place, the head, each hand (wrist or grip) and the tools' group, in world metres (3 decimals).
+	 */
+	where() {
+		const xr = this.xr, r = (v) => v ? v.toArray().map((n) => +n.toFixed(3)) : null;
+		const hands = xr.input.controllers.map((c) => { const p = c.isHand ? xr.input.joint(c, 'wrist', new THREE.Vector3()) : c.isController ? c.grip.getWorldPosition(new THREE.Vector3()) : null; return { side: c.handedness ?? null, kind: c.isHand ? 'hand' : c.isController ? 'controller' : null, at: r(p) }; });
+		return { step: globalThis.__step ?? null, mode: xr.mode, head: r(xr.headWorld()), hands,
+			tools: xr.fan?.group.visible ? { at: r(xr.fan.group.getWorldPosition(new THREE.Vector3())), mode: xr.fan.mode ?? null } : null };
 	}
 
 	/** ?rules: a label over each hand (§16.1): its state (and held tool), area, band, shell, owner. */
@@ -223,7 +237,7 @@ export class InteractionCheck {
 		this.broken.push(line);
 		if (this.broken.length > CHECK.KEEP) this.broken.shift();
 		this.count++;
-		this.xr.devLog?.add(`rules: ${text}`);
+		this.xr.devLog?.add(`rules: ${text} (frame time ${this.t.toFixed(1)} s)`); // (two clocks, labelled: the log's lines are wall time since Enter VR; the watch's own list and the breaches are frame time, which stops under Meta's menu)
 	}
 
 	/** The session ends (js/xr.js handleEnd): the hands forgotten (what was broken stays, for the page and the tests). */
