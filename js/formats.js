@@ -405,14 +405,14 @@ export async function loadModelEntry(store, path, opts = {}) {
 
 async function readModelEntry(store, path, opts) {
 	const bytes = store.get(path);
-	if (!bytes) throw new Error(`Missing entry ${path}`);
+	if (!bytes) throw new Error('A file the model needs is missing from the archive'); // (never the entry's path: an Error's message reaches the development log, js/dev-log.js logText)
 	const kind = sniff(bytes);
 	if (kind === 'zip') {
 		// Nested zip: find the model inside it. Its blob URLs stay alive for
 		// the textures until the parent store is disposed.
 		const inner = store.child(bytes);
 		const main = findMainModel([...inner.entries.keys()], inner);
-		if (!main) throw new Error(`No model inside ${path}`);
+		if (!main) throw new Error('No model inside a zip inside the archive'); // (likewise, no path)
 		return readModelEntry(inner, main, opts);
 	}
 	const folder = dirOf(store.find(path));

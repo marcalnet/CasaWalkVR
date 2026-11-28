@@ -7,6 +7,7 @@ import { Reporter, REPORT, REPORT_NOTE, reportZip, reportName, rulesState, repor
 import { logText } from '../js/dev-log.js';
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { Recorder } from '../js/record.js';
 
 /** A pretend headset with two controllers (only what the reporter and the recorder read). */
@@ -108,6 +109,21 @@ test('the log keeps a warning\'s own words and an Error\'s message, never its ot
 	assert.equal(logText([{ file: 'home.sh3d' }]), '(not text)');
 	const src = fs.readFileSync(new URL('../js/sh3d.js', import.meta.url), 'utf8');
 	assert.ok(!/console\.warn\('Model failed', piece\.model/.test(src), 'the failed model\'s warning names no entry');
+});
+
+test('no error message carries a path or a file\'s name (an Error\'s message reaches the log): every Error built in js/, and a missing zip entry', async () => {
+	// Every `new Error(…)` / `new UserError(…)` / `new LinkError(…)` built from a template: none interpolates a path, name, file, entry, folder or link.
+	const files = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((d) => d.isDirectory() ? files(path.join(dir, d.name)) : d.name.endsWith('.js') ? [path.join(dir, d.name)] : []);
+	const bad = [];
+	for (const f of files(fileURLToPath(new URL('../js', import.meta.url)))) {
+		for (const m of fs.readFileSync(f, 'utf8').matchAll(/new (?:\w*Error)\(`([^`]*)`/g)) {
+			for (const [, expr] of m[1].matchAll(/\$\{([^}]*)\}/g)) if (/path|name|file|entry|folder|dir\b|url|href|label/i.test(expr)) bad.push(`${path.basename(f)}: ${m[0].slice(0, 80)}`);
+		}
+	}
+	assert.deepEqual(bad, []);
+	// formats.js's own: an entry the archive lacks names nothing.
+	const { loadModelEntry } = await import('../js/formats.js');
+	await assert.rejects(loadModelEntry({ get: () => undefined }, 'Private folder/kitchen.obj'), (e) => !/Private|kitchen/.test(e.message));
 });
 
 test('a normal session never loads report.js: nothing the page imports statically reaches it (it loads only with ?record, ?rules or ?test, or on a Download)', () => {
