@@ -2718,6 +2718,9 @@ fs.writeFileSync(path.join(out, `xr-fingerprint-${DEVICE}.json`), JSON.stringify
 		// again before it moved or a button changed) points, aims, grabs, touches and selects nothing: no such refused change.
 		const stale = broken?.filter((l) => / while (absent|arriving)\b/.test(l) && !/ {2}I[0-9]+ /.test(l)) ?? [];
 		check('7(g): nothing acts for a hand absent or arriving (pointing, aiming, grabbing...), all run long', !!broken && stale.length === 0, stale.slice(0, 3).join(' | '));
+		// One press, one owner (§3, §4): a hand never does two things at once (holding and aiming, grabbing...), the pause included.
+		const both = broken?.filter((l) => / at once$/.test(l)) ?? [];
+		check('one gesture, one owner: no hand holding, aiming or grabbing two at once, all run long', !!broken && both.length === 0, both.slice(0, 3).join(' | '));
 	}
 	check('I19 (S11): never a hand model and a controller drawn for the same side, all run long', !broken?.some((l) => /\bI19\b/.test(l)), broken?.filter((l) => /\bI19\b/.test(l)).slice(0, 3).join(' | '));
 	// (A report, not a check, while it only watches (the invariants' breaches too): each finding is a place where today's app and the rulebook differ, for steps 6-7 to settle; all of them in xr-rules-<device>.json.)

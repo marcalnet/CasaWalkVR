@@ -550,11 +550,12 @@ export class Pause {
 		if (p.tip?.id === 'turn' && !p.ending && this.practiseTurn()) return; // (the turn: a flick swings the void)
 		if (p.aim && !isFresh(p.aim.c)) { p.aim = null; this.arc.visible = false; } // (the hand or controller gone, out of sight, put down or not yet real: the practice ends without a jump; the stale-input checks, S5; the fuzz, 7(g))
 		for (const c of input.active()) {
-			claim(c, 'trigger', 'pause'); // (nothing else acts during the pause; at the gate, a held tool's trigger stays its own, rung 1)
+			if (!claim(c, 'trigger', 'pause')) continue; // (nothing else acts during the pause. A held tool's trigger stays its own at the gate, rung 1, and is never also the pause's: one press, one owner; the Tester's finding on 1aa0e4e)
 			if (c.state.down.trigger) p.aim = { c, age: 0 };
 			if (p.aim?.c === c && !c.state.trigger) { this.letGo(canSkip); return; }
 		}
 		for (const c of input.gestureHands?.() ?? []) {
+			if (!xr.emptyHand(c)) continue; // (a bare hand holding a tool: its pinch is the tool's, never also the pause's)
 			for (const e of c.gestures ?? []) {
 				if (e.type === 'pinch') p.aim = { c, age: 0 };
 				else if (e.type === 'tap' && !p.aim && canSkip) { this.endTip(false); return; }

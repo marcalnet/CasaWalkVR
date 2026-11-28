@@ -270,6 +270,8 @@ try {
 	const zeroBad = res.zero.inertRuns > 0 || res.zero.clearedBad.length > 0;
 	const stale = res.broken.filter((l) => / while (absent|arriving)\b/.test(l) && !/ {2}I[0-9]+ /.test(l)); // (7(g): nothing acts for a hand absent or arriving: §12.1, the stale-input class)
 	console.log(`${stale.length ? 'FAIL' : 'Zero'}: acting for a hand absent or arriving: ${stale.length}${stale.length ? ` (${stale.slice(0, 3).join(' | ')})` : ''}`);
+	const both = res.broken.filter((l) => / at once$/.test(l)); // (one press, one owner: never holding and aiming, grabbing..., the pause included)
+	console.log(`${both.length ? 'FAIL' : 'Zero'}: a hand doing two things at once: ${both.length}${both.length ? ` (${both.slice(0, 3).join(' | ')})` : ''}`);
 	const takeBad = res.taken.wrong > 0 || res.broken.some((l) => /[a-z]+ → holding/.test(l) && !/ {2}I[0-9]+ /.test(l)); // (C5.3: a take of a tool not selected, or while the tools move, or a change into holding the table refuses)
 	console.log(`${takeBad ? 'FAIL' : 'Zero'}: ${res.taken.all ? '' : '(no take at this seed: the check proves nothing here) '}of ${res.taken.all} takes, ${res.taken.wrong} of a tool not selected or while the tools moved${res.taken.last.length ? ` (${JSON.stringify(res.taken.last)})` : ''}; refused changes into holding: ${res.broken.filter((l) => /→ holding/.test(l) && !/ {2}I[0-9]+ /.test(l)).length}`);
 	console.log(`${zeroBad ? 'FAIL' : 'Zero'}: the doors' keys ran during a move or the pause ${res.zero.inertRuns} times; the veil cleared at the scale model ${res.zero.cleared} times, the doors gliding or outside the bands on the first visible frame ${res.zero.clearedBad.length} times${res.zero.clearedBad.length ? ` (at ${res.zero.clearedBad.join(', ')} s)` : ''}`);
@@ -284,10 +286,10 @@ try {
 	}
 	const refused = res.broken.filter((l) => !/ {2}I[0-9]+ /.test(l));
 	if (refused.length) console.log(`Refused changes (the table's, not invariants): ${refused.length}; first: ${refused.slice(0, 3).join(' | ')}`);
-	if (unknown.length || res.clock.elsewhere || zeroBad || takeBad || stale.length) {
+	if (unknown.length || res.clock.elsewhere || zeroBad || takeBad || stale.length || both.length) {
 		const files = recs.map((rec, i) => { const f = path.join(out, `fuzz-${SEED}-${i + 1}.json`); if (rec) fs.writeFileSync(f, JSON.stringify(rec)); return rec ? path.relative(root, f) : null; }).filter(Boolean);
 		fs.writeFileSync(path.join(out, `fuzz-${SEED}-log.txt`), JSON.stringify(res, null, 1));
-		console.log(`FAIL: ${[...unknown, ...(res.clock.elsewhere ? ['S11 clock'] : []), ...(zeroBad ? ['the doors under the veil'] : []), ...(takeBad ? ['C5.3 takes'] : []), ...(stale.length ? ['acting while absent or arriving'] : [])].join(', ')}. Saved ${files.join(', ')} (one per session: node scripts/xr-replay.js <file>) and the log.`);
+		console.log(`FAIL: ${[...unknown, ...(res.clock.elsewhere ? ['S11 clock'] : []), ...(zeroBad ? ['the doors under the veil'] : []), ...(takeBad ? ['C5.3 takes'] : []), ...(stale.length ? ['acting while absent or arriving'] : []), ...(both.length ? ['two things at once'] : [])].join(', ')}. Saved ${files.join(', ')} (one per session: node scripts/xr-replay.js <file>) and the log.`);
 	} else {
 		console.log(`PASS: no breach beyond the known ones (seed ${SEED}).`);
 		code = 0;

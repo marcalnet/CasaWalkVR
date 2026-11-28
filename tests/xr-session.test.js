@@ -821,6 +821,39 @@ test('the pause: practising the teleport (hold the trigger, an arc onto the floo
 	for (let i = 0; i < 200 && P.fx; i++) frame();
 	assert.ok(!P.fx && x.veil.amount('layer') === 0, 'the room fades in');
 });
+test('the pause: a tool held into it keeps its own trigger; that press never also practises, skips or learns a tip (one press, one owner; the Tester\'s finding on 1aa0e4e)', async () => {
+	const { x, frame, press } = await setup();
+	const P = x.pause, hands = x.input.hands;
+	const got = [];
+	const tool = { name: 'test', object: new THREE.Group(), trigger: (c, e) => got.push(e), putBack: () => {}, clear: () => {} };
+	x.tools.add(tool);
+	P.tipsOn = true;
+	frame();
+	hands.right.grip.position.x += 0.01; hands.left.grip.position.x -= 0.01; frame(); // (both in use: proved real)
+	x.tools.take(tool, hands.right);
+	x.menuAction('in');
+	for (let n = 0; n < 400 && !P.fx?.pause; n++) frame();
+	for (let i = 0; i < 180; i++) frame(); // (2.5 s in: past SKIP_AFTER)
+	assert.ok(P.fx?.pause?.tip && x.tools.held?.c === hands.right, 'in the pause, the tool still held');
+	hands.right.ray.position.set(0.2, 1.3, -0.2);
+	hands.right.ray.quaternion.setFromAxisAngle(new THREE.Vector3(1, 0, 0), -0.4); // (pointing down ahead, as a practice aim would)
+	hands.right.ray.updateMatrixWorld(true);
+	press('right', 'trigger'); for (let i = 0; i < 36; i++) frame();
+	assert.equal(hands.right.claim.trigger, 'tool', 'the held tool owns its trigger in the pause');
+	assert.ok(!P.fx.pause.aim && !P.arc.visible, 'no practice aim from the tool\'s press');
+	press('right', 'trigger', false); frame();
+	assert.ok(P.fx?.pause && !P.fx.pause.ending, 'letting go neither skips nor learns the tip');
+	assert.ok(!P.record.tips.learnt.has('teleport:controllers'));
+	// The other controller, free, still practises: the pause is its own there.
+	hands.left.ray.position.set(-0.2, 1.3, -0.2);
+	hands.left.ray.quaternion.setFromAxisAngle(new THREE.Vector3(1, 0, 0), -0.4);
+	hands.left.ray.updateMatrixWorld(true);
+	press('left', 'trigger'); frame();
+	assert.ok(P.fx.pause.aim?.c === hands.left && hands.left.claim.trigger === 'pause', 'the free hand\'s press is the pause\'s');
+	press('left', 'trigger', false); frame();
+	x.tools.putBack();
+});
+
 test('the simpler tools (the user\'s decision, 27 Nov 2026; build-215 asks C10): no options row and no stick stepping; one 24 mm lens (build 247\'s B2; 28 mm before), one dark grey ink; no ring on a tool: in use mode the tool switches on and glows (the camera\'s screen, the meter\'s beam, the marker\'s aim dot), with a tick', async () => {
 	const { x, frame, press, hands } = await setup();
 	const cam = x.fan.camera, meter = x.fan.meter, marker = x.fan.marker, fan = x.fan;
