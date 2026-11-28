@@ -45,7 +45,8 @@ import { SafetyNet } from './safety.js';
 import { Veil } from './veil.js';
 import { HandReadout } from './hand-readout.js';
 import { FrameStats } from './frame-stats.js';
-import { DEV } from './dev.js';
+import { DevLog } from './dev-log.js';
+import { DEV, isOff } from './dev.js';
 import { attachTransientPointer } from './transient-pointer.js';
 import { SeeThrough, SEE_THROUGH_MAX } from './walls.js';
 import { Portals } from './portal.js';
@@ -124,6 +125,7 @@ export class XRExperience {
 		this.handViews = this.input.controllers.map((c) => new HandView(c)); // bare hands, drawn (milestone C0.2)
 		this.readout = DEV.hands ? new HandReadout(this) : null; // (?hands: the bare-hand tuning readout, for development)
 		this.frameStats = DEV.stats ? new FrameStats(this) : null; // (?stats: fps and draw calls in the headset, for measuring)
+		this.devLog = DEV.log ? new DevLog(this) : null; // (?log: the last warnings and ownership changes on a card, for development)
 		// The safety net (js/safety.js): errors show a calm card; repeated ones end the session.
 		this.safety = new SafetyNet({
 			showCard: (ending) => this.ui?.showError(ending),
@@ -326,6 +328,7 @@ export class XRExperience {
 			this.input.setVisible(false);
 			for (const c of this.input.controllers) c.wrist.visible = false; // (a bare hand's held tool)
 			for (const v of this.handViews) v.hide();
+			this.readout?.hide(); // (?hands: its cards over the hands and keys, frozen in the world otherwise; drawn again on return)
 			if (this.fan) this.fan.group.visible = false;
 		} else {
 			this.sound.wake();
@@ -370,14 +373,14 @@ export class XRExperience {
 	/**
 	 * The parts that put themselves away when the session ends (handleEnd),
 	 * in this order, each with end(): depth shading, the wing and notes (and
-	 * the main hand's keys), the pause, the veil, the drawn hands, the ?hands
-	 * and ?stats readouts, the tools (back in the fan, measurements and
+	 * the main hand's keys), the pause, the veil, the drawn hands, the ?hands,
+	 * ?stats and ?log readouts, the tools (back in the fan, measurements and
 	 * drawings cleared), the fan, the glow, the tweens, vibration,
 	 * sound, the lasers and controllers. (Each "stuck after leaving VR" bug
 	 * was one more line here by hand: the audits' S5, C1, C2.)
 	 */
 	endingParts() {
-		return [this.depth, this.ui, this.pause, this.veil, ...this.handViews, this.readout, this.frameStats, this.handSwitch, this.moveCard, this.tools, this.fan, this.glow, this.tweens, this.haptics, this.sound, this.input];
+		return [this.depth, this.ui, this.pause, this.veil, ...this.handViews, this.readout, this.frameStats, this.devLog, this.handSwitch, this.moveCard, this.tools, this.fan, this.glow, this.tweens, this.haptics, this.sound, this.input];
 	}
 
 	/**
@@ -727,8 +730,11 @@ export class XRExperience {
 		this.input.readGestures(dt, this.headWorld(), this.viewYaw()); // bare hands: the teleport gesture, the closed hand (C0.4)
 		for (const v of this.handViews) v.near = false; // (a key or the board near a fingertip lights it up again this frame)
 		this.ui.showHandsNote(); // bare hands: "Pick up your controllers" (their pinches are never read)
-		this.tools.claim(); // a held tool's buttons are its own, before the menu and the mode
-		this.fan.claim(); // (a squeeze on a tool in the fan takes it: never the model)
+		const tools = !isOff('tools'); // (?off=tools: no fan, no held tools: js/dev.js)
+		if (tools) {
+			this.tools.claim(); // a held tool's buttons are its own, before the menu and the mode
+			this.fan.claim(); // (a squeeze on a tool in the fan takes it: never the model)
+		}
 		if (this.pendingRecentre && this.mode === 'dollhouse') {
 			const head = this.viewerMatrix();
 			if (head) {
@@ -744,14 +750,16 @@ export class XRExperience {
 		this.pause.update(dt); // a move between places (the modes wait), the room's name, the first-target ring
 		this.moveCard.update(dt); // (a tip waiting for its move in the place)
 		if (!moving) this.modes[this.mode]?.update(dt);
-		this.portals.update(this, dt); // the wall portal: after the mode, so a jump this frame shuts it
+		if (!isOff('portal')) this.portals.update(this, dt); // the wall portal: after the mode, so a jump this frame shuts it (?off=portal)
 		for (const v of this.handViews) v.update(dt, { passthrough: !this.vrView });
 		this.readout?.update();
 		this.frameStats?.update(dt);
 		this.updateAreas(dt); // left, centre, right: where each hand is (js/zones.js)
 		this.handSwitch.update(dt); // (the main-hand switch, if one is on its way: the card, the keys, where the tools fly; before the fan)
-		this.fan.update(dt); // the tool fan: home or waiting at the edge, touch, take, swap, put back (milestone C)
-		this.tools.update(dt);
+		if (tools) {
+			this.fan.update(dt); // the tool fan: home or waiting at the edge, touch, take, swap, put back (milestone C)
+			this.tools.update(dt);
+		}
 		this.glow.update(dt); // (after the tools: a tool held in use mode glows)
 		this.input.updateModels(dt, this.tools.held?.c ?? null, this.tools.buttons()); // the real controllers: buttons moving, faded while holding a tool
 		this.tweens.update(dt);
@@ -759,6 +767,7 @@ export class XRExperience {
 		this.sound.update(dt);
 		if (this.photoPending) this.capturePhoto();
 		this.ui.runPhotoFx(dt);
+		this.devLog?.update(); // (last: what changed this frame)
 	}
 }
 

@@ -3,20 +3,40 @@
 // needs one:
 //   ?test     the browser tests: window.__casawalk (the test hooks) exists,
 //             and the drawing buffer is kept so screenshots can be read
-//   ?hands    the bare-hand tuning card over each wrist (js/hand-readout.js)
+//   ?hands    a card over each hand or controller (js/hand-readout.js): a bare
+//             hand's teleport gesture; a controller's buttons and who owns
+//             each this frame; over the main hand, its keys' state (where
+//             they are, whether they make room and why, a tip within reach)
 //   ?stats    fps and draw calls in the headset (js/frame-stats.js)
 //   ?nomerge  skip the geometry merge (tells merge bugs from loader bugs)
 //   ?nofold   merge, but keep each plain colour its own material (stage B3's fold off: tells fold bugs apart)
 //   ?sw       the service worker on plain http (local testing; https always has it)
 //   ?worker   OBJ models read in a worker (js/obj-worker.js): off until measured on a Quest 2
 //   ?tips     a pause on every move between places, cycling through every tip, never retiring one (js/pause.js)
+//   ?log      a small card low in the view: the last warnings and errors, and
+//             every change of who owns a controller's button, of a hand's area
+//             and of the main hand's keys (js/dev-log.js), for a voice note to
+//             quote ("it said ...")
+//   ?off=...  one feature (or several, comma-separated) switched off, to ask
+//             "does it still happen without the other?" (OFF below):
+//             tools     the tool fan and the held tools
+//             portal    the wall portal
+//             keysyield the main hand's keys never make room
+//             tips      the pause's tips (moves are plain fades)
 // Pure: devFlags() reads any address, so it runs in Node tests.
 
-/** The switches in a page address's search part ('?hands&stats', ...). */
+/** What ?off= can switch off (an unknown word is ignored). */
+export const OFF = ['tools', 'portal', 'keysyield', 'tips'];
+
+/** The switches in a page address's search part ('?hands&stats', ...). off: a Set of OFF's words. */
 export function devFlags(search = '') {
 	const p = new URLSearchParams(search);
-	return { test: p.has('test'), hands: p.has('hands'), stats: p.has('stats'), nomerge: p.has('nomerge'), nofold: p.has('nofold'), sw: p.has('sw'), worker: p.has('worker'), tips: p.has('tips') }; // (?tipwait went with build 247's C4: nothing waits in the dark)
+	const off = new Set(p.getAll('off').flatMap((v) => v.split(',')).map((w) => w.trim().toLowerCase()).filter((w) => OFF.includes(w)));
+	return { test: p.has('test'), hands: p.has('hands'), stats: p.has('stats'), nomerge: p.has('nomerge'), nofold: p.has('nofold'), sw: p.has('sw'), worker: p.has('worker'), tips: p.has('tips'), log: p.has('log'), off }; // (?tipwait went with build 247's C4: nothing waits in the dark)
 }
 
 /** The switches of this page (all off outside a browser). */
 export const DEV = devFlags(globalThis.location?.search ?? '');
+
+/** True if ?off= switched feature `name` off (one of OFF). */
+export const isOff = (name) => DEV.off.has(name);

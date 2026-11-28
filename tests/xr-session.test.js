@@ -2694,3 +2694,59 @@ test('the spin\'s rules (build 247\'s C5, the user\'s): at the scale model and i
 	hold('marker', new THREE.Vector3(0, 0.08, 0), 20);
 	assert.ok(x.mode === 'walk' && fan.mode === 'home' && fan.selected?.slot.name === 'marker' && slot('marker').spin.angle > 0, `inside, tools on the left: the marker turns (${x.mode}, ${fan.mode})`);
 });
+
+test('debugging aids (the architecture re-score, 27 Nov): ?log notes who owns a button, a hand\'s area and the hand\'s keys as they change, and warnings; ?hands shows a controller\'s owners and the keys\' state; ?off= switches one feature off', async () => {
+	const { DEV } = await import('../js/dev.js');
+	const { DevLog, ownership, changes } = await import('../js/dev-log.js');
+	const { controllerReadoutText, keysReadoutText } = await import('../js/hand-readout.js');
+	const { Pause } = await import('../js/pause.js');
+	assert.deepEqual(changes({ 'R trigger': null, keys: 'over the hand' }, { 'R trigger': 'ui', keys: 'over the hand' }), ['R trigger: — → ui'], 'only what changed');
+	const { x, frame, hands } = await setup();
+	const own = { warn: console.warn, error: console.error };
+	try {
+		console.warn = console.error = () => {}; // (the log passes them on: kept quiet here)
+		x.devLog = new DevLog(x);
+		hands.left.grip.visible = hands.right.grip.visible = true;
+		hands.right.grip.position.set(0.35, 1.2, -0.3); hands.left.grip.position.set(-0.45, 1.2, -0.3);
+		for (let i = 0; i < 10; i++) frame();
+		x.tools.take(x.fan.meter, hands.right);
+		x.ui.wrist.sightYieldNow = () => true; // (a live key behind the keys: they make room)
+		for (let i = 0; i < 3; i++) frame();
+		console.warn('a test warning');
+		const text = x.devLog.lines.join('\n');
+		assert.ok(/R trigger: — → tool/.test(text) && /keys making room: — → a live key behind/.test(text), `the claims and the keys as they changed:\n${text}`);
+		assert.ok(/warning: a test warning$/.test(x.devLog.lines.at(-1)) && x.devLog.lines.length <= 8 && x.devLog.mesh.visible, 'a warning, the last 8 lines, the card shown');
+		assert.ok('R area' in ownership(x), 'the areas watched');
+		// ?hands: a controller's owners; the keys' line.
+		assert.match(controllerReadoutText(x, hands.right), /^R · trigger tool · grip tool · A tool · B — · stick —$/);
+		assert.match(keysReadoutText(x.ui.wrist), /^keys · (over the hand|waiting at the edge).* · making room: a live key behind/);
+		x.handleEnd();
+		assert.ok(!x.devLog.mesh.visible && x.devLog.lines.length === 0, 'the session ends: the card hidden, the log emptied');
+	} finally { console.warn = own.warn; console.error = own.error; }
+	// ?off=: one feature off.
+	const { x: y, frame: f, hands: h } = await setup();
+	h.left.grip.visible = h.right.grip.visible = true;
+	h.right.grip.position.set(0.35, 1.2, -0.3); h.left.grip.position.set(-0.45, 1.2, -0.3);
+	try {
+		DEV.off.add('tools');
+		for (let i = 0; i < 20; i++) f();
+		assert.ok(!y.fan.group.visible && y.input.controllers.every((c) => c.claim.grip === null), '?off=tools: no fan, nothing claims a grip for it');
+		DEV.off.delete('tools'); DEV.off.add('keysyield');
+		y.ui.wrist.sightYieldNow = () => true;
+		for (let i = 0; i < 30; i++) f();
+		assert.ok(!y.ui.wrist.yielded && y.ui.wrist.yieldK < 0.05, '?off=keysyield: the keys never make room');
+		y.ui.wrist.group.visible = true;
+		assert.match(keysReadoutText(y.ui.wrist), / · full size/, '?off=keysyield: the ?hands card says what the keys do: full size');
+		assert.equal(ownership(y)['keys making room'], null, '?off=keysyield: and so does ?log');
+		const bare = Object.create(null); console.warn = console.error = () => {}; const dl = new DevLog(y);
+		assert.doesNotThrow(() => console.error(bare), 'a prototype-less object: the wrapper never throws');
+		console.warn = own.warn; console.error = own.error; void dl;
+		DEV.off.delete('keysyield'); DEV.off.add('tips');
+		assert.equal(new Pause(y).tipsOn, false, '?off=tips: no tips');
+		DEV.off.delete('tips'); DEV.off.add('portal');
+		let ran = false; const was = y.portals.update; y.portals.update = () => { ran = true; };
+		f();
+		assert.ok(!ran, '?off=portal: the portal never runs');
+		y.portals.update = was;
+	} finally { DEV.off.clear(); }
+});

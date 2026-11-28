@@ -55,7 +55,7 @@ import { VOID } from './theme.js';
 import { TIPS } from './xr-menus.js';
 import { TipDemo, DEMO as TIP_DEMO } from './tip-demo.js';
 import { handAimRay } from './gestures.js';
-import { DEV } from './dev.js';
+import { DEV, isOff } from './dev.js';
 
 /** The pause's timings (seconds) and places (metres, degrees). */
 export const PAUSE = {
@@ -158,7 +158,7 @@ export class Pause {
 	constructor(xr) {
 		this.xr = xr;
 		this.fx = null; // the move between places in progress (was XRExperience.layerFx)
-		this.tipsOn = true; // (the tests switch the tips off, but for their own checks)
+		this.tipsOn = !isOff('tips'); // (?off=tips, js/dev.js; the tests switch the tips off, but for their own checks)
 		this.colour = 0x000000;
 		// The tip and the room's name over it, world-locked (in the rig).
 		this.group = new THREE.Group();

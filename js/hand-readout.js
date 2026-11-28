@@ -5,8 +5,11 @@
 //   the palm's angle from straight down ("palm 12°"), the pinch distance (thumb to index),
 //   and "ready", "aiming" or "blocked: key / fan / model / tool / board /
 //   wrist menu" (XRExperience.aimBlock), or what is not ready yet. Above a
-//   controller: how much each candidate face axis of its grip turns to the eyes
-//   (which one is the buttons' face: the tool fan's watch pose, build 120).
+//   controller: who owns each of its buttons this frame (the per-frame claims:
+//   "ui", "tool", "fan"..., "—" for no one). Over the main hand, a second
+//   line: its keys (js/wrist-menu.js): over the hand or waiting at the edge,
+//   making room and why, held by a tip within reach (the architecture
+//   re-score's debugging aids, 27 Nov 2026).
 // Never shown to users: nothing in the menus or settings turns it on.
 
 import * as THREE from 'three';
@@ -40,30 +43,32 @@ export function readoutText(xr, c) {
 	return `${c.handedness === 'left' ? 'L' : 'R'} · palm ${palm}° to eyes · pinch ${pinch} cm · ${state}`;
 }
 
-/**
- * What the readout says for controller c: how much each candidate "face" axis
- * of its grip turns to the eyes (1: straight at them), to settle on the headset
- * which one is the buttons' face (the fan's watch pose, js/tool-fan.js).
- */
+/** What the readout says for controller c: who owns each of its buttons this frame (its claims; "—": no one). */
 export function controllerReadoutText(xr, c) {
-	c.grip.updateMatrixWorld(true);
-	const at = new THREE.Vector3().setFromMatrixPosition(c.grip.matrixWorld);
-	const to = xr.headWorld().sub(at).normalize();
-	const axis = (x, y, z) => new THREE.Vector3(x, y, z).normalize().transformDirection(c.grip.matrixWorld).dot(to).toFixed(2);
-	return `${c.handedness === 'left' ? 'L' : 'R'} grip to eyes · +Y ${axis(0, 1, 0)} · -Z ${axis(0, 0, -1)} · (+Y-Z) ${axis(0, 1, -1)} (the face that reads near 1 in a watch pose)`;
+	const k = (v) => v ?? '\u2014', cl = c.claim;
+	return `${c.handedness === 'left' ? 'L' : 'R'} · trigger ${k(cl.trigger)} · grip ${k(cl.grip)} · A ${k(cl.a)} · B ${k(cl.b)} · stick ${k(cl.stickPress)}`;
+}
+
+/** The main hand's keys (js/wrist-menu.js), for the line over that hand. */
+export function keysReadoutText(keys) {
+	if (!keys.group.visible) return '';
+	const why = keys.yielded ? 'a live key behind' : null; // (yielded: what they really do, ?off=keysyield included)
+	return `keys · ${keys.mode === 'edge' ? 'waiting at the edge' : 'over the hand'}${keys.settled ? '' : ', gliding'} · ${why ? `making room: ${why}` : 'full size'}${keys.reach ? ' · held: a tip within reach' : ''}`;
 }
 
 export class HandReadout {
 	/** xr: the XRExperience. */
 	constructor(xr) {
 		this.xr = xr;
-		this.labels = xr.input.controllers.map(() => {
+		const card = () => {
 			const l = new Label({ height: HEIGHT });
 			l.mesh.name = 'hand-readout';
 			xr.scene.add(l.mesh);
 			return l;
-		});
-		xr.hideFromPhotos(...this.labels.map((l) => l.mesh));
+		};
+		this.labels = xr.input.controllers.map(card);
+		this.keysLabel = card(); // (over the main hand, above its own card)
+		xr.hideFromPhotos(...this.labels.map((l) => l.mesh), this.keysLabel.mesh);
 	}
 
 	/** Once a frame, after the modes. */
@@ -77,10 +82,14 @@ export class HandReadout {
 			label.mesh.position.copy(wrist).y += ABOVE;
 			label.mesh.lookAt(head);
 		});
+		const keys = xr.ui.wrist, wearer = keys.wearer, k = this.keysLabel;
+		k.set(wearer ? keysReadoutText(keys) : '');
+		const i = xr.input.controllers.indexOf(wearer);
+		if (wearer && i >= 0) { k.mesh.position.copy(this.labels[i].mesh.position).y += HEIGHT * 1.2; k.mesh.lookAt(head); }
 	}
 
 	/** The session ends (js/xr.js handleEnd): the readouts emptied. */
 	end() { this.hide(); }
 
-	hide() { for (const l of this.labels) l.set(''); }
+	hide() { for (const l of [...this.labels, this.keysLabel]) l.set(''); }
 }

@@ -35,6 +35,7 @@ import * as THREE from 'three';
 import { WRIST } from './theme.js';
 import { KeyPad } from './keys.js';
 import { SIGHT, covers, TOOLS, edgeSpot, keepFromEyes, dampTowards } from './zones.js';
+import { isOff } from './dev.js';
 
 export const SKIP_HOLD = 0.5; // Skip (a move card's: build 247's C4) is held this long (s): a passing hand never skips
 export const BACK_HOLD = 1; // ← Back, round, is held this long (s), a ring filling; B and Y too (build 215's C8 and C9)
@@ -99,7 +100,7 @@ export class WristMenu {
 	get wearer() { return this.holder; }
 
 	/** True while they make room (over a live key). */
-	get yielded() { return this.sightYield; }
+	get yielded() { return !isOff('keysyield') && this.sightYield; } // (?off=keysyield: never, js/dev.js)
 
 	/** The keys' content for this layer. */
 	redraw() {
