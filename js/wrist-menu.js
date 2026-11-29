@@ -40,7 +40,7 @@
 import * as THREE from 'three';
 import { WRIST } from './theme.js';
 import { KeyPad, LASER_REST } from './keys.js';
-import { TOOLS, AREAS, restPlace, drawnReach, keepFromEyes, dampTowards } from './zones.js';
+import { TOOLS, AREAS, HOLD, approachTrack, approachStep, holdStep, holdState, restPlace, drawnReach, keepFromEyes, dampTowards } from './zones.js';
 import { REPORT_HOLD } from './dev.js';
 
 export const BACK_HOLD = 1; // ← Back, round, is held this long (s), a ring filling; B and Y too (build 215's C8 and C9)
@@ -48,9 +48,9 @@ export const BACK_HOLD = 1; // ← Back, round, is held this long (s), a ring fi
  * The keys' hold (the Designer's K1, presence.md §9.3, bounded after the Tester's review): they hold still for a hand that is
  * coming, not for one that is merely near. On while a tip within REACH_CLEAR on their front side has come APPROACH (m) nearer in
  * APPROACH_T (s), and AFTER (s) more; while a tip is at a key (its hover, contact, press or hold); while a laser rests on one.
- * Without a contact or a trigger, one hold lasts MAX (s) at most.
+ * Without a contact or a trigger, one hold lasts MAX (s) at most. One rule with the tools' reach lock (js/zones.js HOLD).
  */
-export const KEY_HOLD = { APPROACH: 0.02, APPROACH_T: 0.3, AFTER: 0.5, MAX: 3 };
+export const KEY_HOLD = HOLD;
 
 export const KEYS = {
 	ABOVE: 0.15, // over the hand (m), as the tools (js/tool-fan.js ABOVE)
@@ -248,7 +248,7 @@ export class WristMenu {
 	 * wearing them (or the last one, while it is lost).
 	 */
 	reachStep(holder, dt = 1 / 72) {
-		const xr = this.xr, K = KEY_HOLD, now = (this.holdClock = (this.holdClock ?? 0) + dt);
+		const xr = this.xr, now = (this.holdClock = (this.holdClock ?? 0) + dt);
 		let approaching = false, atKey = false, contact = false, laser = false;
 		if (this.group.visible) {
 			for (const c of xr.input.touches()) {
@@ -259,12 +259,8 @@ export class WristMenu {
 					const dk = k.group.getWorldPosition(this._t).distanceTo(c.touch.tip);
 					if (dk < d) { d = dk; front = k.group.worldToLocal((this._tf ??= new THREE.Vector3()).copy(c.touch.tip)).z > 0; }
 				}
-				const h = (this.tipPast ??= [])[c.index] ??= { at: [], n: 0, until: -Infinity }; // (its distances over the last APPROACH_T s, reused)
-				const e = h.at[h.n % 32] ??= { t: 0, d: 0 }; h.n++; e.t = now; e.d = d; // (32: APPROACH_T at 72-90 fps is 22-27 frames; 16 cut it to 0.22 s, the Tester's review)
-				let far = d;
-				for (const p of h.at) if (now - p.t <= K.APPROACH_T && p.d > far) far = p.d;
-				if (d < TOOLS.REACH_CLEAR && front && far - d >= K.APPROACH) h.until = now + K.AFTER; // (coming: 2 cm nearer in 0.3 s, and 0.5 s after)
-				if (now <= h.until) approaching = true;
+				const h = (this.tipPast ??= [])[c.index] ??= approachTrack(); // (its distances over the last APPROACH_T s, reused)
+				if (approachStep(h, now, d, front)) approaching = true; // (coming: 2 cm nearer in 0.3 s, and 0.5 s after)
 				// At a key: within its hover distance, in contact, pressing or holding (the pad's own touch states, from last frame).
 				const sts = this.pad.touches[c.index];
 				if (sts) for (const id in sts) { // (no array made per frame)
@@ -278,14 +274,8 @@ export class WristMenu {
 				if (hv?.k && hv.t >= LASER_REST) { laser = true; if (c.state?.trigger) contact = true; }
 			}
 		}
-		const want = approaching || atKey || laser, was = this.reach;
-		if (!want) { this.holdAge = 0; this.holdSpent = false; }
-		else if (this.reach && !contact) this.holdAge = (this.holdAge ?? 0) + dt;
-		if (this.reach && !contact && this.holdAge > K.MAX) this.holdSpent = true; // (3 s without a contact or a trigger: they go where they belong, the tip still near)
-		const fresh = approaching && !this.wasApproaching; // (a new approach starts a new hold)
-		if (fresh && this.holdSpent) { this.holdSpent = false; this.holdAge = 0; }
-		this.wasApproaching = approaching;
-		this.reach = want && !this.holdSpent && (this.reach || this.settled); // (it begins only once they have settled: never mid-glide, C8)
+		const was = this.reach;
+		this.reach = holdStep(this.hold ??= holdState(), approaching, atKey || laser, contact, this.settled, dt); // (3 s without a contact or a trigger: they go where they belong; it begins only once they have settled: never mid-glide, C8)
 		if (was && !this.reach) this.reachEnded = true;
 	}
 
@@ -318,7 +308,7 @@ export class WristMenu {
 	reset() {
 		this.pad.reset();
 		this.holder = null;
-		this.alpha = 0; this.lost = 0; this.reach = this.reachEnded = false; this.holdAge = 0; this.holdSpent = this.wasApproaching = false; this.tipPast = null; this.backProgress = 0; this.away = this.wasAway = false;
+		this.alpha = 0; this.lost = 0; this.reach = this.reachEnded = false; this.hold = null; this.tipPast = null; this.backProgress = 0; this.away = this.wasAway = false;
 		this.pos = this.vel = null; this.mode = this.was = null; this.gliding = false; this.settled = false; this._alast = null; this._rigWas = null;
 		for (const k of Object.values(this.keys)) k.group.scale.setScalar(1);
 		this.group.visible = false;

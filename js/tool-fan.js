@@ -5,9 +5,10 @@
 // section 5). While the fan hand is in its own area (the left: js/zones.js)
 // they are home over it; out of it they wait, grouped, at the edge of the
 // centre (never over the model or the keys), and glide between on a
-// 0.25 s spring. While the other hand is within reach of them (0.25 m, until
-// 0.35), nothing but the fan hand moves them: a tool never slides away from
-// the hand reaching for it. Tracking lost: they stay 1 s, then fade.
+// 0.25 s spring. While the other hand is coming to them (K1's question, as
+// the main hand's keys: lockStep), nothing but the fan hand moves them: a
+// tool never slides away from the hand reaching for it. Tracking lost: they
+// stay 1 s, then fade.
 //
 // Taking a tool: reach over with the other hand. The tool you touch (the
 // fingertip or the controller's tip within 5 cm) lifts a little (sound and
@@ -48,7 +49,7 @@ import { StreetCamera } from './street-camera.js';
 import { ease } from './tween.js';
 import { Label, LABEL_H } from './panel.js';
 import { RAMP, pxFor } from './type-ramp.js';
-import { TOOLS, TOOLS_ARRIVE, TOOLS_POP, AREAS, restPlace, drawnReach, keepFromEyes, dampTowards, covers } from './zones.js'; // (covers: a round thing over a key, as seen: I18's check)
+import { TOOLS, TOOLS_ARRIVE, TOOLS_POP, AREAS, approachTrack, approachStep, holdStep, holdState, restPlace, drawnReach, keepFromEyes, dampTowards, covers } from './zones.js'; // (covers: a round thing over a key, as seen: I18's check)
 import { HOLD, magnetStep, toolPose, Stillness } from './hold.js';
 import { DEV } from './dev.js';
 import { TOOL_OUTLINE } from './theme.js';
@@ -458,11 +459,11 @@ export class ToolFan {
 	 */
 	aim(fan, take, anchor, wrist, head, dt) {
 		const xr = this.xr, areas = xr.areas, side = xr.toolFan === 'right' ? -1 : 1; // (+1: the fan's side is the left)
-		// Within reach: the other hand's tip near the nearest tool (hysteresis).
+		// Within reach: the other hand's tip near the nearest tool (hysteresis). (fanBusy reads it: the wrists kept apart.)
 		let near = Infinity;
 		if (take?.touch.tracked) for (const s of this.slots) if (!s.held) near = Math.min(near, s.home.getWorldPosition(this._rp ??= new THREE.Vector3()).distanceTo(take.touch.tip));
 		this.reach = near < (this.reach ? TOOLS.REACH_CLEAR : TOOLS.REACH);
-		this.lock = this.reach && this.mainFree(take) && (this.lock || this.rested); // (the reach lock: I5's one exception. As the keys' K1, it begins only once they rest where they were going, never mid-glide: after a switch cut short they were caught in front of Walk in →, P9)
+		this.lock = this.lockStep(take, near, dt); // (the reach lock: I5's one exception)
 		// Ride or wait (one rule with the keys, both places): the fan's place over its hand, its inner edge as drawn.
 		let r = null;
 		if (areas?.centre) {
@@ -504,6 +505,30 @@ export class ToolFan {
 			if (this.mode === 'home' && this.pos.distanceTo(target) < 0.01) this.gliding = false;
 		} else { this.pos.copy(target); this.vel.set(0, 0, 0); }
 		this.rested = this.pos.distanceTo(target) < 0.02; // (arrived where it is going, at home or at the edge: the magnet acts only then, js/hold.js)
+	}
+
+	/**
+	 * The reach lock asks K1's question (presence.md §9.3 and §10.4, the Designer's note; one rule with the main hand's keys,
+	 * js/zones.js HOLD): is the main hand coming to the tools? On while its tip, within 0.35 m in front of the fan, has come
+	 * 2 cm nearer in 0.3 s (and 0.5 s after); while it is at a tool (touching one, a closing hand's target, selecting, its held
+	 * tool's magnet armed). Without a touch or a grip, one hold lasts 3 s at most: a tip only near, or still, holds nothing.
+	 * Only while that hand is free for them (mainFree), and it begins only once they rest where they were going, never
+	 * mid-glide (after a switch cut short they were caught in front of Walk in →, P9). As of last frame's touch and selection,
+	 * as the keys read their pad's.
+	 */
+	lockStep(take, near, dt) {
+		const free = this.mainFree(take), xr = this.xr, now = (this.holdClock = (this.holdClock ?? 0) + dt);
+		let approaching = false, at = false, contact = false;
+		if (free && this.group.visible) {
+			const h = this.tipTrack ??= approachTrack();
+			if (h.c !== take) { h.c = take; h.at.length = 0; h.n = 0; h.until = -Infinity; } // (a new hand starts afresh)
+			const front = this.group.worldToLocal((this._tf ??= new THREE.Vector3()).copy(take.touch.tip)).z > 0; // (the fan faces the eyes: +Z)
+			approaching = approachStep(h, now, near, front);
+			const held = xr.tools.held, armed = !!(held && held.c === take && held.magnet?.armed && this.slots.some((s) => s.ghostOn));
+			at = !!(this.hot || this.target || this.selected || armed);
+			contact = !!(this.hot || armed || (at && take.isController && take.state.grip)); // (a touch, the magnet bringing it home, a grip at them)
+		} else if (this.tipTrack) this.tipTrack.c = null;
+		return holdStep(this.hold ??= holdState(), approaching, at, contact, this.rested, dt);
 	}
 
 	/**
@@ -703,7 +728,7 @@ export class ToolFan {
 		this.ruleOn = false;
 		this.target = this.mem = null;
 		this.fanBusy = false;
-		this.pos = this.vel = null; this.mode = this.was = null; this.gliding = false; this.rested = false; this.reach = this.lock = false; this.lost = 0;
+		this.pos = this.vel = null; this.mode = this.was = null; this.gliding = false; this.rested = false; this.reach = this.lock = false; this.hold = this.tipTrack = null; this.lost = 0;
 		this._alast = this._shiftLast = null; this._rigWas = null;
 		this.keysPopAt = null;
 	}

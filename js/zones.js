@@ -44,6 +44,51 @@ export const TOOLS = {
 };
 
 /**
+ * K1's question, asked by both groups (presence.md §9.3 and §10.4: "is a hand coming to me?"): the tools' reach lock and the
+ * main hand's keys hold still for a hand that is coming, not for one that is merely near. A sign that a press or a take is
+ * coming: a tip within TOOLS.REACH_CLEAR on the group's front side that has come APPROACH (m) nearer in APPROACH_T (s), and
+ * AFTER (s) more; a tip (or a laser, for the keys) at the group. Without a contact (a touch, a press, a trigger), one hold
+ * lasts MAX (s) at most; a new approach starts a new one.
+ */
+export const HOLD = { APPROACH: 0.02, APPROACH_T: 0.3, AFTER: 0.5, MAX: 3 };
+
+/** One tip's record for approachStep: its distances over the last APPROACH_T (a ring of 32, reused: nothing allocated per frame). */
+export const approachTrack = () => ({ at: [], n: 0, until: -Infinity });
+
+/**
+ * One tip, one frame: d its distance to the group's nearest key or tool (m), front whether it is on the group's front side.
+ * True while it is coming (APPROACH nearer within APPROACH_T, within TOOLS.REACH_CLEAR, in front), and AFTER s more.
+ * (32 entries: APPROACH_T at 72-90 fps is 22-27 frames; 16 cut it to 0.22 s, the Tester's review.)
+ */
+export function approachStep(h, now, d, front) {
+	const e = h.at[h.n % 32] ??= { t: 0, d: 0 };
+	h.n++; e.t = now; e.d = d;
+	let far = d;
+	for (const p of h.at) if (now - p.t <= HOLD.APPROACH_T && p.d > far) far = p.d;
+	if (d < TOOLS.REACH_CLEAR && front && far - d >= HOLD.APPROACH) h.until = now + HOLD.AFTER;
+	return now <= h.until;
+}
+
+/**
+ * The hold, one frame (K1, for both groups): s { on, age, spent, was } kept by the caller. approaching: a tip is coming
+ * (approachStep); at: a tip or a laser at the group; contact: a touch, a press or a trigger (no time limit while it lasts);
+ * settled: the group rests where it was going (a hold begins only then, never mid-glide: C8). Returns s.on.
+ */
+export function holdStep(s, approaching, at, contact, settled, dt) {
+	const want = approaching || at;
+	if (!want) { s.age = 0; s.spent = false; }
+	else if (s.on && !contact) s.age += dt;
+	if (s.on && !contact && s.age > HOLD.MAX) s.spent = true; // (MAX without a contact: the group goes where it belongs, the tip still near)
+	if (approaching && !s.was && s.spent) { s.spent = false; s.age = 0; } // (a new approach starts a new hold)
+	s.was = approaching;
+	s.on = want && !s.spent && (s.on || settled);
+	return s.on;
+}
+
+/** A fresh hold for holdStep. */
+export const holdState = () => ({ on: false, age: 0, spent: false, was: false });
+
+/**
  * The tools arrive after the place (build 326's D11, the user's rule): after a
  * move between places (Enter VR, Walk in, ← Back, a new home, leaving) they are
  * hidden and inert from the move's first frame; once the place is fully lit,

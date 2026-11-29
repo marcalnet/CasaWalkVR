@@ -3308,7 +3308,7 @@ test('C5.3 (the user approved, 28 Nov): at the centre\'s edge a grip takes the s
 	x.ui.closeMenu();
 });
 
-test('I5\'s reach lock (the Designer, 28 Nov): the tool hand held out in the main hand\'s area keeps its tools while the main hand reaches for them; once the reach ends, or the hand turns to the card, they go to the centre\'s edge; inside, waiting tools stay under a reaching hand as the body turns', async () => {
+test('I5\'s reach lock asks K1\'s question (presence.md §9.3, §10.4): the main hand coming to the tools holds them over the tool hand held out in its area; a tip only near, or still, holds nothing; one hold lasts 3 s without a touch; the card ends it; inside, waiting tools stay under a hand coming to them as the head turns, and "ahead" holds', async () => {
 	const { InteractionCheck } = await import('../js/interaction-check.js');
 	const { x, frame, hands, go } = await setup();
 	x.rules = new InteractionCheck(x);
@@ -3318,52 +3318,57 @@ test('I5\'s reach lock (the Designer, 28 Nov): the tool hand held out in the mai
 	L.grip.position.set(-0.55, 1.2, -0.05); right(new THREE.Vector3(-0.6, 0.8, 0.2));
 	for (let i = 0; i < 60; i++) frame();
 	const i5 = () => x.rules.breaches.filter((b) => b.id === 'I5').length;
-	// The main hand reaches for the tools over the left hand, then the left hand comes across into the right area.
-	const near = () => { const at = x.rig.worldToLocal(fan.group.getWorldPosition(new THREE.Vector3())); right(at.add(new THREE.Vector3(0.05, -0.08, 0.1))); };
-	near();
-	for (let i = 0; i < 10; i++) { near(); frame(); }
-	assert.ok(fan.reach && fan.mode === 'home', 'the main hand within reach, the tools at home');
-	for (let k = 1; k <= 30; k++) { L.grip.position.set(-0.45 + k * 0.033, 1.2, -0.3 + k * 0.002); near(); frame(); }
-	for (let i = 0; i < 30; i++) { near(); frame(); }
+	// The main hand's tip in front of the fan, `off` m nearer the eyes than its middle (in the rig): it comes by shrinking off.
+	const near = (off) => { const at = x.rig.worldToLocal(fan.group.getWorldPosition(new THREE.Vector3())); right(at.add(new THREE.Vector3(0.02, -0.05, off))); };
+	near(0.3);
+	for (let i = 0; i < 10; i++) { near(0.3); frame(); }
+	assert.ok(!fan.lock, 'a tip only near, not coming: no lock');
+	// It comes in (2 cm a frame), then holds near while the left hand crosses into the right area, still coming slowly.
+	for (let k = 0; k < 8; k++) { near(0.3 - k * 0.02); frame(); }
+	assert.ok(fan.lock && fan.mode === 'home', `coming: the lock holds, the tools at home (lock ${fan.lock}, ${fan.mode})`);
+	for (let k = 1; k <= 30; k++) { L.grip.position.set(-0.45 + k * 0.033, 1.2, -0.3 + k * 0.002); near(0.14 - k * 0.002); frame(); }
 	const li = x.input.controllers.indexOf(L);
 	assert.equal(x.areas.hands[li], 'right', 'the left hand is in the right area');
-	assert.ok(fan.reach && fan.mode === 'home' && fan.rested, 'held out to the reaching hand: the tools stay over it (no slide)');
+	assert.ok(fan.lock && fan.mode === 'home', 'held out to the hand coming to them: the tools stay over it (no slide)');
 	assert.equal(x.rules.areaAt(fan.group.getWorldPosition(new THREE.Vector3()), x.headWorld()), 'right', 'the tools rest in the right area');
 	assert.equal(i5(), 0, 'I5: carried over the tool hand under the reach lock is allowed');
-	// The main hand leaves the reach: the usual rule, they wait at the centre's edge.
-	right(new THREE.Vector3(-0.6, 0.8, 0.2));
-	for (let i = 0; i < 120; i++) frame();
-	assert.ok(!fan.reach && fan.mode === 'edge' && fan.rested, `the reach over: waiting at the centre's edge (${fan.mode}, rested ${fan.rested})`);
+	// The tip stops and draws back a little (near, not coming, not selecting): within 0.5 s the lock lets go, and they go to the centre's edge, the tip still near.
+	for (let i = 0; i < 40; i++) { near(0.32); frame(); }
+	assert.ok(!fan.lock && fan.reach, `the tip still, within reach: the lock gone after 0.5 s (reach ${fan.reach})`);
+	for (let i = 0; i < 120; i++) { near(0.32); frame(); }
 	const areaNow = () => x.rules.areaAt(fan.group.getWorldPosition(new THREE.Vector3()), x.headWorld());
-	assert.notEqual(areaNow(), 'right', 'not in the main hand\'s area');
-	// Held out again, then the hand turns to the Settings card while still within reach: it isn't reaching, the lock lets go.
-	L.grip.position.set(-0.55, 1.2, -0.05);
+	assert.ok(fan.reach && fan.mode === 'edge' && fan.rested && areaNow() !== 'right', `a tip only near holds nothing: waiting at the centre's edge (${fan.mode}, ${areaNow()})`);
+	// 3 s at most: a tip that keeps creeping in front of the fan without touching (the fan hand held still) lets go by 3 s.
+	right(new THREE.Vector3(-0.6, 0.8, 0.2)); L.grip.position.set(-0.55, 1.2, -0.05);
+	for (let i = 0; i < 90; i++) frame();
+	let on = 0;
+	for (let i = 0; i < 300; i++) { near(0.3 - (i % 2) * 0.03); frame(); if (fan.lock) on++; }
+	assert.ok(on > 0 && on <= Math.ceil(3 * 72) + 2, `one hold without a touch lasts 3 s at most (${on} frames held of 300)`);
+	assert.ok(!fan.lock, 'after 3 s the lock is spent, the tip still there');
+	// Coming again, then the hand turns to the Settings card while still near: it isn't reaching, the lock lets go.
+	right(new THREE.Vector3(-0.6, 0.8, 0.2));
 	for (let i = 0; i < 60; i++) frame();
-	for (let i = 0; i < 10; i++) { near(); frame(); }
-	for (let k = 1; k <= 30; k++) { L.grip.position.set(-0.45 + k * 0.033, 1.2, -0.3 + k * 0.002); near(); frame(); }
-	assert.ok(fan.lock && fan.mode === 'home' && areaNow() === 'right', 'held out again under the lock');
+	for (let k = 0; k < 8; k++) { near(0.3 - k * 0.02); frame(); }
+	assert.ok(fan.lock, 'coming again: the lock');
 	const at = R.grip.position.clone();
 	x.ui.openMenu();
 	right(at); frame();
-	assert.ok(fan.reach && !fan.lock, 'the card open, the hand still within reach: the lock lets go');
+	assert.ok(!fan.lock, 'the card open, the hand still near: the lock lets go');
 	for (let i = 0; i < 120; i++) { right(at); frame(); }
-	assert.ok(fan.mode === 'edge' && fan.rested && areaNow() !== 'right', `the tools at the centre's edge (${fan.mode}, ${areaNow()})`);
 	x.ui.closeMenu();
 	right(new THREE.Vector3(-0.6, 0.8, 0.2)); L.grip.position.set(-0.55, 1.2, -0.05);
 	for (let i = 0; i < 60; i++) frame();
 	assert.equal(i5(), 0, `I5 never broke at the scale model: ${x.rules.breaches.filter((b) => b.id === 'I5').map((b) => `${b.t.toFixed(2)} ${b.why}`).join(' | ')}`);
-	// Inside: the tools wait at the centre's edge, the main hand reaches, the head turns left: they stay under the hand, and
-	// "ahead" holds while the hand is within reach (build 345's D7: the body never follows while a tip is at the tools).
+	// Inside: the tools wait at the centre's edge, the main hand comes to them, the head turns left: they stay under the hand
+	// while it comes, and "ahead" holds (build 345's D7: the body never follows while a hand comes to the tools).
 	go('in');
 	L.grip.position.set(0.0, 1.2, -0.4); // (the left hand in the middle: the tools wait at the edge)
 	for (let i = 0; i < 120; i++) frame();
 	assert.ok(fan.mode === 'edge' && fan.rested, 'inside, waiting at the centre\'s edge');
-	for (let i = 0; i < 10; i++) { near(); frame(); }
-	const held = fan.group.getWorldPosition(new THREE.Vector3()), hand = R.grip.position.clone(), bodyWas = x.body.yaw;
-	for (let k = 1; k <= 60; k++) { x.camera.rotation.set(0, k * 0.02, 0); x.camera.updateMatrix(); right(hand); frame(); } // (the head turns 69° left)
-	for (let i = 0; i < 90; i++) { right(hand); frame(); }
-	assert.ok(fan.lock && fan.group.getWorldPosition(new THREE.Vector3()).distanceTo(held) < 0.01, `under the reaching hand they stay put (lock ${fan.lock})`);
-	assert.ok(Math.abs(x.body.yaw - bodyWas) < 1e-9, `D7: the body held while the hand is within reach (${x.body.yaw})`);
+	const held = fan.group.getWorldPosition(new THREE.Vector3()), bodyWas = x.body.yaw;
+	for (let k = 1; k <= 60; k++) { x.camera.rotation.set(0, k * 0.02, 0); x.camera.updateMatrix(); near(0.3 - k * 0.003); frame(); } // (the head turns 69° left, the tip coming 3 mm a frame)
+	assert.ok(fan.lock && fan.group.getWorldPosition(new THREE.Vector3()).distanceTo(held) < 0.01, `under the hand coming to them they stay put (lock ${fan.lock})`);
+	assert.ok(Math.abs(x.body.yaw - bodyWas) < 1e-9, `D7: the body held while the hand comes to the tools (${x.body.yaw})`);
 	assert.equal(i5(), 0, `I5: allowed while the lock holds: ${x.rules.breaches.filter((b) => b.id === 'I5').map((b) => `${b.t.toFixed(2)} ${b.why}`).join(' | ')}`);
 	right(new THREE.Vector3(-0.6, 0.8, 0.2));
 	for (let i = 0; i < 120; i++) frame();

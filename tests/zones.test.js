@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { ZONES, TOOLS, centreOf, followBody, areaOf, keepFromEyes, dampTowards, angleDiff } from '../js/zones.js';
+import { ZONES, TOOLS, HOLD, approachTrack, approachStep, holdStep, holdState, centreOf, followBody, areaOf, keepFromEyes, dampTowards, angleDiff } from '../js/zones.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const deg = THREE.MathUtils.radToDeg;
@@ -70,4 +70,42 @@ test('the orb never hides a live key: covers when nearer and within the radii pl
 	const toKey = key.clone().sub(eye).normalize(), axis = toKey.clone().cross(V(0, 1, 0)).normalize();
 	const dir = toKey.clone().applyAxisAngle(axis, edge), at = eye.clone().addScaledVector(dir, dO);
 	assert.ok(!orbCovers(eye, at, SIGHT.ORB_R, key, 0.17, false) && orbCovers(eye, at, SIGHT.ORB_R, key, 0.17, true), 'between +1° and +3°: it keeps what it was');
+});
+
+test('K1\'s question, one for both groups (presence.md §9.3, §10.4): a tip coming 2 cm nearer in 0.3 s within 0.35 m in front holds, 0.5 s after; near but still, or behind, holds nothing; 3 s at most without a contact; a new approach starts a new hold; a contact has no limit; never begun mid-glide', () => {
+	const dt = 1 / 72;
+	// Only near, still: nothing.
+	let h = approachTrack(), s = holdState(), t = 0;
+	for (let i = 0; i < 72; i++) { t += dt; holdStep(s, approachStep(h, t, 0.2, true), false, false, true, dt); }
+	assert.equal(s.on, false, 'a tip near and still holds nothing');
+	// Coming in front: on; behind the group, or beyond 0.35 m: not.
+	h = approachTrack(); s = holdState(); t = 0;
+	for (let i = 0; i < 10; i++) { t += dt; holdStep(s, approachStep(h, t, 0.3 - i * 0.005, true), false, false, true, dt); }
+	assert.equal(s.on, true, 'coming: on');
+	let b = approachTrack(), bt = 0, back = false;
+	for (let i = 0; i < 10; i++) { bt += dt; back = approachStep(b, bt, 0.3 - i * 0.005, false) || back; }
+	assert.equal(back, false, 'coming from behind: no sign');
+	b = approachTrack(); bt = 0; back = false;
+	for (let i = 0; i < 10; i++) { bt += dt; back = approachStep(b, bt, 0.6 - i * 0.005, true) || back; }
+	assert.equal(back, false, 'beyond REACH_CLEAR: no sign');
+	// It stops: AFTER more, then off.
+	let n = 0;
+	while (s.on && n < 200) { t += dt; n++; holdStep(s, approachStep(h, t, 0.255, true), false, false, true, dt); }
+	assert.ok(n * dt >= HOLD.AFTER && n * dt <= HOLD.AFTER + HOLD.APPROACH_T + 0.03, `stopped: off ${(n * dt).toFixed(2)} s later (AFTER ${HOLD.AFTER}, once the last 2 cm leave the 0.3 s window)`);
+	// At the group (no contact) for 5 s: on for MAX, then spent; a fresh approach starts again.
+	s = holdState(); n = 0;
+	for (let i = 0; i < 5 * 72; i++) { holdStep(s, false, true, false, true, dt); if (s.on) n++; }
+	assert.ok(Math.abs(n * dt - HOLD.MAX) < 0.05 && !s.on, `at the group without contact: ${(n * dt).toFixed(2)} s at most`);
+	holdStep(s, true, true, false, true, dt);
+	assert.equal(s.on, true, 'a new approach starts a new hold');
+	// A contact: no limit.
+	s = holdState();
+	for (let i = 0; i < 10 * 72; i++) holdStep(s, false, true, true, true, dt);
+	assert.equal(s.on, true, 'in contact for 10 s: still on');
+	// Never begun mid-glide.
+	s = holdState();
+	holdStep(s, true, false, false, false, dt);
+	assert.equal(s.on, false, 'not settled: no hold begins');
+	holdStep(s, true, false, false, true, dt);
+	assert.equal(s.on, true, 'settled: it begins');
 });
