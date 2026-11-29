@@ -38,7 +38,8 @@ const DOOR_LEAN_MAX = 0.15; // they follow a head leaning at most this far forwa
 // Nearly upright (70° from flat, facing you): a push from the front is a push forward;
 // a hand lowered onto it from above is far off its normal and never presses it.
 const DOOR_TILT = 70;
-// The levels: a stack of keys on the other side from Walk in →, ground at the bottom like the building's section (the UX design of 25 Nov).
+// The levels: a stack of keys on the main hand's side (build 326's B9, the user's decision: the tools' side holds no live key, so
+// the resting tools never cover one; before, the off hand's side), ground at the bottom like the building's section (the UX design of 25 Nov).
 // The level keys (build 215's C5, the Designer's): 5 cm tall, 4 cm with more than six levels, big enough for 18 mm capitals.
 // Every key in the stack takes one width: enough for its longest name at 1.4°, between 11 and 14 cm (levelKeyWidth). Its inner
 // edge stays at LEVELS_IN (levelsX), out of the corridor to the house (−0.27 to +0.27) for every home; a wider stack grows
@@ -56,8 +57,8 @@ export function levelKeyWidth(names, h) {
 	return Math.min(LEVEL_W[1], Math.max(LEVEL_W[0], (em * px + LEVEL_PAD) * mPerPx));
 }
 
-/** The stack's middle (x, m; for a right main hand, mirrored for a left) for keys w wide: its inner edge fixed at LEVELS_IN. */
-export const levelsX = (w) => -(LEVELS_IN + w / 2);
+/** The stack's middle (x, m; on the main hand's side: + for a right main hand, mirrored for a left) for keys w wide: its inner edge fixed at LEVELS_IN. */
+export const levelsX = (w) => LEVELS_IN + w / 2;
 
 const DOORS_FADE = 0.15; // seconds: the doors fade out while the board is open (they showed through it), and back
 const DOOR_GLIDE = 0.25; // seconds: every re-place of the follow glides there, smoothstep (build 247's C7, the Designer, 28 Nov: up to 8 cm in one frame read as a glitch)
@@ -123,9 +124,9 @@ export const doorsPart = {
 	 * home, the main-hand swap behind the open wing) at once.
 	 */
 	placeDoors(eyeY = DOLLHOUSE_PERSON - EYE_BELOW_TOP, headZ = 0, { glide = false } = {}) {
-		const side = this.doorSide = this.xr.mainHand === 'left' ? -1 : 1; // (+1: the levels on the left; the one main-hand helper, js/xr.js mainHand)
+		const side = this.doorSide = this.xr.mainHand === 'left' ? -1 : 1; // (+1: a right main hand, the levels on the right since build 326's B9; the one main-hand helper, js/xr.js mainHand)
 		this.doors.keys.get('in').group.position.set(side * DOOR_IN_X, 0, 0);
-		// The levels: at the doors' height, beside the off hand.
+		// The levels: at the doors' height, on the main hand's side (build 326's B9).
 		const n = this.levelCount, h = n > 6 ? LEVEL_KEY_MANY : LEVEL_KEY[1], x = side * levelsX(this.levelW ?? LEVEL_W[0]);
 		for (let i = 0; i < n; i++) this.doors.keys.get(`level${i}`).group.position.set(x, (i - (n - 1) / 2) * (h + LEVEL_GAP), 0);
 		this.levelTitle.mesh.position.set(x, ((n - 1) / 2) * (h + LEVEL_GAP) + h / 2 + 0.02, 0.002);

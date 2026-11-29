@@ -23,6 +23,9 @@ test('the scale model\'s centre: the span of what must stay clear plus 5°, at l
 	assert.ok(Math.abs(deg(keyed.left) - 47) < 1e-6 && Math.abs(deg(keyed.right) + 20) < 1e-6, `a key edge at 43°: the centre reaches 47°, not 48° (${deg(keyed.left).toFixed(1)})`);
 	const nearer = V(-0.75 * Math.sin(THREE.MathUtils.degToRad(40)), 1.0, -0.75 * Math.cos(THREE.MathUtils.degToRad(40)));
 	assert.ok(Math.abs(deg(scaleCentre(head, plinth, [V(-0.1, 1.3, -1.2), V(0.1, 1.3, -1.2)], [nearer]).left) - 45) < 1e-6, 'a key edge at 40°: 45°');
+	// Build 326's B9: the keys widen the tools' side only (the levels now sit on the main hand's side, where no tool waits).
+	const mainKey = V(0.75 * Math.sin(THREE.MathUtils.degToRad(43)), 1.0, -0.75 * Math.cos(THREE.MathUtils.degToRad(43)));
+	assert.ok(Math.abs(deg(scaleCentre(head, plinth, [V(-0.1, 1.3, -1.2), V(0.1, 1.3, -1.2)], [mainKey]).right) + 20) < 1e-6, 'a level key at 43° on the main hand\'s side: that side stays the model\'s span (20°)');
 });
 
 test('inside: the body follows the head slowly (still within ±25°, a 0.8 s pull beyond, never 60° behind); the centre 25° on the tools\' side and 20° on the main hand\'s about it', () => {

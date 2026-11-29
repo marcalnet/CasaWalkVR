@@ -155,7 +155,7 @@ export class InteractionCheck {
 		if (fan?.group.visible && fan.alpha > 0.5 && fan.rested && !fan.flight && !fan.selected && !xr.tools?.held && !xr.layerFx) {
 			const keys = xr.yieldKeys();
 			for (const s of fan.slots) {
-				if (s.held || s.glide || s.home.scale.x < 0.75) continue; // (made room, or nearly)
+				if (s.held || s.glide) continue;
 				const k = fan.coverOf(s, head, keys); // (the fan's own test: the drawn tool and its label, js/tool-fan.js)
 				if (k) { what = `the ${s.name} over the ${k.slot}${k.slot === 'Levels title' ? '' : ' key'}`; break; }
 			}

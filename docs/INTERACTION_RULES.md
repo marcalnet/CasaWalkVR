@@ -91,7 +91,7 @@ How a hand's area is decided:
 | The main hand's keys (← Back, Settings) | Over the main hand, about 0.40–0.60 m | Touch |
 | The Settings card, bare hands | 0.55 m | Touch |
 | The Settings card, controllers | 0.65 m | Touch, past fingertip reach: it works by laser and by a controller's tip (as it does) |
-| The door and level keys on the plinth | About 0.64–0.75 m (Walk in → 0.64 m, 51° below the eyes, in the middle; the levels outside the off hand's line; build 247's C7–C7c; leaning in, they rise just enough that no key goes into the plinth). The level keys never in the line from a hand to the house; Walk in → may be, as its dot shows | Touch, past fingertip reach: they also take the laser |
+| The door and level keys on the plinth | About 0.64–0.75 m (Walk in → 0.64 m, 51° below the eyes, in the middle; the levels on the main hand's side since build 326's B9, outside the corridor to the house; build 247's C7–C7c; leaning in, they rise just enough that no key goes into the plinth). The level keys never in the line from a hand to the house; Walk in → may be, as its dot shows | Touch, past fingertip reach: they also take the laser |
 | A waiting tip inside, and the tip in the pause | 1.4 m | Laser (read only) |
 | The photo print over the camera | About 0.45 m | Touch (read only) |
 | The room's name on arrival | 1.5 m | Laser (read only) |
@@ -104,7 +104,7 @@ The handbook's caution about 0.5–0.8 m (too far to touch comfortably, near for
 | Area | Owner | Allowed | Forbidden |
 |---|---|---|---|
 | **The model** (the house on the plinth) | The model | Grab and turn, point at a room, walk in, draw, measure | A key or card covering it |
-| **The plinth's front edge** | The doors and level keys, and a tip waiting for its move | Pressing those keys (a deliberate push: a hand resting on the table never presses). A resting tool in front of one, as seen, makes room for it (C7d) | A hand at rest pressing anything |
+| **The plinth's front edge** | The doors and level keys | Pressing those keys (a deliberate push: a hand resting on the table never presses). No resting tool is ever in front of one, as seen: the levels sit on the main hand's side and the tools rest outside the centre (build 326's B9; they no longer make room) | A hand at rest pressing anything |
 | **The Settings place** (60° to the main-hand side) | The Settings card | Using the card | The card moving with your head or body |
 | **Everything else in the gallery** | No one | Looking | The teleport (there is nowhere to go at the scale model) |
 
@@ -533,7 +533,7 @@ The recording (section 16.3) has the rest.
 | I15 | Nothing in the interface layer appears in a photo or the viewfinder | Photos |
 | I16 | One closing hand, one result: a fist or grip starts at most one take or grab per frame, and every rule reads the same distance (measured once, in the rulebook) | The double take |
 | I17 | Under Meta's menu (the session covered), nothing of ours that follows a hand is drawn: hands, controllers, lasers, the main hand's keys, the tools and what a hand holds | Phases; the user, 27 Nov |
-| I18 | No live door or level key, or the Levels title while its keys are live, stays covered, as seen, by a resting tool at full size for more than 0.4 s: the tool makes room (half size, faint), as the main hand's keys do. Not while the main hand selects, a tool is held, the tools fly, or in a move | Build 247's C7d: what moves with a hand makes room for a fixed live key |
+| I18 | No live door or level key, or the Levels title while its keys are live, stays covered, as seen, by a resting tool for more than 0.4 s. It holds by the areas (build 326's B9): the levels sit on the main hand's side, the centre includes every key, and the tools rest outside it; they never shrink or fade. Not while the main hand selects, a tool is held, the tools fly, or in a move | Build 247's C7d; build 326's B9 (the user: the shrink and fade "doesn't work and adds clutter") |
 | I19 | One hand, one input shown: never a hand model and a controller drawn for the same side, past 0.3 s (a hand fading out as its controller arrives) | S11 |
 
 ## 15. Numbers

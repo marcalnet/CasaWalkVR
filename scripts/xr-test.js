@@ -1080,13 +1080,18 @@ check('B closes the board', (await state()).menu === null);
 		return { aim: !!d.handAim, ray: d.handRays.some((l) => l.visible), marker: d.markers.some((m) => m.visible), spot: !!d.handAim?.spot, block: x.aimBlock(c, c.gesture?.shape?.pinchAt) }; });
 	check('bare hands at the scale model: a pinch held aims a ray at the model, the marker shows', pointing.aim && pointing.ray && pointing.marker && pointing.spot, JSON.stringify(pointing));
 	await shot('hands-point-inside');
-	{ // Build 247's C7d: a resting tool in front of a live door or level key, as seen, makes room (half size, faint): the levels stay readable.
-		const cover = await page.evaluate(async () => {
-			const x = window.__casawalk.xr, head = x.headWorld(), keys = x.yieldKeys();
-			return { fan: { mode: x.fan.mode, rested: x.fan.rested, flight: !!x.fan.flight, selected: x.fan.selected?.slot?.name ?? null, held: !!x.tools.held },
-				tools: x.fan.slots.filter((s) => !s.held).map((s) => { const k = x.fan.coverOf(s, head, keys); return { tool: s.name, over: k?.slot ?? null, scale: +s.home.scale.x.toFixed(2) }; }) };
-		});
-		check('bare hands at the scale model: a resting tool over a door or level key or the Levels title, as seen, has made room, at home or waiting at the centre\'s edge (build 247, C7d)', cover.tools.every((c) => !c.over || c.scale <= 0.6), JSON.stringify(cover));
+	{ // Build 326's B9: the tools never shrink or fade; I18 holds by the areas (the levels on the main hand's side, the centre including
+		// every key). The fan hand swept across its area and the centre's edge, high and low: no resting tool or label over a live key.
+		const over = [];
+		const seenNow = () => page.evaluate(() => { const x = window.__casawalk.xr, head = x.headWorld(), keys = x.yieldKeys();
+			return x.fan.slots.filter((s) => !s.held && x.fan.alpha > 0.5).map((s) => { const k = x.fan.coverOf(s, head, keys); return k ? `${s.name} over ${k.slot}` : null; }).filter(Boolean).concat(x.fan.slots.some((s) => Math.abs(s.home.scale.x - 1) > 1e-6) ? ['a tool scaled'] : []); });
+		const was = await page.evaluate(() => { const p = window.__device.hands.left.position; return [p.x, p.y, p.z]; }); // (IWER's vectors are not three's: no toArray)
+		for (const y of [0.95, 1.15, 1.35]) for (const xh of [-0.65, -0.5, -0.38, -0.28, -0.2]) {
+			await page.evaluate(([px, py]) => window.__device.hands.left.position.set(px, py, -0.35), [xh, y]); await frames(12);
+			for (const o of await seenNow()) over.push(`${o} (hand ${xh}, ${y})`);
+		}
+		await page.evaluate((p) => window.__device.hands.left.position.set(...p), was); await frames(12);
+		check('bare hands at the scale model: the fan hand swept across its area and the centre\'s edge, high and low: no resting tool or label over a live key, and none scaled (build 326, B9)', over.length === 0, over.slice(0, 4).join(' | '));
 	}
 	await gesture('right', { type: 'open' }); await frames(4);
 	const cancelled = await page.evaluate(() => { const d = window.__casawalk.xr.modes.dollhouse; return !d.handAim && d.handRays.every((l) => !l.visible); });

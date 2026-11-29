@@ -329,15 +329,15 @@ test('the levels stack beside the doors: one key per level, ground at the bottom
 	assert.equal(d.levelCount, 2, 'the example home has two levels');
 	assert.deepEqual([0, 1].map((i) => [key(i).spec.id, key(i).spec.look, key(i).spec.label, key(i).group.visible]), [['level:0', 'plain', 'Ground floor', true], ['level:1', 'chosen', 'First floor', true]], 'the top key means all levels');
 	assert.ok(key(0).group.position.y < key(1).group.position.y, 'ground at the bottom');
-	assert.ok(key(0).group.position.x < inn.group.position.x - inn.w / 2 - 0.1 && Math.abs(key(0).group.position.x - key(1).group.position.x) < 1e-9, 'a stack to the left of Walk in');
-	assert.ok(Math.abs(key(0).group.position.x + key(0).w / 2 + 0.30) < 1e-9 && Math.abs(key(0).group.position.x - key(0).w / 2 + 0.44) < 1e-9 && Math.abs(inn.group.position.x) < 1e-9, `the stack's inner edge 30 cm left, out of the off hand's line, its 14 cm keys reaching 44 cm; Walk in → in the middle (build 247's C7b, C7c)`);
+	assert.ok(key(0).group.position.x > inn.group.position.x + inn.w / 2 + 0.1 && Math.abs(key(0).group.position.x - key(1).group.position.x) < 1e-9, 'a stack to the right of Walk in: the main hand\'s side (build 326\'s B9)');
+	assert.ok(Math.abs(key(0).group.position.x - key(0).w / 2 - 0.30) < 1e-9 && Math.abs(key(0).group.position.x + key(0).w / 2 - 0.44) < 1e-9 && Math.abs(inn.group.position.x) < 1e-9, `the stack's inner edge 30 cm right, out of the corridor to the house, its 14 cm keys reaching 44 cm; Walk in → in the middle (build 247's C7b, C7c)`);
 	assert.deepEqual([+key(0).w.toFixed(3), key(0).h, +key(1).w.toFixed(3)], [0.14, 0.05, 0.14], 'level keys 5 cm tall, one width for the stack: "Ground floor" at 1.4° needs 14 cm (build 215, C5)');
 	// Another home, more than six levels with short names: the keys made again, 11 x 4 cm.
 	const names = x.model.storeyNames, storeys = x.model.storeys;
 	x.model.storeys = 7; x.model.storeyNames = Array.from({ length: 7 }, (_, i) => `Level ${i}`); d.buildLevels();
 	assert.ok([...Array(7).keys()].every((i) => Math.abs(key(i).w - 0.11) < 1e-9 && key(i).h === 0.04 && key(i).group.visible && key(i).face.geometry.parameters.height === 0.04), 'seven levels: 11 x 4 cm keys, made again');
 	assert.ok(key(0).group.position.y < key(6).group.position.y);
-	assert.ok(Math.abs(key(0).group.position.x + key(0).w / 2 + 0.30) < 1e-9, 'the same inner edge with 11 cm keys (a wider stack grows outward)');
+	assert.ok(Math.abs(key(0).group.position.x - key(0).w / 2 - 0.30) < 1e-9, 'the same inner edge with 11 cm keys (a wider stack grows outward)');
 	x.model.storeys = storeys; x.model.storeyNames = names; d.buildLevels();
 	assert.ok(Math.abs(key(0).w - 0.14) < 1e-6 && !key(2).group.visible, 'back to two: 14 cm again, the others hidden');
 	assert.ok(d.levelTitle.mesh.visible && d.levelTitle.text === 'Levels');
@@ -409,12 +409,12 @@ test('the levels out of the laser\'s way to the house (build 247\'s C7b, C7c): f
 			x.model.storeys = n; x.model.storeyNames = long.slice(0, n);
 			d.buildLevels(); for (let i = 0; i < 3; i++) frame();
 			const k0 = d.doors.keys.get('level0');
-			assert.ok(Math.abs(d.levelW - 0.14) < 1e-6 && Math.abs(k0.group.position.x + k0.w / 2 + 0.30) < 1e-9, `${n} long names: 14 cm keys, the inner edge at 30 cm`);
+			assert.ok(Math.abs(d.levelW - 0.14) < 1e-6 && Math.abs(Math.abs(k0.group.position.x) - k0.w / 2 - 0.30) < 1e-9, `${n} long names: 14 cm keys, the inner edge at 30 cm`);
 			corridor(`${n} long level names`);
 		}
 		x.model.storeys = storeys; x.model.storeyNames = names; d.buildLevels(); frame();
 	}
-	assert.ok(Math.abs(right.inX) < 1e-6 && right.levelsX < -0.3, `Walk in → in the middle, the levels on the left (${JSON.stringify(right)})`);
+	assert.ok(Math.abs(right.inX) < 1e-6 && right.levelsX > 0.3, `Walk in → in the middle, the levels on the main hand's side, the right (build 326's B9) (${JSON.stringify(right)})`);
 	// The Settings wing (B9) at its place beside the plinth: its lowest corner 5° or more above Walk in →'s top edge, as seen.
 	x.menuAction('settings'); for (let i = 0; i < 5; i++) frame();
 	x.scene.updateMatrixWorld(true);
@@ -429,11 +429,11 @@ test('the levels out of the laser\'s way to the house (build 247\'s C7b, C7c): f
 	x.menus.dollhouse.setTab('general'); x.menus.dollhouse.draw(); frame();
 	x.menuAction({ id: 'mainHand', value: 'left' }); frame();
 	const swapped = x.stage.worldToLocal(d.doors.keys.get('level0').face.getWorldPosition(new V())).x;
-	assert.ok(swapped > 0.3 && d.doorAlpha < 1, `the levels swapped at once, faded (x ${swapped.toFixed(2)}, alpha ${d.doorAlpha.toFixed(2)})`);
+	assert.ok(swapped < -0.3 && d.doorAlpha < 1, `the levels swapped at once to the new main hand's side, faded (x ${swapped.toFixed(2)}, alpha ${d.doorAlpha.toFixed(2)})`);
 	for (let n = 0; n < 72 * 6 && x.handSwitch.busy; n++) frame();
 	x.ui.closeMenu(); for (let i = 0; i < 30; i++) frame();
 	const left = corridor('Main hand: Left');
-	assert.ok(Math.abs(left.inX) < 1e-6 && left.levelsX > 0.3 && d.doorAlpha === 1, `mirrored: Walk in → in the middle, the levels on the right, shown again (${JSON.stringify(left)})`);
+	assert.ok(Math.abs(left.inX) < 1e-6 && left.levelsX < -0.3 && d.doorAlpha === 1, `mirrored: Walk in → in the middle, the levels on the left, shown again (${JSON.stringify(left)})`);
 	x.menuAction({ id: 'mainHand', value: 'right' });
 	for (let n = 0; n < 72 * 6 && x.handSwitch.busy; n++) frame();
 });
@@ -562,68 +562,6 @@ test('every re-place of the doors glides there: 0.25 s, smoothstep; a press begu
 	d.followDoors({ pressing: false }, 1 / 72);
 	assert.ok(!d.doorPress && d.doorsInside(x.headWorld()), 'the first frame after the press: inside');
 	x.camera.position.set(0, 1.6, 0); x.camera.updateMatrix();
-});
-
-test('the resting tools make room for a live door or level key they cover as seen: half size and faint, eased; full at once while the main hand selects; back once clear for 0.4 s (build 247\'s C7d)', async () => {
-	const { x, frame } = await setup();
-	const { YIELD } = await import('../js/zones.js');
-	const fan = x.fan, s = fan.slots[1], V = THREE.Vector3, dt = 1 / 72;
-	frame();
-	// Each list has its own pool (the Tester): liveKeys' result is unchanged by yieldKeys and padKeys after it.
-	const live = x.liveKeys(), was = live.map((e) => [e.p.toArray(), e.r, e.slot]);
-	x.frameNo++; x.yieldKeys(); x.padKeys();
-	assert.ok(live.length > 0 && JSON.stringify(live.map((e) => [e.p.toArray(), e.r, e.slot])) === JSON.stringify(was), 'liveKeys\' list untouched by the others');
-	const slots = x.yieldKeys().map((k) => k.slot);
-	assert.ok(slots.includes('in') && slots.includes('level1') && slots.includes('Levels title') && !x.liveKeys().some((k) => k.slot === 'Levels title'), `the tools make room for the keys and the Levels title (the stack as one); the main hand's keys for the keys only (${slots})`);
-	const head = x.headWorld();
-	s.home.updateWorldMatrix(true, false);
-	const at = s.home.getWorldPosition(new V()), behind = at.clone().add(at.clone().sub(head).normalize().multiplyScalar(0.3));
-	let keys = [{ p: behind, r: 0.06, slot: 'level1' }];
-	x.yieldKeys = () => keys; // (a key straight behind the camera, as seen)
-	Object.assign(fan, { alpha: 1, mode: 'home', flight: null, selected: null, rested: true });
-	const mats = []; s.object.traverse((o) => { for (const m of [].concat(o.material ?? [])) mats.push([m, m.opacity]); });
-	for (let i = 0; i < 72; i++) fan.yieldTools(head, dt);
-	assert.ok(Math.abs(s.home.scale.x - YIELD.scale) < 0.01 && mats.every(([m, o]) => Math.abs(m.opacity - o * YIELD.opacity) < 0.01), `made room: scale ${s.home.scale.x.toFixed(2)}`);
-	const each = fan.slots.map((o) => ({ tool: o.name, covers: !!fan.coverOf(o, head, keys, true), scale: +o.home.scale.x.toFixed(2) }));
-	assert.ok(each.every((e) => (e.covers ? e.scale < 0.6 : e.scale === 1)), `only the covering tools (each tool's own line of sight): ${JSON.stringify(each)}`);
-	fan.selected = { slot: fan.slots[0] }; fan.yieldTools(head, dt);
-	assert.ok(s.home.scale.x === 1 && mats.every(([m, o]) => m.opacity === o), 'the main hand selects: full at once, its materials as they were');
-	fan.selected = null;
-	for (let i = 0; i < 72; i++) fan.yieldTools(head, dt);
-	keys = [];
-	for (let i = 0; i < 20; i++) fan.yieldTools(head, dt); // (0.28 s clear: still making room)
-	assert.ok(s.home.scale.x < 0.6, 'clear for under 0.4 s: still small');
-	for (let i = 0; i < 72; i++) fan.yieldTools(head, dt);
-	assert.ok(s.home.scale.x > 0.99, 'clear for 0.4 s: back to full');
-	keys = [{ p: behind, r: 0.06, slot: 'level1' }]; Object.defineProperty(x, 'layerFx', { get: () => ({ pause: false }), configurable: true }); // (a move between places)
-	for (let i = 0; i < 30; i++) fan.yieldTools(head, dt);
-	assert.ok(s.home.scale.x > 0.99, 'never in a move between places');
-	delete x.layerFx;
-	// Waiting at the centre's edge, at rest there, they make room too (the Designer, after the emulator runs); on their way there, not.
-	Object.assign(fan, { mode: 'edge', rested: false });
-	for (let i = 0; i < 30; i++) fan.yieldTools(head, dt);
-	assert.ok(s.home.scale.x > 0.99, 'on their way between home and the edge (not yet rested): full size');
-	fan.rested = true;
-	for (let i = 0; i < 72; i++) fan.yieldTools(head, dt);
-	assert.ok(Math.abs(s.home.scale.x - YIELD.scale) < 0.01, `at rest at the centre's edge: made room (${s.home.scale.x.toFixed(2)})`);
-	delete x.yieldKeys; fan.reset();
-});
-
-test('making room fades only the tool that does it: no material shared between tools; overlapping fades end exactly as they began (the Tester, on 6ec2026)', async () => {
-	const { x } = await setup();
-	const fan = x.fan;
-	const mats = (sl) => { const l = new Set(); for (const o of [sl.object, sl.label.mesh]) o.traverse((c) => { for (const m of [].concat(c.material ?? [])) l.add(m); }); return [...l]; };
-	const all = fan.slots.map(mats);
-	for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) assert.ok(!all[i].some((m) => all[j].includes(m)), `${fan.slots[i].name} and ${fan.slots[j].name} share no material`);
-	const state = () => all.map((l) => l.map((m) => [m.opacity, m.transparent]));
-	const before = state();
-	const [a, b, c] = fan.slots;
-	fan.fadeSlot(a, 1);
-	assert.deepEqual(state().slice(1), before.slice(1), 'one tool making room leaves the others as they were');
-	assert.ok(all[0].every((m, i) => Math.abs(m.opacity - before[0][i][0] * 0.3) < 1e-9), 'and fades itself to 0.3');
-	// The Tester's repro: one starts, another starts while the first is half way, the first clears, then the second.
-	fan.fadeSlot(a, 0.5); fan.fadeSlot(b, 0.3); fan.fadeSlot(c, 0.7); fan.fadeSlot(a, 0); fan.fadeSlot(b, 0.6); fan.fadeSlot(c, 0); fan.fadeSlot(b, 0);
-	assert.deepEqual(state(), before, 'every tool\'s materials back to their own opacity and transparency');
 });
 
 test('a tool covers a key as itself (C7d, the Designer\'s third ruling): its drawn half-width and its label, each a disc at full size; never the 6 cm disc', async () => {

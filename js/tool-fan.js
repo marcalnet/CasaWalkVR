@@ -48,7 +48,7 @@ import { StreetCamera } from './street-camera.js';
 import { ease } from './tween.js';
 import { Label, LABEL_H } from './panel.js';
 import { RAMP, pxFor } from './type-ramp.js';
-import { TOOLS, edgeSpot, keepFromEyes, dampTowards, SIGHT, YIELD, covers } from './zones.js'; // (SIGHT: the hysteresis and the 0.4 s clear; covers: a round thing over a key, as seen)
+import { TOOLS, edgeSpot, keepFromEyes, dampTowards, covers } from './zones.js'; // (SIGHT: the hysteresis and the 0.4 s clear; covers: a round thing over a key, as seen)
 import { HOLD, magnetStep, toolPose, Stillness } from './hold.js';
 import { TOOL_OUTLINE } from './theme.js';
 import { TOOL_COLOURS } from './tool-models.js';
@@ -117,7 +117,6 @@ export class ToolFan {
 			slot.ghost = ghostOf(object); // (build 247's C5: the taken tool's shape, at its place)
 			slot.rest.add(slot.ghost);
 			slot.spin = { angle: 0, speed: 0, t: 0 };
-			slot.yieldK = 0; slot.sightYield = false; slot.sightClear = 0; slot.faded = null; // (making room for a live door or level key: yieldTools(), C7d)
 			this.group.add(slot.home);
 			const own = { take: tool.take?.bind(tool), putBack: tool.putBack?.bind(tool) };
 			tool.take = (c, quiet = false) => { this.attach(slot, c, quiet); own.take?.(c); };
@@ -136,19 +135,6 @@ export class ToolFan {
 			make('meter', this.meter),
 		];
 		for (const s of this.slots) { s.object.scale.setScalar(s.object.userData.fanScale); s.ghost.scale.setScalar(s.object.userData.fanScale); tiltRest(s); }
-		// A material more than one tool uses (the tools' plain parts: js/tool-models.js) becomes one copy per tool, so one tool
-		// making room fades only itself (C7d; the Tester's finding on 6ec2026: a shared fade faded all three, and overlapping
-		// fades could leave them all faint). Still one draw call per tool.
-		const users = new Map();
-		for (const s of this.slots) s.object.traverse((o) => { for (const m of [].concat(o.material ?? [])) users.set(m, (users.get(m) ?? new Set()).add(s)); });
-		for (const s of this.slots) {
-			const own = new Map();
-			s.object.traverse((o) => {
-				if (!o.material) return;
-				const copy = (m) => (users.get(m).size > 1 ? own.get(m) ?? own.set(m, m.clone()).get(m) : m);
-				o.material = Array.isArray(o.material) ? o.material.map(copy) : copy(o.material);
-			});
-		}
 		xr.scene.add(this.group);
 		xr.hideFromPhotos(this.group, ...this.slots.map((s) => s.object));
 		this.selected = null; // the tool a grip would take (it turns): { slot, rival, since }
@@ -211,7 +197,6 @@ export class ToolFan {
 		this.alpha = THREE.MathUtils.clamp(this.alpha + (open ? dt : -dt) / (open ? FADE : TOOLS.LOST_FADE), 0, 1);
 		this.group.visible = this.alpha > 0;
 		if (this.group.visible) this.place(head);
-		this.yieldTools(head, dt);
 		// Touching a tool with the taking hand's tip (where it rests: see HOT_CLEAR).
 		let hot = null;
 		if (this.alpha > 0.5 && take?.touch.tracked) {
@@ -493,42 +478,11 @@ export class ToolFan {
 	}
 
 	/**
-	 * The resting tools make room for a live door or level key (or the Levels
-	 * title with them: the stack as one) they cover as seen (build 247's C7d, the Designer: what moves with a hand makes room
-	 * for a fixed live key; the main hand's keys' own rule and numbers, SIGHT
-	 * and YIELD in js/zones.js). Only the covering tool: scale 0.5 about its
-	 * place, opacity 0.3, its label with it, eased over 0.15 s; back once clear
-	 * for 0.4 s. Never while the main hand selects a tool (all back to full at
-	 * once: a tool never shrinks from under a reaching hand), while a tool is
-	 * held, while they fly (the main-hand switch, or on their way between home
-	 * and the centre's edge: not yet rested), or in a move between places.
-	 * Waiting at the centre's edge they make room too (the Designer, after the
-	 * emulator runs, 28 Nov: the edge spot moves with the fan hand).
-	 * What a touch or a grip reaches is measured from the place, so it never
-	 * shrinks (C5.2's touch volume).
-	 */
-	yieldTools(head, dt) {
-		const xr = this.xr;
-		const may = this.alpha > 0.5 && this.rested && !this.flight && !xr.tools?.held && !xr.layerFx && !this.selected; // (at rest, over the fan hand or at the centre's edge: the magnet's own "rests")
-		const keys = may ? xr.yieldKeys?.() ?? [] : []; // (the live door and level keys, and the Levels title with them)
-		for (const s of this.slots) {
-			let want = false;
-			if (may && !s.held && !s.glide) { // (no key at all counts as clear: back after SIGHT.CLEAR_FOR, as from any key)
-				if (this.coverOf(s, head, keys, s.sightYield)) { s.sightYield = true; s.sightClear = 0; }
-				else if (s.sightYield && (s.sightClear += dt) >= SIGHT.CLEAR_FOR) s.sightYield = false;
-				want = s.sightYield;
-			} else { s.sightYield = false; s.sightClear = 0; }
-			s.yieldK = this.selected || s.held ? 0 : s.yieldK + ((want ? 1 : 0) - s.yieldK) * (1 - Math.exp(-dt / YIELD.ease)); // (selecting: full at once)
-			if (s.yieldK < 1e-3) s.yieldK = 0;
-			this.fadeSlot(s, s.yieldK);
-		}
-	}
-
-	/**
 	 * The key (of keys: { p, r, slot }) that slot s's tool covers as seen from eye, or null (C7d; the Designer's third
-	 * ruling, 28 Nov: a tool tests as itself, not the main hand's keys' 6 cm disc, which made a tool 13° clear of a key
-	 * fade for nothing). Two discs at full size (making room never makes it clear): the drawn tool, its model's
-	 * half-width as seen, and its label, which hides a key as much. was: it covered last frame (SIGHT's 3° out, not 1° in).
+	 * ruling, 28 Nov: a tool tests as itself). Two discs: the drawn tool, its model's half-width as seen, and its label,
+	 * which hides a key as much. was: it covered last frame (SIGHT's 3° out, not 1° in). Since build 326's B9 the tools
+	 * never make room (no shrink, no fade): this is the rulebook's I18 check (js/interaction-check.js), which must stay
+	 * quiet because the tools' side holds no live key and the centre includes the keys.
 	 */
 	coverOf(s, eye, keys, was = false) {
 		if (!keys.length) return null;
@@ -553,16 +507,6 @@ export class ToolFan {
 			d.r = s.disc[i].r * sc;
 			return d;
 		});
-	}
-
-	/** Slot s made room by k (0: as it is; 1: YIELD's scale and opacity): its place's group scaled, its tool's and label's materials faded. */
-	fadeSlot(s, k) {
-		s.home.scale.setScalar(1 - (1 - YIELD.scale) * k);
-		if (!k && !s.faded) return;
-		s.faded ??= (() => { const list = []; const take = (o) => o.traverse((c) => { for (const m of [].concat(c.material ?? [])) if (!list.some((e) => e.m === m)) list.push({ m, opacity: m.opacity, transparent: m.transparent }); }); take(s.object); take(s.label.mesh); return list; })();
-		const a = 1 - (1 - YIELD.opacity) * k;
-		for (const e of s.faded) { e.m.opacity = e.opacity * a; e.m.transparent = k > 0 ? true : e.transparent; }
-		if (!k) s.faded = null; // (as they were: collected again next time, a held tool's materials may have changed)
 	}
 
 	/** The fan where aim() put it, turned to face you; tools bob gently. */
@@ -670,7 +614,6 @@ export class ToolFan {
 		this.target = this.mem = null;
 		this.fanBusy = false;
 		this.pos = this.vel = null; this.mode = this.was = null; this.gliding = false; this.rested = false; this.reach = this.lock = false; this.lost = 0;
-		for (const sl of this.slots) { sl.yieldK = 0; sl.sightYield = false; sl.sightClear = 0; this.fadeSlot(sl, 0); } // (full size again: C7d)
 	}
 }
 

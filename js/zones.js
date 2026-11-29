@@ -84,10 +84,10 @@ export const yawTo = (from, to) => Math.atan2(-(to.x - from.x), -(to.z - from.z)
  * The scale model's centre: ahead (yaw from the head to the plinth's centre)
  * and its two edges (yaws), from the points that must stay clear (the model's
  * box corners, the plinth's corners), plus MARGIN each side, at least MIN and
- * at most MAX each side of ahead. The keys (the doors and the levels stack:
- * `keys`, their edges) count too, plus MARGIN, past MAX if need be but never
- * past KEYS_MAX: the waiting tools never park on a key (the UX review's S1: the
- * levels sit about 35-48° to the side).
+ * at most MAX each side of ahead. On the tools' side (fanSide) the keys (the
+ * doors and the levels stack: `keys`, their edges) count too, plus MARGIN, past
+ * MAX if need be but never past KEYS_MAX: the waiting tools never park on a key
+ * (the UX review's S1). The main hand's side is the model's span only.
  */
 export function scaleCentre(head, plinthCentre, points, keys = [], fanSide = 1) {
 	const ahead = yawTo(head, plinthCentre);
@@ -102,7 +102,9 @@ export function scaleCentre(head, plinthCentre, points, keys = [], fanSide = 1) 
 	const clamp = (v, wide) => THREE.MathUtils.clamp(v + ZONES.MARGIN, ZONES.MIN, ZONES.MAX) * (wide ? WIDER : 1);
 	const m = span(points), k = span(keys);
 	const key = (v) => (keys.length ? Math.min(v + ZONES.MARGIN, ZONES.KEYS_MAX) : 0);
-	const left = Math.max(clamp(m.left, fanSide > 0), key(k.left)), right = Math.max(clamp(m.right, fanSide < 0), key(k.right));
+	// (The keys widen the tools' side only: that is what keeps a waiting tool off a key. Since build 326's B9 the levels sit on
+	// the main hand's side, and widening that side for them would only keep a main hand resting ready out of its own area.)
+	const left = Math.max(clamp(m.left, fanSide > 0), fanSide > 0 ? key(k.left) : 0), right = Math.max(clamp(m.right, fanSide < 0), fanSide < 0 ? key(k.right) : 0);
 	return { ahead, left: ahead + left, right: ahead - right };
 }
 
