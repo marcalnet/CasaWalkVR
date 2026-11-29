@@ -4297,3 +4297,46 @@ test('P5, R1 through presence (presence.md §2.9, §4.5): a move cancels what ea
 	assert.ok(!R.mask?.trigger, 'let go: free again');
 	x.tools.putBack();
 });
+
+test('§10\'s zero check at the scale model, with its real obstacles (the Tester\'s finding on P9 step 2: at the old corner plate the tools\' edge went to 55° and the marker to 84°): both main hands, plinths 0.3 to 1.4 m wide, hands in the centre: the tools\' side stays at 50° (the plate, 0.30 m in, never widens it: P7), the marker\'s middle under 80°, ← Back within 3° of the widened edge; and a main hand swept sideways through the levels stack\'s column never makes the keys jump', async () => {
+	const { yawTo, angleDiff } = await import('../js/zones.js');
+	const { x, frame, hands } = await setup();
+	const d = THREE.MathUtils.radToDeg, L = hands.left, R = hands.right, fan = x.fan, w = x.ui.wrist;
+	L.grip.visible = R.grip.visible = true;
+	const { AREAS } = await import('../js/zones.js');
+	fan._reach = { 1: AREAS.REACH.tools, [-1]: AREAS.REACH.tools }; w._reachM = { 1: AREAS.REACH.keys, [-1]: AREAS.REACH.keys }; // (the headset's measured reaches: in Node the labels have no canvas and measure wider)
+	for (const main of ['right', 'left']) {
+		if (x.mainHand !== main) { x.menuAction({ id: 'mainHand', value: main }); for (let n = 0; n < 72 * 6 && x.handSwitch.busy; n++) frame(); x.ui.closeMenu(); }
+		for (const W of [0.3, 0.8, 1.4]) {
+			x.setPlinth(W, 0.6); x.modes.dollhouse.placeDoors(x.modes.dollhouse.doorEyes, x.modes.dollhouse.doorHeadZ);
+			L.grip.position.set(-0.05, 1.1, -0.4); R.grip.position.set(0.05, 1.1, -0.4); L.ray.position.copy(L.grip.position); R.ray.position.copy(R.grip.position);
+			for (let i = 0; i < 150; i++) frame();
+			const c = x.areas.centre, head = x.headWorld(), tools = main === 'right' ? c.left : c.right, keys = main === 'right' ? c.right : c.left;
+			const at = (o) => Math.abs(d(angleDiff(c.ahead, yawTo(head, o.getWorldPosition(new THREE.Vector3())))));
+			const marker = at(fan.slots.find((s) => s.name === 'marker').home), back = at(w.keys.back.group);
+			const what = `${main} main hand, plinth ${W} m`;
+			assert.ok(Math.abs(Math.abs(d(angleDiff(c.ahead, tools))) - 50) < 0.01, `${what}: the tools' edge at 50° (${d(angleDiff(c.ahead, tools)).toFixed(2)}°)`);
+			assert.ok(fan.mode === 'edge' && marker < 80, `${what}: the marker's middle at ${marker.toFixed(1)}° (under 80°; ${fan.mode}, reach ${fan.reachToCentre(main === 'right' ? 1 : -1)})`);
+			const edge = Math.abs(d(angleDiff(c.ahead, keys)));
+			assert.ok(w.mode === 'edge' && edge <= 55 + 1e-9 && back > edge && back < edge + 7, `${what}: ← Back at ${back.toFixed(1)}° beside an edge of ${edge.toFixed(1)}°`);
+		}
+	}
+	// The keys' no-jump (the ruling before A2's check, kept by §10.8): the main hand swept sideways through the levels stack's
+	// column, at the stack's height, from the centre out and back: the keys never move more than 5 cm in a frame (in the rig).
+	if (x.mainHand !== 'right') { x.menuAction({ id: 'mainHand', value: 'right' }); for (let n = 0; n < 72 * 6 && x.handSwitch.busy; n++) frame(); x.ui.closeMenu(); }
+	x.setPlinth(1.2, 0.9); x.modes.dollhouse.placeDoors(x.modes.dollhouse.doorEyes, x.modes.dollhouse.doorHeadZ);
+	L.grip.position.set(-0.55, 1.2, -0.05); L.ray.position.copy(L.grip.position);
+	const stack = x.rig.worldToLocal(x.modes.dollhouse.doors.keys.get('level0').face.getWorldPosition(new THREE.Vector3()));
+	const put = (px) => { R.grip.position.set(px, stack.y - 0.05, stack.z + 0.05); R.ray.position.copy(R.grip.position); };
+	put(0); for (let i = 0; i < 120; i++) frame();
+	let last = x.rig.worldToLocal(w.group.position.clone()), worst = 0, changes = 0, was = w.mode;
+	for (const dir of [1, -1]) for (let k = 0; k <= 90; k++) { // (0 to 0.9 m sideways and back, 1 cm a frame: 0.72 m/s)
+		put(dir > 0 ? k * 0.01 : (90 - k) * 0.01); frame();
+		const now = x.rig.worldToLocal(w.group.position.clone());
+		if (w.group.visible) worst = Math.max(worst, now.distanceTo(last));
+		if (w.mode !== was) { changes++; was = w.mode; }
+		last.copy(now);
+	}
+	assert.ok(changes >= 2, `the sweep crossed between waiting and riding (${changes} changes)`);
+	assert.ok(worst < 0.05, `the keys never jump: ${(worst * 100).toFixed(1)} cm in a frame at most`);
+});
