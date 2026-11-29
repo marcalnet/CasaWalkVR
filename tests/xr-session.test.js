@@ -2389,7 +2389,10 @@ test('the meter (build 247, C1): a lit 3.1 x 1.9 cm screen in a 3.4 x 2.2 cm bez
 	meter.labels.face(x, 1);
 	const pos = meter.labels.mesh.geometry.attributes.position.array, mid = meter.labels.items[0].at;
 	const ys = [1, 4, 7, 10].map((k) => pos[k]), bottom = Math.min(...ys), height = Math.max(...ys) - bottom;
-	assert.ok(Math.abs(height - 0.2) < 0.02 && bottom - mid.y > 0.08 && bottom - mid.y < 0.12, `20 cm tall (${height.toFixed(3)}), 10 cm over the middle (${(bottom - mid.y).toFixed(3)})`);
+	// (At the scale model at 1:1 the label is some 4.6 m away, past where the 1.0° floor (LABEL_FLOOR_MODEL, fix round 326)
+	// lifts a 20 cm label: it is 20 cm times that lift, and its lift over the line grows with it.)
+	const { labelScale } = await import('../js/laser-meter.js'), lift = labelScale(mid.clone().applyMatrix4(meter.labels.mesh.parent.matrixWorld).distanceTo(x.headWorld()), x.mode, 1);
+	assert.ok(Math.abs(height - 0.2 * lift) < 0.02 && bottom - mid.y > 0.08 * lift && bottom - mid.y < 0.12 * lift, `20 cm tall at 1:1, times the floor's lift ${lift.toFixed(2)} (${height.toFixed(3)}), 10 cm over the middle, likewise (${(bottom - mid.y).toFixed(3)})`);
 	x.tools.putBack();
 	assert.ok(!meter.dashes.visible, 'put back: no dashes');
 	meter.clear();
@@ -3478,7 +3481,7 @@ test('a press held through a loss (S5, I14): the app reads it as let go until re
 });
 
 test('build 326\'s B4: a line measured inside, back at the scale model, has one label, the size of what it measures (1:1 at the model\'s scale, lifted only to the 0.8° floor), never the 2.0° card', async () => {
-	const { LABEL_DEG } = await import('../js/laser-meter.js');
+	const { LABEL_FLOOR_MODEL } = await import('../js/laser-meter.js');
 	const { x, frame, go, hands } = await setup();
 	const meter = x.fan.meter, c = hands.right;
 	go('in'); for (let i = 0; i < 30; i++) frame();
@@ -3497,7 +3500,7 @@ test('build 326\'s B4: a line measured inside, back at the scale model, has one 
 	const corner = (j) => new V(p[j * 3], p[j * 3 + 1], p[j * 3 + 2]).applyMatrix4(g.matrixWorld);
 	const h = corner(3).distanceTo(corner(0)), eye = x.camera.getWorldPosition(new V()), d = corner(0).lerp(corner(2), 0.5).distanceTo(eye);
 	const capDeg = THREE.MathUtils.radToDeg(Math.atan((h * 40 / 80 * 0.72) / d)); // (capitals: the font's cap ratio of 40 px in an 80 px slot)
-	assert.ok(capDeg < LABEL_DEG[0] + 0.2, `at the model its capitals stay near the 0.8° floor, never the 2.0° card (${capDeg.toFixed(2)}°, the card ${(h * 100).toFixed(1)} cm tall at ${d.toFixed(2)} m)`);
+	assert.ok(capDeg < LABEL_FLOOR_MODEL + 0.2, `at the model its capitals stay near the 1.0° floor, never the 2.0° card (${capDeg.toFixed(2)}°, the card ${(h * 100).toFixed(1)} cm tall at ${d.toFixed(2)} m)`);
 });
 
 test('build 326\'s D5: the ghost from the take at 20%, 35% once the magnet arms, each over 0.2 s; gone at once when its tool is back', async () => {

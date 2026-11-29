@@ -78,10 +78,12 @@ const SAME_SURFACE = 0.7; // the two ends' normals' dot product: one surface
 // A label's text, as seen (the Designer's angular cap, after the Tester's C4 review: at the scale model a 20 cm label covered the
 // floor you measured): the user's 20 cm at 1:1, its capitals never under 0.8° from the eyes, and at the scale model never over
 // 2.0°. At the scale model a label starts from its 1:1 size at the model's scale (as its line does), so it stays the size of
-// what it measures and only the 0.8° floor lifts it (build 326's B4: at the full 2.0°, a line measured inside came back to the
-// model with a card a third of the house wide). Inside there is no cap: the user's 5x holds at any distance (about 7 cm of
-// capitals, 4° at 1 m). The lift scales with it. Each frame.
+// what it measures and only a floor lifts it (build 326's B4: at the full 2.0°, a line measured inside came back to the model
+// with a card a third of the house wide). At the scale model that floor is LABEL_FLOOR_MODEL, 1.0° (the Designer and the Lead,
+// fix round 326: 0.8° read too small over the model); inside it stays 0.8°. Inside there is no cap: the user's 5x holds at any
+// distance (about 7 cm of capitals, 4° at 1 m). The lift scales with it. Each frame.
 export const LABEL_DEG = [0.8, 2.0];
+export const LABEL_FLOOR_MODEL = 1.0;
 const LABEL_TEXT_PX = 40; // the text's size in its slot (canvas px of SLOT[1])
 export const DASH = { r: 0.002, on: 0.02, off: 0.02, opacity: 0.5, MAX: 400 }; // the dashed line to the dot (to the eye): 2 mm thick, 2 cm on, 2 cm off (build 247's B5: wider gaps, 1 cm before), half strength
 const BEAM = 0xe5484d, LINE = 0xe07a1f; // red laser; the measured lines in the orange accent
@@ -372,7 +374,7 @@ class LabelLayer {
 		if (this.texture) this.texture.needsUpdate = true;
 	}
 
-	/** Turns every label to you, LABEL_H tall to the eye, its capitals clamped to LABEL_DEG as seen (k: model units per metre). */
+	/** Turns every label to you, LABEL_H tall to the eye, its capitals clamped as seen (labelScale) (k: model units per metre). */
 	face(xr, k) {
 		if (!this.items.length) return;
 		const parent = this.mesh.parent;
@@ -450,15 +452,16 @@ export function surfaceOf(na, nb) {
 /**
  * A label's scale (1: the user's LABEL_H) for a label d metres from the eyes
  * in mode ('dollhouse' | 'walk'): its capitals (LABEL_TEXT_PX of SLOT[1],
- * times the font's cap ratio) never under LABEL_DEG[0] as seen, and at the
- * scale model never over LABEL_DEG[1]. At the scale model it starts from its
+ * times the font's cap ratio) never under LABEL_DEG[0] as seen inside, nor
+ * under LABEL_FLOOR_MODEL at the scale model, where they are never over
+ * LABEL_DEG[1] either. At the scale model it starts from its
  * 1:1 size times the model's scale (`scale`: world metres per model metre),
  * as its line does (build 326's B4).
  */
 export function labelScale(d, mode = 'walk', scale = 1) {
 	const cap = CAP.ui * LABEL_TEXT_PX / SLOT[1] * LABEL_H, t = (deg) => Math.tan(THREE.MathUtils.degToRad(deg)) * Math.max(d, 1e-3);
 	const doll = mode === 'dollhouse';
-	return THREE.MathUtils.clamp(cap * (doll ? scale : 1), t(LABEL_DEG[0]), doll ? t(LABEL_DEG[1]) : Infinity) / cap;
+	return THREE.MathUtils.clamp(cap * (doll ? scale : 1), t(doll ? LABEL_FLOOR_MODEL : LABEL_DEG[0]), doll ? t(LABEL_DEG[1]) : Infinity) / cap;
 }
 
 /**
