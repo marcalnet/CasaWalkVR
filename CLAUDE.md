@@ -36,7 +36,7 @@ js/hand-switch.js the main-hand switch at the scale model: the card, the tools a
 js/xr-walk.js     walk mode: teleport and fade, snap turn, the stick walk (it stops at walls), floor following
 js/xr-ui.js       the one Settings wing (opening on the tab per place, closing, touch and lasers, trigger claims), B / Y held, notes
 js/wings.js       where the wing goes: 0.55 m, 40-50° to the main hand's side, never over the scale model (pure, Node-testable)
-js/wrist-menu.js  the main hand's keys: ← Back (held 1 s) and Settings, always over that hand like the tools over the other (the orb went in build 215)
+js/wrist-menu.js  the main hand's keys: ← Back (held 1 s) and Settings, over that hand or waiting at the centre's edge (also with that hand gone)
 js/keys.js        keys pressed by touch or laser (the main hand's keys, the doors and levels on the plinth), held keys and their ring
 js/xr-menus.js    the wing as data (cells by id; tabs as rows of ids), How to move's words, the pause's tips, what a key or cell does
 js/xr-scene.js    scenery builders: gallery room, plinth, skies, markers
@@ -71,10 +71,11 @@ js/touch.js       touch keys: hover, contact, click, release, front-only (pure, 
 js/hands.js       bare hands drawn from the WebXR joints (translucent capsules, orange fingertip)
 js/gestures.js    bare-hand gestures from the joints: the pinch-and-hold teleport and wrist flick, the quick pinch (closes the wing), the closed hand, the aim ray (pure, Node-testable)
 js/interaction.js the interaction rulebook (docs/INTERACTION_RULES.md) as data and pure functions: freshness (a controller proves it is real), the gate (who owns each hand: tool, card, hand keys, key, fan, model, pause), the invariants (pure, Node-testable)
+js/presence.js   the presence table: whether each element is seen and live, each frame; every pad and hit test reads it, and what an element owns is cancelled when it goes (pure, Node-testable)
 js/interaction-check.js the rulebook's watch (development: ?log, ?rules, ?test): each frame checked against the rules; changes nothing
 js/hand-owner.js  who owns a hand this frame: the ladder (a held tool, the wing, the main hand's keys, a key, the tools, the model) (pure, Node-testable)
-js/zones.js       the areas (left, centre, right; inside, by the body), where the tools and the main hand's keys wait, their line of sight (pure, Node-testable)
-js/dev.js         the development switches in the page address (?test, ?hands, ?stats, ?nomerge, ?nofold, ?sw, ?worker, ?tips, ?log, ?rules, ?record, ?off=), read in one place
+js/zones.js       the areas (left, centre, right): one model for both places (a centre of 50° each side of ahead, places add obstacles), where the tools and the main hand's keys rest (restPlace), ahead inside; K1's question for both groups (HOLD, holdStep) (pure, Node-testable)
+js/dev.js         the development switches in the page address (?test, ?hands, ?stats, ?nomerge, ?nofold, ?sw, ?worker, ?tips, ?log, ?rules, ?record, ?off=, ?tools=, ?centre=), read in one place
 js/dev-log.js     the headset's log card (development: ?log, ?rules)
 js/record.js      recording and replay of the headset's input (development: ?record)
 js/report.js      the report capture (development: ?record, ?rules): a picture, the last minute of input, the rules and the log, as one zip
@@ -86,6 +87,7 @@ js/hotspots.js    teleport hotspots: room middles and doorways, and snapping to 
 js/landing.js     where the teleport lands beside what you can't stand on: a wall's foot, clear floor round furniture (pure, Node-testable)
 js/guide.js       How to move, the wing's first tab: pictures and lines for hands or controllers, the build at its foot
 js/pause.js       every move between places (Enter VR, Walk in, ← Back, leaving), held until the place is ready, and the tips on the way
+js/arrival-title.js the room's name shown in the place after a move (never in photos)
 js/tip-demo.js    the pause's looping hand, showing the tip's move
 js/session-store.js what belongs to this VR session only (the tips, the first tabs): cleared at Enter VR
 js/transient-pointer.js Apple Vision Pro's look-and-pinch: one pinch acts along its ray (isolated)
