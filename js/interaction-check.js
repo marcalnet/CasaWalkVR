@@ -329,7 +329,10 @@ export class InteractionCheck {
 		group.traverseVisible((o) => {
 			if (!o.geometry) return;
 			if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
-			box.union(b.copy(o.geometry.boundingBox).applyMatrix4(m.multiplyMatrices(inv, o.matrixWorld)));
+			b.copy(o.geometry.boundingBox);
+			const dw = o.userData.drawnWidth; // (a label: only its pill is drawn, not the whole plane)
+			if (dw !== undefined) { b.min.x = Math.max(b.min.x, -dw / 2); b.max.x = Math.min(b.max.x, dw / 2); }
+			box.union(b.applyMatrix4(m.multiplyMatrices(inv, o.matrixWorld)));
 		});
 		if (box.isEmpty()) return null;
 		const scale = group.getWorldScale(this._as ??= new THREE.Vector3()).x;

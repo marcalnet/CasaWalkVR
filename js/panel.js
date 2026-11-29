@@ -487,6 +487,7 @@ export class Label {
 		const need = ctx.measureText(this.text).width + 64, w = Math.min(LABEL_W - 8, need);
 		this.fits = need <= LABEL_W - 8;
 		this.width = w / LABEL_W * this.mesh.geometry.parameters.width;
+		this.mesh.userData.drawnWidth = this.width; // (the pill, centred: its plane is wider, transparent beyond it; P9's measuring of a group's drawn edge)
 		roundRect(ctx, (LABEL_W - w) / 2, 6, w, LABEL_H - 12, (LABEL_H - 12) / 2);
 		ctx.fillStyle = LABEL.fill;
 		ctx.fill();
