@@ -38,7 +38,6 @@ import { SIGHT, YIELD, covers, TOOLS, edgeSpot, keepFromEyes, dampTowards } from
 import { isOff } from './dev.js';
 import { REPORT_HOLD } from './dev.js';
 
-export const SKIP_HOLD = 0.5; // Skip (a move card's: build 247's C4) is held this long (s): a passing hand never skips
 export const BACK_HOLD = 1; // ← Back, round, is held this long (s), a ring filling; B and Y too (build 215's C8 and C9)
 export const KEYS = {
 	ABOVE: 0.15, // over the hand (m), as the tools (js/tool-fan.js ABOVE)
@@ -59,7 +58,6 @@ export function keysFor(mode) {
 	return {
 		back: { id: 'back', look: 'outline', icon: 'back', label: '← Back', caption: mode === 'walk' ? 'Scale model' : 'Leave VR', hold: BACK_HOLD },
 		settings: { id: 'settings', look: 'plain', icon: 'settings', label: 'Settings', caption: 'and help' },
-		skip: { id: 'skipTip', look: 'plain', label: 'Skip', hold: SKIP_HOLD }, // (only while a move card waits: js/move-card.js, build 247's C4)
 		report: { id: 'report', look: 'plain', label: 'Report', hold: REPORT_HOLD }, // (development, ?record or ?rules: js/report.js; docs/INTERACTION_RULES.md §16.3b)
 	};
 }
@@ -72,8 +70,7 @@ export class WristMenu {
 		this.group.name = 'hand-keys';
 		this.group.visible = false;
 		this.pad = new KeyPad(xr, 'hand-key', KEYS.TYPE, 'hand keys'); // (the ladder's rung 3, at the gate: js/interaction.js)
-		this.keys = { back: this.pad.add('back', WRIST.key, WRIST.key, { round: true }), settings: this.pad.add('settings', WRIST.key, WRIST.key, { round: true }), skip: this.pad.add('skip', WRIST.key, WRIST.key, { round: true }) };
-		this.keys.skip.group.visible = false; // (shown only while a move card waits)
+		this.keys = { back: this.pad.add('back', WRIST.key, WRIST.key, { round: true }), settings: this.pad.add('settings', WRIST.key, WRIST.key, { round: true }) };
 		if (xr.reportKey) this.keys.report = this.pad.add('report', WRIST.key, WRIST.key, { round: true }); // (development only, with the switch on: js/report.js)
 		for (const k of Object.values(this.keys)) this.group.add(k.group);
 		this.holder = null; // the input entry they float over, while tracked
@@ -95,7 +92,6 @@ export class WristMenu {
 		const outer = this.side === 'right' ? 1 : -1; // (the group faces you: +X is your right)
 		this.keys.back.group.position.set(0, 0, 0);
 		this.keys.settings.group.position.set(outer * KEYS.APART, 0, 0);
-		this.keys.skip.group.position.set(-outer * KEYS.APART, 0, 0); // (Skip mirrors Settings: on the inner side of ← Back)
 		this.keys.report?.group.position.set(0, KEYS.APART, 0); // (8.2 cm above ← Back: §16.3b)
 		this.redraw();
 	}
@@ -167,7 +163,6 @@ export class WristMenu {
 		// Touches and lasers (never their own hand; never a tip on a tool).
 		const { action, hot } = this.pad.update(dt, { active: true, exclude: this.holder, skip: (c) => this.onTool(c), progress: { back: this.backProgress, report: this.xr.reporter?.progress ?? 0 } }); // (the Report key's ring: the thumbsticks' hold too)
 		this.keysHot = hot.size > 0;
-		if (this.flashSkip && this.keys.skip.ring) { this.flashSkip = false; this.keys.skip.ring.flash(0.3); }
 		return { action };
 	}
 
@@ -213,14 +208,6 @@ export class WristMenu {
 		if (!this.sightYield) return false;
 		this.sightClear += dt;
 		return this.sightClear < SIGHT.CLEAR_FOR;
-	}
-
-	/** The Skip key (build 247's C4): shown while a move card waits; its ring flashes once as it appears. */
-	showSkip(on) {
-		const k = this.keys.skip;
-		if (k.group.visible === on) return;
-		k.group.visible = on;
-		if (on) this.flashSkip = true; // (the next frame: its ring is made by the pad's first update)
 	}
 
 	/** B or Y held (js/xr-ui.js): ← Back's ring shows how far (0..1). */

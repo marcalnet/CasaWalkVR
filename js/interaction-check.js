@@ -101,7 +101,6 @@ export class InteractionCheck {
 		if (xr.fan?.group.visible) for (const s of xr.fan.slots) if (!s.held) at(`the ${s.name}`, s.object, false); // (likewise)
 		for (const panel of xr.ui.openPanels()) at('the card', panel.mesh, true);
 		if (xr.mode === 'dollhouse' && xr.modes.dollhouse.doorGroup.visible) for (const k of xr.modes.dollhouse.doors.list) if (k.group.visible) at(`the ${k.slot} key`, k.face, true, 'doors'); // (held to the bands since build 247's C7: about 51° down as placed, placed again past 56°)
-		if (xr.moveCard?.group.visible) at('the move card', xr.moveCard.group, true);
 		return out;
 	}
 

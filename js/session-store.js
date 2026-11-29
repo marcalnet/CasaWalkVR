@@ -7,8 +7,6 @@
 // remembered: js/settings.js, scope 'remembered'.)
 //
 //   tips     the pause's tips seen and learnt (keys 'id:kind': js/pause.js)
-//   tipsOff  a second Skip on a move card: no more tips this session (build 247's C4)
-//   skips    how many move cards were skipped (js/move-card.js)
 //   target   the first-target ring was shown inside
 //   cycle    ?tips: the next tip in turn
 //   tabs     the tab each place's board last showed (the first opening at
@@ -21,8 +19,6 @@ export class SessionStore {
 	/** A fresh session: Enter VR. */
 	start() {
 		this.tips = { seen: new Set(), learnt: new Set() };
-		this.tipsOff = false;
-		this.skips = 0;
 		this.target = false;
 		this.cycle = 0;
 		this.tabs = {};

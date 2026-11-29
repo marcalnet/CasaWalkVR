@@ -143,11 +143,11 @@ const shot = async (name) => {
 		await page.waitForFunction(() => { const x = window.__casawalk?.xr, o = x?.fan?.slots.find((s) => s.held)?.object, w = window.__heldStill ??= { p: null, n: 0 };
 			if (!o) return true; const p = o.getWorldPosition(new (x.rig.position.constructor)()); w.n = w.p && w.p.distanceTo(p) < 3e-4 ? w.n + 1 : 0; w.p = p; return w.n >= 5; }, null, { timeout: 3000, polling: 'raf' }).catch(() => {});
 		// A tip's looping hand (js/tip-demo.js), in the pause or on a move card: held at one moment of its loop for the picture.
-		await page.evaluate(() => { const x = window.__casawalk?.xr; for (const d of [x?.pause?.demo, x?.moveCard?.demo]) { const st = d?.state; if (!st || st.out || d.update !== Object.getPrototypeOf(d).update) continue; st.t = 2; st.fade = 1; d.draw(st); d.update = () => {}; d.steadyHeld = true; } });
+		await page.evaluate(() => { const x = window.__casawalk?.xr; for (const d of [x?.pause?.demo]) { const st = d?.state; if (!st || st.out || d.update !== Object.getPrototypeOf(d).update) continue; st.t = 2; st.fade = 1; d.draw(st); d.update = () => {}; d.steadyHeld = true; } });
 		await frames(3);
 	}
 	await page.screenshot({ path: path.join(out, `xr-${String(++step).padStart(2, '0')}-${name}.png`) });
-	if (STEADY) await page.evaluate(() => { const x = window.__casawalk?.xr; for (const d of [x?.pause?.demo, x?.moveCard?.demo]) if (d?.steadyHeld) { delete d.update; delete d.steadyHeld; } });
+	if (STEADY) await page.evaluate(() => { const x = window.__casawalk?.xr; for (const d of [x?.pause?.demo]) if (d?.steadyHeld) { delete d.update; delete d.steadyHeld; } });
 	if (STEADY) geometriesAt[name] = await page.evaluate(() => window.__casawalk?.renderer.info.memory.geometries ?? null).catch(() => null);
 };
 const THREE_deg = (r) => r * 180 / Math.PI;
@@ -1997,11 +1997,11 @@ check('back from walking: eyes at 1.89 m again, gallery shown, lasers on', Math.
 	check('the street camera is taken (the meter goes back); its viewfinder shows the view through the lens', cam.tool === 'camera' && cam.meterBack && cam.frames > 0 && cam.fov === 53.1, JSON.stringify(cam));
 	await shot('camera-held');
 	check('no instruction tag on the camera for now (build 247\'s B1)', await page.evaluate(() => !window.__casawalk.xr.fan.camera.object.getObjectByName('camera-tag')));
-	// Build 247's C2: held in use mode the camera switches on and glows: a halo behind it and a rim (two meshes, no children:
-	// two draw calls an eye), its surface tinted, never in photos.
+	// Held in use mode the camera switches on, and nothing glows (build 326's B6: the halo, rim and tint went, the user read the
+	// orange as a glitch; the camera's screen and its red frame say it is on).
 	{
-		const glow = await page.evaluate(() => { const x = window.__casawalk.xr, g = x.glow.glows.get(x.fan.camera); return { mode: x.tools.held?.mode, rim: !!g?.mesh?.visible, halo: !!g?.halo?.visible, k: +(g?.mesh?.material.uniforms.strength.value ?? 0).toFixed(2), photo: x.photoHidden.has(g?.mesh) && x.photoHidden.has(g?.halo), meshes: [g?.mesh, g?.halo].filter((m) => m?.isMesh && m.children.length === 0).length, tint: +(g?.tinted[0]?.emissive.r ?? 0).toFixed(3), screen: x.fan.camera.screen.material.color.getHex() === 0xffffff && !!x.fan.camera.screen.material.map }; });
-		check('held in use mode, the camera switches on (its screen shows the view) and glows: halo, rim (55-85%) and tint; two meshes, never in photos (build 247, C2)', glow.mode === 'use' && glow.rim && glow.halo && glow.k >= 0.5 && glow.photo && glow.meshes === 2 && glow.tint > 0 && glow.screen, JSON.stringify(glow));
+		const glow = await page.evaluate(() => { const x = window.__casawalk.xr; let n = 0; x.scene.traverse((o) => { if (/^tool-(glow|halo)$/.test(o.name)) n++; }); return { mode: x.tools.held?.mode, on: x.fan.camera.on, glowing: n, screen: x.fan.camera.screen.material.color.getHex() === 0xffffff && !!x.fan.camera.screen.material.map }; });
+		check('held in use mode, the camera switches on (its screen shows the view), with no glow, halo or tint (build 326, B6)', glow.mode === 'use' && glow.on && glow.screen && glow.glowing === 0, JSON.stringify(glow));
 	}
 	// The shutter: a 3:2 photo from the lens, kept for the page. (Called directly: from inside the
 	// emulator's XR frame, saving to IndexedDB stalls in headless Chromium.)
@@ -2056,12 +2056,11 @@ check('back from walking: eyes at 1.89 m again, gallery shown, lasers on', Math.
 	await settled(); await frames(4);
 	const after = await page.evaluate(() => { const x = window.__casawalk.xr; return { fx: !!x.layerFx, dark: x.veil.amount('layer'), learnt: x.pause.record.tips.learnt.has('teleport:controllers'), seen: x.pause.record.tips.seen.has('teleport:controllers'), target: x.pause.target.visible }; });
 	check('a pull skips it (seen, not learnt); the room fades in, the first-target ring ahead', !after.fx && after.dark === 0 && !after.learnt && after.seen && after.target, JSON.stringify(after));
-	// Build 247's C4: the tip not done comes into the room as a move card, 1.4 m ahead, 15° below the eyes; the Skip key over the main hand.
+	// Build 326's D1 (the user's option 1): the tip not done is over with its pause: nothing of it comes into the lit room (no card,
+	// no demonstration hand, no arc), and there is no Skip key over the main hand.
 	await frames(6);
-	const mc = await page.evaluate(() => { const x = window.__casawalk.xr, c = x.moveCard, V = x.rig.position.constructor, head = x.headWorld(), at = c.group.getWorldPosition(new V()), to = at.clone().sub(head);
-		return { waiting: c.waiting, tip: c.card?.tip.id ?? null, place: c.card?.place ?? null, dist: +to.length().toFixed(2), below: +(Math.atan2(-to.y, Math.hypot(to.x, to.z)) * 180 / Math.PI).toFixed(1), skip: x.ui.wrist.keys.skip.group.visible, photo: x.photoHidden.has(c.group) }; });
-	check('the teleport tip not done waits inside as a move card (1.4 m ahead, 15° below the eyes), with Skip over the main hand (build 247, C4)', mc.waiting && mc.tip === 'teleport' && mc.place === 'inside' && Math.abs(mc.dist - 1.4) < 0.02 && Math.abs(mc.below - 15) < 1 && mc.skip && mc.photo, JSON.stringify(mc));
-	await shot('move-card');
+	const mc = await page.evaluate(() => { const x = window.__casawalk.xr, P = x.pause; return { card: x.moveCard !== undefined, group: P.group.visible, arc: P.arc.visible, demo: P.demo.playing, skip: 'skip' in x.ui.wrist.keys }; });
+	check('the teleport tip not done: nothing of it in the lit room, no Skip over the main hand (build 326, D1)', !mc.card && !mc.group && !mc.arc && !mc.demo && !mc.skip, JSON.stringify(mc));
 	await page.evaluate(() => { const x = window.__casawalk.xr; x.pause.tipsOn = false; x.menuAction('back'); }); await settled(); await frames(6);
 	await restRight(); await restLeft(); await lookDown(); await frames(4);
 }

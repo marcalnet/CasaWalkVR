@@ -220,7 +220,6 @@ js/hold.js        holding a tool: dock and use modes, the magnet home, how each 
 js/tool-models.js the tools' models
 js/street-camera.js the street camera: shutter, viewfinder, its 24 mm lens, the print
 js/framing-guide.js the camera's red frame where the photo's edges fall
-js/tool-glow.js    a held tool glows while in use
 js/laser-meter.js the laser meter: beam, dot, live reading, lines with labels
 js/measure.js     measuring: lines, labels, snapping, undo (no DOM)
 js/marker-tool.js the marker: strokes, one ink, undo
@@ -232,7 +231,6 @@ js/hotspots.js    teleport hotspots (room middles, doorways)
 js/guide.js       the guide beside the menu
 js/pause.js       every move between places (Enter VR, Walk in, Back, leaving VR) and the short tips on the way
 js/tip-demo.js    the looping hand of the pause's tips
-js/move-card.js   a tip not done in the pause waits in the place as a move card, with Skip over the main hand
 js/transient-pointer.js Apple Vision Pro's look-and-pinch (untested on a headset)
 js/hand-model.js  the hand model (the WebXR generic hand, restyled)
 js/hand-poses.js  preset hand poses for the pause's looping hand

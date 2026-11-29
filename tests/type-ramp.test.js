@@ -132,7 +132,11 @@ test('a measured line\'s label: the user\'s 20 cm at 1:1, its capitals never und
 	assert.deepEqual(LABEL_DEG, [0.8, 2.0]);
 	const capAt = (d, m) => CAP.ui * 40 / SLOT[1] * METER_LABEL_H * labelScale(d, m), deg = (d, m) => THREE.MathUtils.radToDeg(Math.atan(capAt(d, m) / d));
 	for (const d of [0.3, 0.8, 1.5, 2, 3, 5, 9, 20]) assert.ok(deg(d, 'dollhouse') >= 0.8 - 1e-9 && deg(d, 'dollhouse') <= 2.0 + 1e-9, `the scale model, ${d} m: ${deg(d, 'dollhouse').toFixed(2)}°`);
-	assert.ok(Math.abs(capAt(0.8, 'dollhouse') - 0.028) < 0.001, `at the scale model, 0.8 m: ${(capAt(0.8, 'dollhouse') * 100).toFixed(1)} cm of capitals`);
+	assert.ok(Math.abs(capAt(0.8, 'dollhouse') - 0.028) < 0.001, `at 1:1 at the scale model's place, 0.8 m: ${(capAt(0.8, 'dollhouse') * 100).toFixed(1)} cm of capitals (the 2.0° ceiling)`);
+	// Build 326's B4: at the scale model a label starts from its 1:1 size at the model's scale, like its line; only the floor lifts it.
+	const capModel = (d, scale) => CAP.ui * 40 / SLOT[1] * METER_LABEL_H * labelScale(d, 'dollhouse', scale), degModel = (d, scale) => THREE.MathUtils.radToDeg(Math.atan(capModel(d, scale) / d));
+	for (const scale of [1 / 50, 1 / 20, 1 / 10]) assert.ok(Math.abs(degModel(0.8, scale) - 0.8) < 1e-9, `the model at 1:${Math.round(1 / scale)}, 0.8 m: lifted to the 0.8° floor (${(capModel(0.8, scale) * 1000).toFixed(1)} mm), never the 2.0° card`);
+	assert.ok(Math.abs(capModel(0.8, 1 / 4) - 0.072 / 4) < 1e-9, 'a big model (1:4): its own scale, between the floor and the ceiling');
 	for (const d of [0.5, 1, 1.5, 2, 5]) assert.equal(labelScale(d, 'walk'), 1, `inside, ${d} m: the user's size, no cap`);
 	assert.ok(Math.abs(capAt(1, 'walk') - 0.072) < 1e-6 && deg(1, 'walk') > 4 && deg(1, 'walk') < 4.2, `inside at 1 m: 7.2 cm, ${deg(1, 'walk').toFixed(1)}°`);
 	for (const d of [9, 20]) assert.ok(labelScale(d, 'walk') > 1 && Math.abs(deg(d, 'walk') - 0.8) < 1e-9, `inside, ${d} m: grown to the 0.8° floor`);

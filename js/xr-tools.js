@@ -119,7 +119,7 @@ export class ToolSystem {
 		const was = h.mode;
 		if (tool.object && h.placed) h.mode = dock ? nextMode(h.mode, tool.object.getWorldPosition(this._at ??= new THREE.Vector3()).distanceTo(dock)) : 'use'; // (no fan shown: no dock)
 		if (h.mode !== was) {
-			if (h.mode === 'use') { // (the tool switches on and glows, js/tool-glow.js: one soft tick, and a light tick in a controller's hand: build-215 asks C10 §5)
+			if (h.mode === 'use') { // (the tool switches on, no glow (build 326's B6): one soft tick, and a light tick in a controller's hand: build-215 asks C10 §5)
 				if (this.xr.soundLevel !== 'off') this.xr.sound.play('tick', 0.35);
 				if (c.isController) this.xr.haptics.play(c, 'tick');
 			}

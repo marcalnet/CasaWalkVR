@@ -33,9 +33,10 @@
 // once the place is also ready. Doing the tip's move ends it from 0.8 s (it is
 // learnt); any other press only from 2.0 s, so a hand already moving can't
 // skip it unseen. Nothing waits in the dark (build 247's C4: ?tipwait and its
-// Skip tips key went): a tip whose move wasn't done comes into the place as a
-// move card (js/move-card.js) and waits there. The turn can be done in the
-// pause: a flick swings the void 45°, and it is learnt.
+// Skip tips key went), and nothing comes into the lit place either (build
+// 326's D1, the user's option 1: the move cards of C4 went): a tip is over
+// with its pause, learnt or not. The turn can be done in the pause: a flick
+// swings the void 45°, and it is learnt.
 //
 // A tip is learnt once you have done its action (anywhere: note()); each
 // shows at most once a session, learnt or not; each Enter VR starts fresh
@@ -214,7 +215,6 @@ export class Pause {
 	 */
 	note(event) {
 		this.record.tips.learnt.add(tipKey(event, this.kind()));
-		this.xr.moveCard?.done(event); // (a move card waiting for it: done)
 		if (event === 'teleport') this.target.visible = false;
 		const p = this.fx?.pause;
 		if (p?.tip?.id === event && p.t >= PAUSE.LEARN_AFTER && !p.ending) this.endTip(true);
@@ -253,7 +253,6 @@ export class Pause {
 		const xr = this.xr;
 		if (this.fx || !xr.session) return;
 		xr.ui.closeAll();
-		xr.moveCard?.stop(); // (a waiting move card belongs to the place you leave)
 		if (dir !== 'out' && xr.soundLevel !== 'off') xr.sound.play(dir === 'in' ? 'dive' : 'surface');
 		if (dir === 'in') this.note('walkin');
 		this.fx = { dir, go, t: 0, done: false };
@@ -374,7 +373,7 @@ export class Pause {
 	/** Chooses the pause's tip for the input in hand, and shows it in front of the head. Returns true if one shows. */
 	chooseTip(p) {
 		const xr = this.xr, kind = this.kind(), transition = p.transition;
-		const tip = this.tipsOn && !this.record.tipsOff ? nextTip(transition, this.record, kind, { all: DEV.tips }) : null;
+		const tip = this.tipsOn ? nextTip(transition, this.record, kind, { all: DEV.tips }) : null;
 		Object.assign(p, { tip, kind });
 		if (tip) {
 			this.record.tips.seen.add(tipKey(tip.id, kind));
@@ -505,8 +504,7 @@ export class Pause {
 		f.t = 0;
 		this.group.visible = this.floor.visible = this.arc.visible = false;
 		this.demo.stop();
-		// A tip whose move wasn't done waits in the place as a move card (build 247's C4).
-		if (p.tip && !this.record.tips.learnt.has(tipKey(p.tip.id, p.kind)) && !this.record.tipsOff) this.xr.moveCard?.start(p.tip, p.kind);
+		// (A tip ends with the pause: none comes into the lit place, build 326's D1, the user's option 1; the move cards of build 247's C4 went.)
 		if (f.dir === 'enter') f.dir = 'in'; // (the same fade in as stepping inside)
 		else if (p.transition === 'in' && !p.tip) this.showArrival(this.xr.roomHere() || 'Inside'); // (no tip left: the room's name, 1.5 s)
 	}
@@ -652,7 +650,7 @@ export class Pause {
 	runTarget(dt) {
 		const xr = this.xr, t = this.target;
 		if (xr.mode !== 'walk') { t.visible = false; return; }
-		if (!this.record.target && !this.fx && this.tipsOn && !this.record.tipsOff) {
+		if (!this.record.target && !this.fx && this.tipsOn) {
 			this.record.target = true;
 			if (!this.record.tips.learnt.has(tipKey('teleport', 'hands')) && !this.record.tips.learnt.has(tipKey('teleport', 'controllers'))) {
 				t.position.copy(findTarget(xr));

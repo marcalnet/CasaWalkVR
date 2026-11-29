@@ -55,7 +55,7 @@ Written for a right main hand; with Main hand: Left, everything mirrors.
 |---|---|---|---|
 | **Left** (the tool hand's side) | The tools | The tools rest over the left hand. The main hand may come near, select (the tool spins), take and put back | Nothing covers the tools. The main hand's keys never come here |
 | **Centre** | The scale model (at the plinth) or the view ahead (inside) | Aiming at the model or a room, grabbing the model, pointing, the teleport arc. The tools wait at the centre's left edge when the left hand is here | Keys and cards never cover the model. No tool rests in front of it |
-| **Right** (the main hand's side) | The main hand's keys (← Back, Settings, Skip) and the Settings card | Touching or pointing at those keys and the card | The tools never rest here (but under the reach lock: I5) |
+| **Right** (the main hand's side) | The main hand's keys (← Back, Settings) and the Settings card | Touching or pointing at those keys and the card | The tools never rest here (but under the reach lock: I5) |
 
 How a hand's area is decided:
 
@@ -88,11 +88,10 @@ How a hand's area is decided:
 | Thing | Distance | Shell |
 |---|---|---|
 | The tools resting over the left hand, or waiting at the centre's edge | 0.40–0.60 m (pushed out to at least 0.30 m) | Touch |
-| The main hand's keys (← Back, Settings, Skip) | Over the main hand, about 0.40–0.60 m | Touch |
+| The main hand's keys (← Back, Settings) | Over the main hand, about 0.40–0.60 m | Touch |
 | The Settings card, bare hands | 0.55 m | Touch |
 | The Settings card, controllers | 0.65 m | Touch, past fingertip reach: it works by laser and by a controller's tip (as it does) |
 | The door and level keys on the plinth | About 0.64–0.75 m (Walk in → 0.64 m, 51° below the eyes, in the middle; the levels outside the off hand's line; build 247's C7–C7c; leaning in, they rise just enough that no key goes into the plinth). The level keys never in the line from a hand to the house; Walk in → may be, as its dot shows | Touch, past fingertip reach: they also take the laser |
-| A waiting tip at the plinth (the move card) | About 0.55 m, on the plinth's front edge | Touch (nothing on it to press: Skip is on the hand) |
 | A waiting tip inside, and the tip in the pause | 1.4 m | Laser (read only) |
 | The photo print over the camera | About 0.45 m | Touch (read only) |
 | The room's name on arrival | 1.5 m | Laser (read only) |
@@ -116,7 +115,6 @@ The handbook's caution about 0.5–0.8 m (too far to touch comfortably, near for
 | **The floor ahead** | The teleport | Aiming and jumping | A jump onto a place you can't stand |
 | **A wall or door within a fingertip** | The portal | A circle opens where you touch it. It never owns the hand: the other hand, or the same hand's pinch, can still aim and jump | Blocking a teleport. Becoming a key |
 | **A doorway** (standing in one) | No one special | Everything as usual | The stick walk passing through a wall beside the doorway |
-| **Waiting cards** (a tip waiting for its move) | That card | Reading. Skip is on the main hand's keys | Blocking anything else |
 
 ### 2.6 Phases: the times when the rules change
 
@@ -141,7 +139,7 @@ At every moment each hand (or controller) is in exactly **one** state. It can on
 | **Selecting** | Near a resting tool: that tool spins. A grip now would take it |
 | **Holding** | Holding a tool, in one of two modes: **dock** (by the other tools: the trigger does nothing) or **use** (away from them: the tool is on) |
 | **Using** | Holding a tool in use mode with the trigger or pinch down: a stroke, a measurement, the shutter |
-| **Touching** | A fingertip or tip on a key: hovering, in contact, pressed, or holding (← Back's 1 s hold, Skip's 0.5 s hold) |
+| **Touching** | A fingertip or tip on a key: hovering, in contact, pressed, or holding (← Back's 1 s hold) |
 | **Pointing** | The laser on a key, card, door or room |
 | **Aiming** | The teleport arc is out (pinch held, or trigger held on the floor) |
 | **Grabbing** | Holding the scale model to turn it |
@@ -241,7 +239,7 @@ A watchdog is a time limit on a state that should be short. If the state outlast
 
 | State | Normal length | Forced back after |
 |---|---|---|
-| A key in contact without completing its press | under 0.5 s | 3 s (Back's 1 s hold and Skip's 0.5 s hold fit easily) |
+| A key in contact without completing its press | under 0.5 s | 3 s (Back's 1 s hold fits easily) |
 | The teleport arc out | a few seconds | 20 s: the arc goes, nothing jumps |
 | Grabbing the model | seconds | 60 s, and only while that hand isn't tracked moving |
 | A tool's magnet glide home | 0.25 s | 1 s: it lands at home |
@@ -296,7 +294,7 @@ The states and their paths are exact. The measurements that feed them are genero
 | Leave the home (← Back) | Hold ← Back 1 s |
 | Leave VR | Hold B or Y 1 s, or ← Back held at the scale model |
 | Switch the main hand | The Settings cell, then a 4 s move you watch |
-| Skip a waiting tip | Hold Skip 0.5 s |
+| Skip a tip | Skip in the dark pause (build 326's D1: tips live in the pause only, no card waits in the place) |
 | Undo / clear (controllers) | A: undo; A held: clear all |
 
 The one automatic clearing is the doodles drawn at the scale model, which fade after 10 s. That was the user's decision, and it is honest because you see them fade.
@@ -561,7 +559,7 @@ All times are seconds; all lengths metres. Most exist today; new ones are marked
 | The fist guard | A pinch within 15 cm of a waiting tool aims after 0.15 s more (0.25 s held in all); dropped, no arc, if three fingertips come under 4.5 cm (or a closed hand) first | `hand-owner.js` `fistGuard`, `GUARD` (the Designer, 28 Nov) |
 | Tap | Within 0.4 s | `gestures.js` |
 | Early press (new) | A press up to 0.1 s before its state allows it is held, not lost | — |
-| Holds | ← Back 1.0 s; Skip 0.5 s; B / Y 1.0 s | `keys.js`, `xr-ui.js` |
+| Holds | ← Back 1.0 s; B / Y 1.0 s | `keys.js`, `xr-ui.js` |
 | Watchdogs (new) | Section 7 | — |
 
 **Seconds, not frames.** Every behaviour threshold is in seconds. There is one deliberate exception: the "ready" test before a place fades in (10 steady frames) measures frame timing itself. Any other frame-count rule found in the code is converted, and a Node test scans for them.

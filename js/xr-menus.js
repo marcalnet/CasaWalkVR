@@ -108,13 +108,13 @@ export const GUIDES = {
  * Shown in this order, per transition, each at most once a session.
  */
 export const TIPS = {
-	enter: [{ id: 'walkin', hands: 'Pinch a room, let go: walk in', controllers: 'Trigger on a room: walk in', demo: 'door', waits: 'plinth' }],
+	enter: [{ id: 'walkin', hands: 'Pinch a room, let go: walk in', controllers: 'Trigger on a room: walk in', demo: 'door' }],
 	in: [
-		{ id: 'teleport', hands: 'Pinch, aim, let go to jump', controllers: 'Hold the trigger, aim, let go', demo: 'pinch', practise: true, waits: 'pause' },
-		{ id: 'turn', hands: 'Pinch, flick your wrist: turn', controllers: 'Flick the right stick to turn', demo: 'flick', waits: 'pause' },
-		{ id: 'portal', hands: 'Touch a wall: see through', controllers: 'Touch a wall: see through', demo: 'touch', waits: 'inside' },
+		{ id: 'teleport', hands: 'Pinch, aim, let go to jump', controllers: 'Hold the trigger, aim, let go', demo: 'pinch', practise: true },
+		{ id: 'turn', hands: 'Pinch, flick your wrist: turn', controllers: 'Flick the right stick to turn', demo: 'flick' },
+		{ id: 'portal', hands: 'Touch a wall: see through', controllers: 'Touch a wall: see through', demo: 'touch' },
 	],
-	back: [{ id: 'grab', hands: 'Grab the model to turn it', controllers: 'Grip the model to turn it', demo: 'grab', waits: 'plinth' }],
+	back: [{ id: 'grab', hands: 'Grab the model to turn it', controllers: 'Grip the model to turn it', demo: 'grab' }],
 };
 
 // The close line, in the wing's header (there is no Close key: build 120, M1; js/xr-ui.js sets it on opening): the colon form
@@ -189,7 +189,6 @@ export function menuAction(xr, target) {
 			else xr.goLayer('out', () => xr.end()); // from the scale model, Back leaves VR (the wrist menu's, opened on purpose: one press)
 			break;
 		case 'settings': ui.toggleBoard(); break;
-		case 'skipTip': xr.moveCard?.skip(); break; // (the Skip key over the main hand: a waiting move card, build 247's C4)
 		case 'report': xr.reporter?.request(target.by ? [target.by] : []); break; // (development: the Report key, held 1 s; js/report.js)
 		case 'mainHand': { // (at the scale model, the slow switch: js/hand-switch.js, build 247's B10; none while one is on its way)
 			const main = SETTINGS.mainHand.options.includes(value) ? value : xr.mainHand === 'left' ? 'right' : 'left';

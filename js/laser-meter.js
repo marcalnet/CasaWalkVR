@@ -77,8 +77,10 @@ const LABEL_PROBE = 0.5;
 const SAME_SURFACE = 0.7; // the two ends' normals' dot product: one surface
 // A label's text, as seen (the Designer's angular cap, after the Tester's C4 review: at the scale model a 20 cm label covered the
 // floor you measured): the user's 20 cm at 1:1, its capitals never under 0.8° from the eyes, and at the scale model never over
-// 2.0° (about 2.8 cm of capitals at 0.8 m). Inside there is no cap: the user's 5x holds at any distance (about 7 cm of capitals,
-// 4° at 1 m). The lift scales with it. Each frame.
+// 2.0°. At the scale model a label starts from its 1:1 size at the model's scale (as its line does), so it stays the size of
+// what it measures and only the 0.8° floor lifts it (build 326's B4: at the full 2.0°, a line measured inside came back to the
+// model with a card a third of the house wide). Inside there is no cap: the user's 5x holds at any distance (about 7 cm of
+// capitals, 4° at 1 m). The lift scales with it. Each frame.
 export const LABEL_DEG = [0.8, 2.0];
 const LABEL_TEXT_PX = 40; // the text's size in its slot (canvas px of SLOT[1])
 export const DASH = { r: 0.002, on: 0.02, off: 0.02, opacity: 0.5, MAX: 400 }; // the dashed line to the dot (to the eye): 2 mm thick, 2 cm on, 2 cm off (build 247's B5: wider gaps, 1 cm before), half strength
@@ -358,7 +360,7 @@ class LabelLayer {
 			if (ctx) {
 				ctx.fillStyle = '#ffffff'; // (opaque: build 215's C4)
 				ctx.beginPath(); ctx.roundRect(x + 4, y + 4, sw - 8, sh - 8, 24); ctx.fill();
-				ctx.strokeStyle = COLOURS.primary; ctx.lineWidth = 4; ctx.stroke();
+				ctx.strokeStyle = COLOURS.edge; ctx.lineWidth = 4; ctx.stroke(); // (a neutral edge, as every label's: build 326's B6)
 				ctx.fillStyle = COLOURS.text; ctx.font = `700 ${LABEL_TEXT_PX}px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
 				ctx.fillText(it.text, x + sw / 2, y + sh / 2 + 2);
 			}
@@ -387,7 +389,7 @@ class LabelLayer {
 		const fresh = this.items.findIndex((it) => it.n && it.mark?.clear === undefined); // (a new label first; else each in turn)
 		const probe = fresh >= 0 ? fresh : (this.probeAt = ((this.probeAt ?? -1) + 1) % this.items.length);
 		this.items.forEach((it, i) => {
-			const c = it.at, s = labelScale(at.copy(c).applyMatrix4(parent.matrixWorld).distanceTo(eye), xr.mode);
+			const c = it.at, s = labelScale(at.copy(c).applyMatrix4(parent.matrixWorld).distanceTo(eye), xr.mode, 1 / k);
 			const h = LABEL_H * s * k, w = h * SLOT[0] / SLOT[1], lift = LABEL_LIFT * s * k;
 			if (it.n) {
 				off.copy(it.n).multiplyScalar(labelOffset(it.n, r, u, w, h, lift)); // (no corner behind its own surface's plane)
@@ -449,11 +451,14 @@ export function surfaceOf(na, nb) {
  * A label's scale (1: the user's LABEL_H) for a label d metres from the eyes
  * in mode ('dollhouse' | 'walk'): its capitals (LABEL_TEXT_PX of SLOT[1],
  * times the font's cap ratio) never under LABEL_DEG[0] as seen, and at the
- * scale model never over LABEL_DEG[1].
+ * scale model never over LABEL_DEG[1]. At the scale model it starts from its
+ * 1:1 size times the model's scale (`scale`: world metres per model metre),
+ * as its line does (build 326's B4).
  */
-export function labelScale(d, mode = 'walk') {
+export function labelScale(d, mode = 'walk', scale = 1) {
 	const cap = CAP.ui * LABEL_TEXT_PX / SLOT[1] * LABEL_H, t = (deg) => Math.tan(THREE.MathUtils.degToRad(deg)) * Math.max(d, 1e-3);
-	return THREE.MathUtils.clamp(cap, t(LABEL_DEG[0]), mode === 'dollhouse' ? t(LABEL_DEG[1]) : Infinity) / cap;
+	const doll = mode === 'dollhouse';
+	return THREE.MathUtils.clamp(cap * (doll ? scale : 1), t(LABEL_DEG[0]), doll ? t(LABEL_DEG[1]) : Infinity) / cap;
 }
 
 /**

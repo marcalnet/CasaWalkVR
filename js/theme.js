@@ -42,7 +42,7 @@ export const VOID = { color: 0x000000, line: 0xffffff };
 export const RADIUS = { panel: 36, cell: 20, card: 48, badge: 14 };
 
 /** Floating labels (a room's name above the landing marker). */
-export const LABEL = { fill: 'rgba(255,255,255,0.94)', edge: BADGE.orb.fill, text: COLOURS.text, weight: 600 };
+export const LABEL = { fill: 'rgba(255,255,255,0.94)', edge: COLOURS.edge, text: COLOURS.text, weight: 600 }; // (a neutral edge: orange means "press this", and a label isn't pressed: build 326's B6)
 
 /**
  * The scale plate on the plinth: the ratio is drawn by code on top of the

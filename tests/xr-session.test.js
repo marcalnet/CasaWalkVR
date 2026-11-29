@@ -183,7 +183,6 @@ test('the main hand\'s keys (build 215, C8): ← Back (round, held 1 s) and Sett
 	const doll = keysFor('dollhouse'), inside = keysFor('walk');
 	assert.deepEqual(Object.fromEntries(Object.entries(doll).map(([k, v]) => [k, [v.id, v.look, v.label, v.caption ?? '', v.hold ?? 0]])), {
 		back: ['back', 'outline', '\u2190 Back', 'Leave VR', BACK_HOLD], settings: ['settings', 'plain', 'Settings', 'and help', 0],
-		skip: ['skipTip', 'plain', 'Skip', '', 0.5], // (only while a move card waits: build 247's C4)
 		report: ['report', 'plain', 'Report', '', 1], // (development only, with ?record or ?rules: §16.3b)
 	});
 	assert.equal(BACK_HOLD, 1);
@@ -854,7 +853,7 @@ test('the pause: a tool held into it keeps its own trigger; that press never als
 	x.tools.putBack();
 });
 
-test('the simpler tools (the user\'s decision, 27 Nov 2026; build-215 asks C10): no options row and no stick stepping; one 24 mm lens (build 247\'s B2; 28 mm before), one dark grey ink; no ring on a tool: in use mode the tool switches on and glows (the camera\'s screen, the meter\'s beam, the marker\'s aim dot), with a tick', async () => {
+test('the simpler tools (the user\'s decision, 27 Nov 2026; build-215 asks C10): no options row and no stick stepping; one 24 mm lens (build 247\'s B2; 28 mm before), one dark grey ink; no ring on a tool: in use mode the tool switches on (the camera\'s screen, the meter\'s beam, the marker\'s aim dot), with a tick, and no glow (build 326\'s B6)', async () => {
 	const { x, frame, press, hands } = await setup();
 	const cam = x.fan.camera, meter = x.fan.meter, marker = x.fan.marker, fan = x.fan;
 	hands.right.grip.visible = hands.left.grip.visible = true;
@@ -873,11 +872,10 @@ test('the simpler tools (the user\'s decision, 27 Nov 2026; build-215 asks C10):
 	assert.equal(x.tools.held.mode, 'dock');
 	const { COLOURS } = await import('../js/theme.js');
 	assert.ok(!cam.screen.material.map && '#' + cam.screen.material.color.getHexString() === COLOURS.text.toLowerCase() && !cam.guide.group.visible, 'in the dock: the screen dark, no red frame');
-	assert.ok(!x.glow.glows.get(cam).mesh.visible, 'no glow in the dock');
 	assert.deepEqual(x.tools.buttons(), ['trigger', 'a'], 'the held tool\'s buttons: the trigger and A');
 	press('right', 'stick'); frame(); press('right', 'stick', false); frame();
 	assert.ok(Math.abs(cam.view.fov - lensFov(LENS)) < 1e-9, 'the stick press changes nothing');
-	// Away from the others: use mode, on: the tick and a haptic tick, the screen shows the view, the frame is out, it glows.
+	// Away from the others: use mode, on: the tick and a haptic tick, the screen shows the view, the frame is out (no glow: build 326's B6).
 	const played = [], felt = [];
 	const play = x.sound.play.bind(x.sound), feel = x.haptics.play.bind(x.haptics);
 	x.sound.play = (n, ...a) => { played.push(n); return play(n, ...a); }; x.haptics.play = (k, n) => { felt.push(n); return feel(k, n); };
@@ -886,23 +884,15 @@ test('the simpler tools (the user\'s decision, 27 Nov 2026; build-215 asks C10):
 	assert.ok(played.includes('tick') && felt.includes('tick'), `entering use mode: a tick and a haptic tick (${played}, ${felt})`);
 	for (let i = 0; i < 30; i++) frame();
 	assert.ok(cam.on && cam.guide.group.visible && (!cam.target || cam.screen.material.color.getHex() === 0xffffff), 'on: the frame out, the screen showing the view (in a browser: its picture; Node has no render target)');
-	const glow = x.glow.glows.get(cam);
-	assert.ok(glow.mesh.visible && glow.mesh.material.uniforms.strength.value >= 0.55 - 1e-6 && glow.mesh.material.blending === THREE.NormalBlending && glow.mesh.material.side === THREE.BackSide && !glow.mesh.material.depthWrite && x.photoHidden.has(glow.mesh), 'it glows: a back-face rim, normal blending (build 247\'s C2: additive vanished on white), no depth write, never in photos');
-	{ // (build 247's C2: the halo behind it, turned to you, 1.6x its longest side; its own surface tinted orange; never in photos)
-		const { GLOW } = await import('../js/tool-glow.js');
-		const h = glow.halo, eye = x.headWorld(), at = cam.object.localToWorld(glow.centre.clone());
-		assert.ok(h.visible && x.photoHidden.has(h) && h.material.depthTest && h.material.blending === THREE.NormalBlending, 'the halo: shown, depth tested, normal blending, never in photos');
-		assert.ok(h.position.distanceTo(eye) > at.distanceTo(eye), 'behind the tool, as seen');
-		assert.ok(Math.abs(h.scale.x - glow.across) < 1e-6 && glow.across > 0.15 && glow.across < 0.23, `about 19 cm across for the camera (${(glow.across * 100).toFixed(1)} cm)`);
-		assert.ok(glow.tinted.length > 0 && glow.tinted.every((m) => m.emissive.r > 0), 'its own surface tinted');
-		const other = x.fan.meter.object.getObjectByProperty('isMesh', true);
-		assert.ok(!glow.tinted.includes(other.material) && other.material.emissive?.r === 0, 'the other tools never tinted');
-		assert.ok(GLOW.WIDTH.camera === 0.006 && GLOW.WIDTH.marker === 0.004 && GLOW.POWER === 1.5, 'a 6 mm rim (the marker 4 mm), exponent 1.5');
+	{ // (build 326's B6: no glow on a tool in use, the halo, rim and tint gone: the user read the orange as a glitch. Each tool shows it is on by itself)
+		const glowing = []; x.scene.traverse((o) => { if (/^tool-(glow|halo)$/.test(o.name)) glowing.push(o.name); });
+		assert.deepEqual(glowing, [], 'no glow and no halo anywhere');
+		assert.ok(cam.object.getObjectByProperty('isMesh', true).material.emissive?.r === 0, 'no tint');
 	}
-	// Back to the dock: the glow fades out in 0.3 s, the screen goes dark again.
+	// Back to the dock: the screen goes dark again.
 	moveTo(fan.restWorld(0).add(new THREE.Vector3(0, 0, 0.05)));
 	for (let i = 0; i < 30; i++) frame();
-	assert.ok(!glow.mesh.visible && !glow.halo.visible && glow.tinted.every((m) => m.emissive.r === 0) && !cam.screen.material.map, 'back in the dock: no glow, no halo, no tint, the screen dark');
+	assert.ok(!cam.screen.material.map, 'back in the dock: the screen dark');
 	x.sound.play = play; x.haptics.play = feel;
 	// The meter: in the dock no beam, no dot, "—"; in use, the beam.
 	x.tools.take(meter, c); frame(); frame();
@@ -2357,10 +2347,10 @@ test('sticky tools (build 215, C1 and C2), controllers: a take starts in dock mo
 	assert.equal(x.tools.held.mode, 'dock', 'taken: dock mode');
 	press('right', 'trigger'); frame(); press('right', 'trigger', false); frame();
 	assert.ok(!meter.m.pending, 'in dock mode the trigger does nothing (taking never fires it)');
-	// Away from the fan: use mode; the trigger measures; it switches on and glows.
+	// Away from the fan: use mode; the trigger measures; it switches on.
 	moveTo(fan.dockAt().add(new THREE.Vector3(0.45, 0, 0)));
 	assert.equal(x.tools.held.mode, 'use', 'more than 25 cm away: use mode');
-	assert.ok(meter.beam.visible && x.glow.glows.get(meter)?.mesh.visible, 'on: its beam, and it glows');
+	assert.ok(meter.beam.visible, 'on: its beam (no glow since build 326\'s B6)');
 	meter.hit = new THREE.Vector3(0, 1, -1); meter.trigger(c, 'down'); // (a point, as the trigger gives it where the dot is)
 	assert.ok(meter.m.pending, 'in use mode the trigger measures');
 	// The held tool 15 cm from its own place: nothing; within 12.5 cm of it: it glides home, never into another tool's place.
@@ -2662,73 +2652,31 @@ test('the main hand\'s keys never freeze on the way (the Tester\'s C8 finding): 
 	assert.ok(keys.yieldK < 0.05 && keys.keys.back.group.scale.x > 0.98, `the tip gone: full size again (${JSON.stringify({ k: keys.yieldK, to: keys.yieldTo, reach: keys.reach, s: keys.keys.back.group.scale.x, row: keys.rowYield, sight: keys.sightYield })})`);
 });
 
-test('a tip\'s time from its words (build 215, C9; 2 s longer, build 247\'s B8): 3.5 s + 0.4 s a word, the room\'s name counted in, never under 6.5 s; a tip not done waits in the place as a move card, quiet after 20 s; Skip over the main hand skips it, and a second Skip turns the tips off (build 247\'s C4)', async () => {
+test('a tip\'s time from its words (build 215, C9; 2 s longer, build 247\'s B8): 3.5 s + 0.4 s a word, the room\'s name counted in, never under 6.5 s; a tip not done is over with its pause: nothing comes into the lit place (build 326\'s D1)', async () => {
 	const { tipTime, PAUSE } = await import('../js/pause.js');
 	assert.equal(PAUSE.SHOWN_MIN, 6.5, 'one demonstration loop (3 s) + 3.5 s');
 	assert.ok(Math.abs(tipTime('Pinch, aim, let go to jump', 'Living room') - 6.7) < 1e-9, 'Walk in, 8 words: 6.7 s');
 	assert.equal(tipTime('Touch a wall: see through', 'Kitchen'), 6.5, '6 words: 5.9 s, raised to 6.5 s');
 	assert.equal(tipTime('Pinch a room, let go: walk in'), 6.5, 'Enter VR, 7 words: 6.3 s, raised to 6.5 s');
 	assert.ok(Math.abs(tipTime('one two three four five six seven eight nine ten') - 7.5) < 1e-9, '10 words: 7.5 s');
-	// Build 247's C4: nothing waits in the dark; the tip not done comes into the place as a move card, and waits there.
-	const { CARD } = await import('../js/move-card.js');
-	const { x, frame, press } = await setup();
-	const P = x.pause, card = x.moveCard, skip = x.ui.wrist.keys.skip;
+	// Build 326's D1 (the user's option 1): a tip lives in the dark pause only. Not done there, it is over with its pause: nothing of
+	// it comes into the lit place (no card, no demonstration hand, no arc), and no Skip key over the main hand, at either place.
+	const { x, frame } = await setup();
+	const P = x.pause, hk = x.ui.wrist.keys;
 	P.tipsOn = true;
 	frame();
-	assert.ok(!P.goOn && !P.skipKey && !skip.group.visible, 'no "go on" line, no Skip key in the dark; the hand\'s Skip key hidden');
-	x.menuAction('in');
-	for (let n = 0; n < 400 && !P.fx?.pause; n++) frame();
-	assert.equal(P.fx?.pause?.tip?.id, 'teleport');
-	for (let i = 0; i < 72 * 12 && P.fx; i++) frame(); // (its reading time, then the place)
-	assert.ok(!P.fx && x.mode === 'walk', 'the pause ended by itself');
-	assert.ok(card.waiting && card.card.tip.id === 'teleport' && card.card.place === 'inside' && card.group.visible && skip.group.visible, 'not practised: a move card inside, and the Skip key over the main hand');
-	const head = x.headWorld(), at = card.group.getWorldPosition(new THREE.Vector3()), to = at.clone().sub(head);
-	const below = THREE.MathUtils.radToDeg(Math.atan2(-to.y, Math.hypot(to.x, to.z)));
-	assert.ok(Math.abs(to.length() - CARD.INSIDE.dist) < 0.01 && Math.abs(below - CARD.INSIDE.below) < 0.5, `1.4 m ahead, 15° below the eyes (${to.length().toFixed(2)} m, ${below.toFixed(1)}°)`);
-	assert.ok(x.photoHidden.has(card.group), 'never in photos');
-	for (let i = 0; i < 72 * (CARD.QUIET + 1); i++) frame();
-	assert.ok(card.card.quiet && Math.abs(card.pill.mesh.material.opacity - CARD.QUIET_OPACITY) < 1e-6 && card.waiting, 'after 20 s: quiet at 60%, still waiting');
-	P.note('teleport'); // (a teleport inside)
-	for (let i = 0; i < 40; i++) frame();
-	assert.ok(!card.card && !card.group.visible && !skip.group.visible, 'the move done: it fades and goes, and so does Skip');
-	// Back to the scale model: the grab tip, not done, waits at the plinth; Skip (held 0.5 s) skips it; a second Skip turns the tips off.
-	x.menuAction('back');
-	for (let i = 0; i < 72 * 12 && x.layerFx; i++) frame();
-	assert.ok(card.waiting && card.card.tip.id === 'grab' && card.card.place === 'plinth', 'the grab tip waits at the plinth');
-	// (The Designer's correction, the Tester's finding: over the plinth's front edge, its lower edge 3 cm over the plinth or the keys
-	// under it, facing the eyes, clear of the house by 2°; else beside the keys on the main-hand side.)
-	x.scene.updateMatrixWorld(true);
-	const S = x.stage, at2 = S.worldToLocal(card.group.getWorldPosition(new THREE.Vector3())), eye2 = S.worldToLocal(x.headWorld());
-	const front2 = -(x.plinthDistance - x.plinthSize.D / 2), pill = card.pill.mesh, gp = pill.geometry.parameters;
-	const low2 = Math.min(...[-1, 1].flatMap((sx) => [-1, 1].map((sy) => S.worldToLocal(pill.localToWorld(new THREE.Vector3(sx * gp.width / 2, sy * gp.height / 2, 0))).y)));
-	const under2 = Math.max(x.plinthH, ...card.plinthKeys().filter((k) => Math.abs(at2.x) < 1e-6 ? k.x1 > -gp.width / 2 * card.group.scale.x && k.x0 < gp.width / 2 * card.group.scale.x : false).map((k) => k.top));
-	const facing2 = new THREE.Vector3(0, 0, 1).transformDirection(card.group.matrixWorld).angleTo(x.headWorld().sub(card.group.getWorldPosition(new THREE.Vector3())));
-	assert.ok(Math.abs(at2.z - front2) < 0.01 && (Math.abs(at2.x) < 1e-6 || at2.x > 0) && Math.abs(low2 - (Math.abs(at2.x) < 1e-6 ? under2 : x.plinthH) - CARD.PLINTH.over) < 0.005 && facing2 < 0.01 && card.card.clear && (card.card.lowest <= CARD.PLINTH.lowest || at2.x !== 0),
-		`at the plinth: over its front edge (${at2.toArray().map((v) => v.toFixed(3))}), its lower edge ${((low2 - x.plinthH) * 100).toFixed(1)} cm over the plinth's top, facing the eyes ${eye2.distanceTo(at2).toFixed(2)} m away, its lowest line ${card.card.lowest.toFixed(1)}° below them (60° at most), clear of the house`);
-	{ // Walk in → back in the middle (build 247's C7c; the Tester's check): as seen, the waiting card never covers it: where they share bearings, the card's lowest edge stays above Walk in's top edge.
-		const eye = x.headWorld(), seen = (p) => { const d = p.clone().sub(eye); return { az: Math.atan2(-d.x, -d.z) * 180 / Math.PI, el: Math.atan2(d.y, Math.hypot(d.x, d.z)) * 180 / Math.PI }; };
-		const rect = (pts) => ({ az0: Math.min(...pts.map((q) => q.az)), az1: Math.max(...pts.map((q) => q.az)), el0: Math.min(...pts.map((q) => q.el)), el1: Math.max(...pts.map((q) => q.el)) });
-		const corners = (o, w, h) => [-1, 1].flatMap((sx) => [-1, 1].map((sy) => seen(o.localToWorld(new THREE.Vector3(sx * w / 2, sy * h / 2, 0)))));
-		const inn = x.modes.dollhouse.doors.keys.get('in'), cr = rect(corners(pill, gp.width, gp.height)), ir = rect(corners(inn.face, inn.w, inn.h));
-		const share = cr.az0 < ir.az1 && ir.az0 < cr.az1;
-		assert.ok(!share || cr.el0 > ir.el1, `the move card clear of Walk in → (card ${cr.el0.toFixed(1)}° to ${cr.el1.toFixed(1)}°, Walk in's top ${ir.el1.toFixed(1)}°, ${share ? 'sharing bearings' : 'beside it'})`);
+	assert.ok(!('skip' in hk) && x.moveCard === undefined, 'no move card, no Skip key over the main hand');
+	const tipThings = () => { const seen = []; x.scene.traverse((o) => { if (o.visible && /^(move-card|pause-tip|tip-demo)/.test(o.name)) seen.push(o.name); }); return seen; };
+	for (const [go, tip, mode] of [['in', 'teleport', 'walk'], ['back', 'grab', 'dollhouse']]) {
+		x.menuAction(go);
+		for (let n = 0; n < 400 && !P.fx?.pause; n++) frame();
+		assert.equal(P.fx?.pause?.tip?.id, tip, `${go}: the ${tip} tip in the pause`);
+		for (let i = 0; i < 72 * 12 && P.fx; i++) frame(); // (its reading time, then the place)
+		assert.ok(!P.fx && x.mode === mode, 'the pause ended by itself, not done');
+		for (let i = 0; i < 10; i++) frame();
+		assert.ok(!P.group.visible && !P.arc.visible && !P.demo.playing, `${mode}: nothing of the tip in the lit place (${tipThings()})`);
+		assert.ok(x.store.tips.seen.has(`${tip}:controllers`) && !x.store.tips.learnt.has(`${tip}:controllers`), 'seen, not learnt');
 	}
-	x.menuAction('skipTip');
-	for (let i = 0; i < 40; i++) frame();
-	assert.ok(!card.card && x.store.skips === 1 && !x.store.tipsOff, 'the first Skip: this tip only');
-	assert.ok(x.store.tips.seen.has('grab:controllers') && !x.store.tips.learnt.has('grab:controllers'), 'seen, not learnt');
-	x.menuAction('in');
-	for (let i = 0; i < 72 * 14 && x.layerFx; i++) frame();
-	assert.ok(card.waiting && card.card.tip.id === 'turn', 'inside again: the turn tip waits');
-	x.menuAction('skipTip'); frame();
-	assert.ok(x.store.tipsOff && card.pill.text === CARD.OFF_LINE, 'a second Skip: the tips off, and the card says so');
-	for (let i = 0; i < 72 * 3; i++) frame();
-	assert.ok(!card.card, 'gone after 2 s');
-	x.menuAction('back');
-	for (let i = 0; i < 400 && x.layerFx; i++) frame();
-	assert.ok(!card.card && !P.fx?.pause?.tip, 'the next move: no tip, no card');
-	x.store.start();
-	assert.equal(x.store.tipsOff, false, 'a new session: tips again');
 });
 
 test('a session ended in the middle of everything leaves nothing: each part puts itself away (end()), from one list in the hub', async () => {
@@ -2785,23 +2733,6 @@ test('the meter\'s units are a Settings choice (build-215 asks C10 §1): General
 		assert.ok(/m$/.test(meter.m.lines[0].label), 'back to metric');
 	} finally { delete globalThis.localStorage; }
 	meter.clear();
-});
-
-test('the glow over time (build 247\'s C2): up to 100% in 0.15 s, then a pulse between 55% and 85% over 1.6 s; out in 0.3 s; a shell pushed out 6 mm from the body, the screens left out', async () => {
-	const { glowAt, GLOW, shellOf } = await import('../js/tool-glow.js');
-	assert.equal(glowAt(-1), 0);
-	assert.ok(Math.abs(glowAt(0.075) - 0.5) < 1e-9 && glowAt(0.1499) > 0.99, 'the swell: 0 to 1 in 0.15 s');
-	const pulse = [...Array(80).keys()].map((i) => glowAt(0.15 + i * 0.02));
-	assert.ok(Math.abs(Math.max(...pulse) - 0.85) < 1e-3 && Math.abs(Math.min(...pulse) - 0.55) < 1e-3, 'the pulse: 55% to 85%');
-	assert.ok(Math.abs(glowAt(0.15 + 1.6) - 0.85) < 1e-9 && Math.abs(glowAt(0.15 + 0.8) - 0.55) < 1e-9, 'from 85%, over 1.6 s');
-	assert.ok(Math.abs(glowAt(-1, { out: 0.15, from: 0.8 }) - 0.4) < 1e-9 && glowAt(-1, { out: 0.3, from: 1 }) === 0, 'out in 0.3 s');
-	const { buildCamera, buildMeter } = await import('../js/tool-models.js');
-	const cam = buildCamera(), shell = shellOf(cam, GLOW.WIDTH.camera);
-	const box = new THREE.Box3().setFromObject(cam), sb = new THREE.Box3().setFromBufferAttribute(shell.geometry.attributes.position);
-	assert.ok(Math.abs(sb.max.x - box.max.x - 0.006) < 0.002, `about 6 mm out (${((sb.max.x - box.max.x) * 1000).toFixed(1)} mm)`);
-	const meter = buildMeter(), screen = new THREE.Mesh(new THREE.PlaneGeometry(0.03, 0.06)); screen.name = 'meter-screen'; meter.add(screen);
-	const n = (o) => { let k = 0; o.traverse((m) => { if (m.isMesh && m.name.startsWith(`${o.name}:`)) k += m.geometry.attributes.position.count; }); return k; };
-	assert.ok(shellOf(meter, GLOW.WIDTH.meter).geometry.attributes.position.count <= n(meter), 'the body only: the screen is a mesh of its own, left out');
 });
 
 test('no instruction tag on the camera for now (build 247\'s B1: it clashed with the fan\'s "Camera" tag)', async () => {
@@ -2977,7 +2908,7 @@ test('the turn tip can be done in the pause (build 247\'s C4): a flick of the ri
 	assert.ok(x.store.tips.learnt.has('turn:controllers') && P.fx?.pause?.ending?.learnt, 'learnt: the tip ends');
 	assert.ok(Math.abs(Math.abs(P.group.rotation.y - yaw0) - Math.PI / 4) < 1e-6, 'the void swung 45°');
 	for (let i = 0; i < 72 * 5 && x.layerFx; i++) frame();
-	assert.ok(!x.moveCard.card, 'no move card: it was done');
+	assert.ok(!P.group.visible, 'learnt: nothing of it in the place');
 });
 
 test('the turn tip in the pause (the Tester\'s finding on C4): a stick already held sideways never ends it, before LEARN_AFTER or after; only a new flick of the right stick does', async () => {
@@ -3592,4 +3523,27 @@ test('a press held through a loss (S5, I14): the app reads it as let go until re
 		pad.buttons[0].pressed = true; frame();
 		assert.ok(R.state.trigger && R.state.down.trigger, 'pressed again: a press');
 	}
+});
+
+test('build 326\'s B4: a line measured inside, back at the scale model, has one label, the size of what it measures (1:1 at the model\'s scale, lifted only to the 0.8° floor), never the 2.0° card', async () => {
+	const { LABEL_DEG } = await import('../js/laser-meter.js');
+	const { x, frame, go, hands } = await setup();
+	const meter = x.fan.meter, c = hands.right;
+	go('in'); for (let i = 0; i < 30; i++) frame();
+	assert.equal(x.mode, 'walk');
+	x.tools.take(meter, c); frame();
+	meter.hit = x.centerer.localToWorld(new THREE.Vector3(0.5, 1, 0.5)); meter.trigger(c, 'down');
+	meter.hit = x.centerer.localToWorld(new THREE.Vector3(2.2, 1, 0.5)); meter.trigger(c, 'down');
+	x.tools.putBack(); for (let i = 0; i < 5; i++) frame();
+	assert.ok(meter.marks.length === 1 && meter.labels.items.length === 1, 'inside: one line, one label');
+	for (let visit = 0; visit < 3; visit++) { go('back'); for (let i = 0; i < 30; i++) frame(); go('in'); for (let i = 0; i < 30; i++) frame(); }
+	go('back'); for (let i = 0; i < 30; i++) frame();
+	assert.equal(x.mode, 'dollhouse');
+	assert.ok(meter.marks.length === 1 && meter.labels.items.length === 1 && meter.labels.mesh.geometry.drawRange.count === 6, `after three visits: still one line, one label, one quad (${meter.marks.length}, ${meter.labels.items.length}, ${meter.labels.mesh.geometry.drawRange.count / 6})`);
+	const g = meter.labels.mesh.parent; g.updateMatrixWorld(true);
+	const p = meter.labels.mesh.geometry.attributes.position.array, V = THREE.Vector3;
+	const corner = (j) => new V(p[j * 3], p[j * 3 + 1], p[j * 3 + 2]).applyMatrix4(g.matrixWorld);
+	const h = corner(3).distanceTo(corner(0)), eye = x.camera.getWorldPosition(new V()), d = corner(0).lerp(corner(2), 0.5).distanceTo(eye);
+	const capDeg = THREE.MathUtils.radToDeg(Math.atan((h * 40 / 80 * 0.72) / d)); // (capitals: the font's cap ratio of 40 px in an 80 px slot)
+	assert.ok(capDeg < LABEL_DEG[0] + 0.2, `at the model its capitals stay near the 0.8° floor, never the 2.0° card (${capDeg.toFixed(2)}°, the card ${(h * 100).toFixed(1)} cm tall at ${d.toFixed(2)} m)`);
 });
