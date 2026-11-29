@@ -144,7 +144,7 @@ export class WristMenu {
 		// (away: the main-hand switch, js/hand-switch.js: out in 0.2 s over the old main hand, back in 0.3 s over the new one.)
 		// (D11, extended by the user: in a move and until the tools arrive in the new place, the keys fade out and stay hidden and
 		// inert with them; then they fade in with them. In the pause only the hands show.)
-		const arriving = !!xr.fan?.arriving;
+		const arriving = !!xr.fan?.keysWaiting; // (on time without the tools while the fan hand is absent: js/tool-fan.js arriveStep)
 		const pop = xr.fan?.popOf?.() ?? 1; // (D11a: they pop in with the first tool, opacity 1)
 		if (pop < 1 && !arriving && shown) this.alpha = 1;
 		this.pop = pop;
@@ -261,7 +261,7 @@ export class WristMenu {
 	 * The keys take any interaction (D11, the user's rule "hidden means no interaction, shortcuts included"): shown, the tools
 	 * arrived, popped in past 0.8 (D11a). B / Y's hold of ← Back asks this too (js/xr-ui.js buttons).
 	 */
-	get live() { return this.group.visible && !this.xr.fan?.arriving && (this.pop ?? 1) >= 0.8; }
+	get live() { return this.group.visible && !this.xr.fan?.keysWaiting && (this.pop ?? 1) >= 0.8; }
 
 	/** D11 (the user's extension): hidden at once while a move's dark is full (their update waits in a move), never seen fading out in the lit place after it. */
 	hideNow() { this.alpha = 0; this.group.visible = false; this.keysHot = false; }

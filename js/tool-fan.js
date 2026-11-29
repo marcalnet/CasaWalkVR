@@ -299,11 +299,17 @@ export class ToolFan {
 	 * touch and selection needing alpha > 0.5, the magnet too); once the place is fully lit they wait TOOLS_ARRIVE.DELAY (or
 	 * ?tools=<s>), then until they rest (at most EXTRA more, logged if it runs out), and fade in over FADE. Not after a
 	 * teleport or snap turn: those are not moves between places.
+	 * With the fan hand absent at that moment (a controller put down, a bare hand out of view), the tools keep waiting, and
+	 * EXTRA isn't counted, till the hand is back: their place is only known from it (this.pos is not carried across a move
+	 * without it), so popping in now would show them at the old place's spot, fading out, with a sound for nothing (the
+	 * Tester's finding on D11). The main hand's keys don't wait for the other hand: they pop in on time (keysWaiting), and the
+	 * first of the two to appear plays the one 'arrive' (D11a).
 	 */
 	arriveStep(dt) {
 		const xr = this.xr;
 		if (xr.layerFx || !xr.session) {
-			this.arriving = { t: 0 };
+			this.arriving = { t: 0, extra: 0, keys: false, sound: false };
+			this.keysPopAt = null;
 			if (xr.veil?.opaque?.()) xr.ui?.wrist?.hideNow?.(); // (the main hand's keys go with the tools: in the pause only the hands show)
 			return;
 		}
@@ -313,23 +319,41 @@ export class ToolFan {
 		a.t += dt;
 		const delay = DEV.tools ?? TOOLS_ARRIVE.DELAY;
 		if (a.t < delay) return;
-		if (!this.rested && a.t < delay + TOOLS_ARRIVE.EXTRA) return;
+		if (!this.pos || this.lost >= TOOLS.LOST_HOLD) { // (the fan hand absent: the tools wait for it; the keys come in on time)
+			a.extra = 0;
+			if (!a.keys) { a.keys = true; this.keysPopAt = this.t; this.arriveSound(a, xr.toolFan === 'right' ? -0.6 : 0.6); } // (to the keys' side)
+			return;
+		}
+		a.extra = (a.extra ?? 0) + dt;
+		if (!this.rested && a.extra < TOOLS_ARRIVE.EXTRA) return;
 		if (!this.rested) xr.devLog?.add('tools faded in unrested'); // (the extra wait ran out: a settling fault the delay would otherwise hide; ?log, ?rules)
 		this.arriving = null; this.arrivedAt = this.t;
-		// D11a: they pop in place (opacity 1 at once), nearest the centre first; a soft 'arrive' to the tools' side, once.
+		// D11a: they pop in place (opacity 1 at once), nearest the centre first, the keys with the first (unless already in); a
+		// soft 'arrive' to the tools' side, once.
 		this.alpha = 1;
 		const head = xr.headWorld(), fwd = xr.viewAxes().forward, at = this._pa ??= new THREE.Vector3();
 		const off = this.slots.map((s, i) => { const p = this.restWorld(i, at).sub(head); return { s, a: Math.abs(Math.atan2(p.x * fwd.z - p.z * fwd.x, p.x * fwd.x + p.z * fwd.z)) }; });
 		off.sort((p, q) => p.a - q.a).forEach((o, rank) => { o.s.popAt = this.t + rank * TOOLS_POP.STAGGER; });
-		xr.ui?.feel(null, 'arrive', null, 1, xr.toolFan === 'right' ? 0.6 : -0.6);
+		if (!a.keys) this.keysPopAt = this.t;
+		this.arriveSound(a, xr.toolFan === 'right' ? 0.6 : -0.6);
 	}
 
-	/** D11a: slot s's arrival scale now (0..1, ease.spring over TOOLS_POP.POP from its popAt); 1 once it is in. With s null, the keys': the first tool's. */
+	/** D11a: the one soft 'arrive' of arrival a, at pan (the side of what appears first); never twice in one arrival. */
+	arriveSound(a, pan) {
+		if (a.sound) return;
+		a.sound = true;
+		this.xr.ui?.feel(null, 'arrive', null, 1, pan);
+	}
+
+	/** D11: the main hand's keys still wait to arrive (hidden and inert): until the tools pop in, or on time without them while the fan hand is absent. */
+	get keysWaiting() { return !!this.arriving && !this.arriving.keys; }
+
+	/** D11a: slot s's arrival scale now (0..1, ease.spring over TOOLS_POP.POP from its popAt); 1 once it is in. With s null, the main hand's keys' (keysPopAt). */
 	popOf(s = null) {
-		const at = s ? s.popAt : this.slots.reduce((m, k) => Math.min(m, k.popAt ?? Infinity), Infinity);
-		if (at === undefined || at === null || at === Infinity) return 1;
+		const at = s ? s.popAt : this.keysPopAt;
+		if (at === undefined || at === null) return 1;
 		const k = (this.t - at) / TOOLS_POP.POP;
-		if (k >= 1) { if (s) s.popAt = null; return 1; }
+		if (k >= 1) { if (s) s.popAt = null; else this.keysPopAt = null; return 1; }
 		return k <= 0 ? 0 : ease.spring(k);
 	}
 
@@ -688,6 +712,7 @@ export class ToolFan {
 		this.fanBusy = false;
 		this.pos = this.vel = null; this.mode = this.was = null; this.gliding = false; this.rested = false; this.reach = this.lock = false; this.lost = 0;
 		this._alast = this._shiftLast = null; this._rigWas = null;
+		this.keysPopAt = null;
 	}
 }
 

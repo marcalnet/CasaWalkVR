@@ -551,13 +551,57 @@ test('build 326\'s D11: after a move the tools are hidden and inert; once the pl
 	assert.ok(x.tools.held?.tool.name === 'meter', `arrived: the grip takes it (${x.tools.held?.tool?.name ?? 'none'})`);
 	x.tools.putBack(); for (let i = 0; i < 30; i++) frame();
 	// The pop's inert part, pure: under 0.8 a tool is not live; the keys pop with the first.
-	const sl = fan.slots[0]; sl.popAt = fan.t; assert.ok(!fan.live(sl) && fan.popOf(null) < 0.8, 'just popping: not live, the keys too');
-	sl.popAt = fan.t - 0.2; assert.ok(fan.live(sl), 'past 0.8: live'); sl.popAt = null;
+	const sl = fan.slots[0]; sl.popAt = fan.keysPopAt = fan.t; assert.ok(!fan.live(sl) && fan.popOf(null) < 0.8, 'just popping: not live, the keys too');
+	sl.popAt = fan.t - 0.2; assert.ok(fan.live(sl), 'past 0.8: live'); sl.popAt = fan.keysPopAt = null;
 	// A teleport inside moves the rig only: the tools stay shown.
 	hands.right.grip.position.set(0.3, 0.8, 0); hands.right.ray.position.copy(hands.right.grip.position);
 	x.rig.position.x += 1.5; x.rig.updateMatrixWorld(true); frame();
 	assert.ok(!fan.arriving && fan.alpha === 1, 'a teleport hides nothing');
 	assert.equal(played.filter(([n]) => n === 'arrive').length, 1, 'and plays no arrival');
+});
+
+test('build 326\'s D11, the Tester\'s finding: with the fan hand absent when the arrival is due, the tools stay hidden and silent (no flash at the old place\'s spot) and EXTRA isn\'t counted; the main hand\'s keys pop in on time with the one sound; the hand back, the tools pop in over it, silently', async () => {
+	const { TOOLS_ARRIVE } = await import('../js/zones.js');
+	const { x, frame, hands, settle } = await setup();
+	const fan = x.fan, w = x.ui.wrist;
+	hands.left.grip.visible = hands.right.grip.visible = true;
+	hands.left.grip.position.set(-0.1, 1.3, -0.45); hands.right.grip.position.set(0.3, 0.8, 0);
+	for (let i = 0; i < 20; i++) frame();
+	assert.ok(fan.alpha === 1 && !fan.arriving, 'before any move: shown');
+	const played = []; const ownPlay = x.sound.play.bind(x.sound); x.sound.play = (n, g, pan) => { played.push([n, pan]); return ownPlay(n, g, pan); };
+	x.soundLevel = 'effects';
+	// The fan hand goes (a controller put down, a bare hand out of view), past the tools' lost hold, then Walk in.
+	const ownHands = fan.hands.bind(fan); let gone = true;
+	fan.hands = () => { const h = ownHands(); if (gone) h.fan = null; return h; };
+	for (let i = 0; i < 72 * 1.5; i++) frame();
+	assert.ok(fan.alpha === 0, 'the fan hand gone: the tools faded (as today)');
+	x.menuAction('in'); settle();
+	assert.ok(x.mode === 'walk' && fan.arriving, 'in, arriving');
+	let t = 0, keysAt = null;
+	const step = () => { frame(); t += 1 / 72; };
+	for (; t < TOOLS_ARRIVE.DELAY + TOOLS_ARRIVE.EXTRA + 1;) {
+		step();
+		assert.ok(fan.alpha === 0 && !fan.group.visible && fan.slots.every((s) => !s.popAt), `lit ${t.toFixed(2)} s, the fan hand absent: no tool shown, none popping (alpha ${fan.alpha})`);
+		if (keysAt === null && w.group.visible) keysAt = t;
+	}
+	assert.ok(fan.arriving && fan.arriving.extra === 0, 'still arriving, EXTRA not counted while the hand is away');
+	assert.ok(keysAt !== null && keysAt >= TOOLS_ARRIVE.DELAY - 1e-6 && keysAt < TOOLS_ARRIVE.DELAY + 0.1, `the main hand's keys pop in on time without the tools (${keysAt?.toFixed(2)} s)`);
+	assert.ok(w.live && !fan.keysWaiting, '← Back and Settings live');
+	let arrive = played.filter(([n]) => n === 'arrive');
+	assert.ok(arrive.length === 1 && arrive[0][1] > 0, `one soft 'arrive', to the keys' side, none for the hidden tools (${JSON.stringify(arrive)})`);
+	// The hand back: the tools pop in over it, with no second sound.
+	gone = false;
+	let shownAt = null;
+	for (let i = 0; i < 72 * 3 && shownAt === null; i++) { step(); if (fan.alpha > 0) shownAt = t; }
+	assert.ok(shownAt !== null && !fan.arriving, 'the hand back: the tools arrive');
+	const wrist = x.input.wristOf(hands.left).getWorldPosition(new THREE.Vector3());
+	const at = fan.group.getWorldPosition(new THREE.Vector3());
+	assert.ok(at.distanceTo(wrist) < 0.35, `they pop in over the fan hand (${(at.distanceTo(wrist) * 100).toFixed(1)} cm from its wrist)`);
+	for (let i = 0; i < 40; i++) step();
+	assert.ok(fan.alpha === 1 && fan.slots.every((s) => s.home.scale.x === 1), 'in, all three');
+	arrive = played.filter(([n]) => n === 'arrive');
+	assert.equal(arrive.length, 1, 'one arrival, one sound');
+	fan.hands = ownHands;
 });
 
 test('build 326\'s D11, the user\'s extension: a tool held through a move is hidden in it, never used, and stays held; as the move ends it is back in the same hand at once, over 0.3 s, usable from half of it', async () => {
