@@ -12,10 +12,15 @@
 //   Areas    over the hand while it is in its own area (the right, or the left
 //            with Main hand: Left: js/zones.js); in the centre they wait,
 //            grouped, at that edge, gliding on the tools' spring. While the
-//            other hand's tip is within reach of a key (0.25 m, out at 0.35 m),
-//            only their own hand moves them: once they have settled where they
-//            go, never on the way there (passing near the fan hand mid-glide,
-//            they froze in the middle of the view: the Tester's C8 finding).
+//            other hand's tip is within reach of a key (0.25 m, out at 0.35 m)
+//            they stay where they are, pinned in the room: nothing moves them
+//            away from a finger coming to press, not even their own hand (a bare
+//            hand reaching across hides the other from the headset's cameras,
+//            which then reports it jumping or lost: build 345's E2, the keys slid
+//            away and faded). Pinned only once settled where they go, never on
+//            the way there (passing near the fan hand mid-glide, they froze in
+//            the middle of the view: the Tester's C8 finding). The finger gone,
+//            they glide back over their hand.
 //   Touch    every front touch of the other fingertip or controller tip (the
 //            touch.js rules) presses a key, whatever the tools' reach, unless
 //            that tip is itself on a tool (holding one, or within the fan's take
@@ -25,9 +30,10 @@
 //   Look     60% at rest, full while a tip is within reach. Over a live key (the
 //            doors and levels, an open wing: the orb's old line-of-sight rule)
 //            they make room: half size, 30%, touches unchanged. Each key shrinks about its own middle, and
-//            never starts or stops making room while a tip is within reach: a
-//            key never slides from under a finger. Tracking lost: they stay 1
-//            s, then fade.
+//            never shrinks while a tip is within reach (it comes back to full
+//            size): a key never slides or shrinks from under a finger. Tracking
+//            lost: they stay 1 s, then fade; not while a tip is within reach (the
+//            press goes on: E2).
 //
 // (The module keeps its name: xr.ui.wrist is these keys.)
 
@@ -139,7 +145,8 @@ export class WristMenu {
 		if (this.drawnFor !== xr.mode) { this.drawnFor = xr.mode; this.redraw(); } // (← Back's caption: Leave VR at the scale model, Scale model inside)
 		const holder = input.wearers().find((c) => c.handedness === this.side) ?? null;
 		const at = holder ? this.anchorOf(holder, this._a) : null;
-		if (holder && at && xr.headLive) { this.holder = holder; this.lost = 0; this.aim(holder, at, head, dt); } else this.lost += dt;
+		this.reachStep(holder ?? this.holder);
+		if (holder && at && xr.headLive) { this.holder = holder; this.lost = 0; this.aim(holder, at, head, dt); } else if (!this.reach) this.lost += dt; // (a finger on them: they wait for their hand, still live, E2)
 		const shown = !!xr.session && this.holder && this.lost < KEYS.LOST_HOLD + KEYS.LOST_FADE;
 		// (away: the main-hand switch, js/hand-switch.js: out in 0.2 s over the old main hand, back in 0.3 s over the new one.)
 		// (D11, extended by the user: in a move and until the tools arrive in the new place, the keys fade out and stay hidden and
@@ -157,7 +164,7 @@ export class WristMenu {
 		this.group.lookAt(head);
 		// The look: making room over a live key; full strength while a tip is within reach.
 		this.sightYield = this.sightYieldNow(head, dt);
-		if (!this.reach) this.yieldTo = this.yielded ? 1 : 0; // (held while a tip is within reach: a key never shrinks from under a finger)
+		this.yieldTo = this.reach ? 0 : this.yielded ? 1 : 0; // (a tip within reach: full size, never shrinking from under a finger, E2)
 		this.yieldK += (this.yieldTo - this.yieldK) * (1 - Math.exp(-dt / YIELD.ease));
 		const y = this.yieldK, strength = (this.reach ? 1 : KEYS.REST) * (1 - (1 - KEYS.YIELD.opacity) * y) * this.alpha;
 		for (const k of Object.values(this.keys)) {
@@ -181,10 +188,6 @@ export class WristMenu {
 	aim(holder, anchor, head, dt) {
 		const xr = this.xr, areas = xr.areas, side = this.side === 'right' ? -1 : 1; // (zones' side: +1 the left)
 		const area = areas?.hands[xr.input.controllers.indexOf(holder)] ?? null;
-		let near = Infinity;
-		for (const c of xr.input.touches()) if (c !== holder) for (const k of Object.values(this.keys)) if (k.group.visible) near = Math.min(near, k.group.getWorldPosition(this._t).distanceTo(c.touch.tip));
-		// Within reach only once settled where they go (then until the tip is 0.35 m away): never frozen mid-glide.
-		this.reach = near < TOOLS.REACH_CLEAR && (this.reach || (this.settled && near < TOOLS.REACH));
 		const home = !areas?.centre || area === null || area === this.side;
 		if (!this.reach) this.mode = home ? 'home' : 'edge';
 		this.mode ??= 'home';
@@ -220,7 +223,9 @@ export class WristMenu {
 				if (xr.mode === 'dollhouse') aboveStack(head, target, this.box(), xr.modes.dollhouse.stackPoints());
 			}
 		}
+		if (this.reach && !first) target.copy(this.pos); // (a finger coming to press: pinned where they are, their own hand too, E2)
 		keepFromEyes(target, head);
+		if (this.reachEnded) { this.gliding = true; this.reachEnded = false; } // (the finger gone: back over their hand on the spring, never a snap)
 		if (first) { this.pos.copy(target); this.was = this.mode; } // (arriving: already where they go, lifted clear of the levels stack; the Tester's review)
 		if (this.mode !== this.was) this.gliding = true;
 		this.was = this.mode;
@@ -228,11 +233,25 @@ export class WristMenu {
 		const here = xr.rig.worldToLocal((this._al ??= new THREE.Vector3()).copy(anchor));
 		if (this.mode === 'home' && holder.isHand && this._alast && here.distanceTo(this._alast) > TOOLS.JUMP) this.gliding = true;
 		(this._alast ??= new THREE.Vector3()).copy(here);
+		if (this.reach) this.vel.set(0, 0, 0); // (pinned: no glide carried on)
 		if (this.gliding || this.mode === 'edge') {
 			dampTowards(this.pos, this.vel, target, dt);
 			if (this.mode === 'home' && this.pos.distanceTo(target) < 0.01) this.gliding = false;
 		} else { this.pos.copy(target); this.vel.set(0, 0, 0); }
 		this.settled = !this.gliding || this.pos.distanceTo(target) < 0.01; // (home: over the hand; at the edge: arrived)
+	}
+
+	/**
+	 * Whether another hand's tip is within reach of a key (0.25 m, until 0.35 m away), or a laser rests on one (the Designer's
+	 * K1, presence §9.3): only once the keys have settled where they go (never frozen mid-glide: C8). holder: the hand
+	 * wearing them (or the last one, while it is lost).
+	 */
+	reachStep(holder) {
+		let near = Infinity;
+		if (this.group.visible) for (const c of this.xr.input.touches()) if (c !== holder) for (const k of Object.values(this.keys)) near = Math.min(near, k.group.getWorldPosition(this._t).distanceTo(c.touch.tip));
+		const was = this.reach, laser = this.pad.hover.some((h) => h?.k); // (a laser resting on a key holds them as a finger does: the Designer's K1)
+		this.reach = (near < TOOLS.REACH_CLEAR || laser) && (this.reach || (this.settled && (near < TOOLS.REACH || laser)));
+		if (was && !this.reach) this.reachEnded = true;
 	}
 
 	/** The keys' extent about their place, as seen (m): ← Back in the middle, Settings to the outer side; at full size. */
@@ -276,7 +295,7 @@ export class WristMenu {
 	reset() {
 		this.pad.reset();
 		this.holder = null;
-		this.alpha = 0; this.lost = 0; this.reach = false; this.backProgress = 0; this.away = this.wasAway = false;
+		this.alpha = 0; this.lost = 0; this.reach = this.reachEnded = false; this.backProgress = 0; this.away = this.wasAway = false;
 		this.pos = this.vel = null; this.mode = this.was = null; this.gliding = false; this.settled = false; this.yieldTo = 0; this.yieldK = 0; this._alast = null; this._rigWas = null; this._lift?.set(0, 0, 0); this._liftVel?.set(0, 0, 0);
 		for (const k of Object.values(this.keys)) k.group.scale.setScalar(1);
 		this.group.visible = false;

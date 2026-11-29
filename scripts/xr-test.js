@@ -2023,7 +2023,13 @@ check('back from walking: eyes at 1.89 m again, gallery shown, lasers on', Math.
 		// The Tester's C8 finding: the right controller back on its side after taking from the fan, its keys are over it within 0.5 s
 		// (they froze mid-glide beside the left controller, in the middle of the view).
 		const keysBack = await page.evaluate(() => { const x = window.__casawalk.xr, k = x.ui.wrist, V = k.pos.constructor; return { mode: k.mode, area: x.areas.hands[x.input.controllers.indexOf(k.holder)], settled: k.settled, off: +k.pos.distanceTo(k.anchorOf(k.holder, new V())).toFixed(3), reach: k.reach }; });
-		check('the main hand\'s keys follow the right controller back from the fan: within 0.5 s where they belong (over it in its own area, else waiting at the edge), never left mid-glide (the Tester\'s C8 finding)', keysBack.settled && !keysBack.reach && (keysBack.area === 'right') === (keysBack.mode === 'home'), JSON.stringify(keysBack));
+		// (Build 345's E2, the Designer's K1: with the left tip within reach, the keys stay where they settled, whatever their own
+		// hand does: the left controller here, in front, is within reach of where they waited. Moved away, they go home.)
+		const pinned = keysBack.reach && keysBack.settled;
+		await page.evaluate(() => { window.__device.controllers.left.position.set(-0.45, 1.2, -0.3); }); await frames(36);
+		const keysHome = await page.evaluate(() => { const x = window.__casawalk.xr, k = x.ui.wrist, V = k.pos.constructor; return { mode: k.mode, area: x.areas.hands[x.input.controllers.indexOf(k.holder)], settled: k.settled, off: +k.pos.distanceTo(k.anchorOf(k.holder, new V())).toFixed(3), reach: k.reach }; });
+		await page.evaluate(() => { window.__device.controllers.left.position.set(-0.08, 1.35, -0.42); }); await frames(10);
+		check('the main hand\'s keys follow the right controller back from the fan: held still (settled, never mid-glide) while the left tip is within reach (K1), then where they belong within 0.5 s of it leaving (the Tester\'s C8 finding; build 345\'s E2)', (pinned || (keysBack.settled && !keysBack.reach)) && keysHome.settled && !keysHome.reach && (keysHome.area === 'right') === (keysHome.mode === 'home'), JSON.stringify({ keysBack, keysHome }));
 		const box = await page.evaluate(() => { const b = window.__casawalk.xr.modes.dollhouse.modelBox(); return [b.min.toArray(), b.max.toArray()]; });
 		const mid = (fx, fz) => [box[0][0] + (box[1][0] - box[0][0]) * fx, box[1][1], box[0][2] + (box[1][2] - box[0][2]) * fz];
 		await aimMeter(mid(0.3, 0.5)); await frames(8);

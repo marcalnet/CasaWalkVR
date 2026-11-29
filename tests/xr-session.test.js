@@ -2924,7 +2924,7 @@ test('inside, the areas by the body (build 215, C7): a hand by the hip, out at a
 	assert.equal(x.areas.hands[L], 'centre', 'at the scale model: the view-based centre');
 });
 
-test('the main hand\'s keys never freeze on the way (the Tester\'s C8 finding): the right controller back on its side, they are over it within 0.5 s, the left one near where they passed; making room, each key shrinks about its own middle and never while a tip is near', async () => {
+test('the main hand\'s keys never freeze on the way (the Tester\'s C8 finding): the right controller back on its side, they are over it within 0.5 s, the left one near where they passed; making room, each key shrinks about its own middle, and comes back to full size where it is while a tip is near (build 345\'s E2)', async () => {
 	const { x, frame, hands } = await setup();
 	const keys = x.ui.wrist, V = THREE.Vector3;
 	x.model.storeys = 1; x.modes.dollhouse.buildLevels(); // (no levels stack: over it the keys rise clear of it, the ruling before A2, tested on its own)
@@ -2952,14 +2952,16 @@ test('the main hand\'s keys never freeze on the way (the Tester\'s C8 finding): 
 	hands.left.grip.position.set(-0.45, 1.2, -0.3);
 	for (let i = 0; i < 40; i++) frame();
 	assert.ok(keys.yieldK > 0.95 && Math.abs(apart() - before) < 1e-6 && keys.keys.back.group.scale.x < 0.55, `made room: half size, the keys as far apart (${(apart() * 100).toFixed(1)} cm)`);
-	// A tip comes within reach of the keys while they are small: they stay small until it leaves, though the reason to make room has gone.
+	// A tip comes within reach of the keys while they are small: they come back to full size under it, each about its own middle,
+	// never shrinking from under a finger (build 345's E2: ← Back shrank and vanished as the bare hand came to press it).
 	const tip = keys.keys.back.group.getWorldPosition(new V()).add(new V(0, 0, 0.12));
 	hands.left.grip.position.copy(x.rig.worldToLocal(tip.clone().sub(hands.left.touch.tip.clone().sub(hands.left.grip.getWorldPosition(new V())))));
-	for (let i = 0; i < 6; i++) frame();
+	const mid = keys.keys.back.group.getWorldPosition(new V());
+	for (let i = 0; i < 36; i++) frame();
 	assert.ok(keys.reach, 'the tip within reach');
+	assert.ok(keys.yieldK < 0.05 && keys.keys.back.group.scale.x > 0.98, `full size under the finger, though the keys are still over a live key (${keys.yieldK.toFixed(2)})`);
+	assert.ok(keys.keys.back.group.getWorldPosition(new V()).distanceTo(mid) < 1e-3 && Math.abs(apart() - before) < 1e-6, '← Back grew where it was, Settings as far beside it');
 	keys.sightYieldNow = () => false;
-	for (let i = 0; i < 30; i++) frame();
-	assert.ok(keys.yieldK > 0.95, 'still small while the tip is near');
 	hands.left.grip.position.set(-0.45, 1.2, -0.3);
 	for (let i = 0; i < 40; i++) frame();
 	assert.ok(keys.yieldK < 0.05 && keys.keys.back.group.scale.x > 0.98, `the tip gone: full size again (${JSON.stringify({ k: keys.yieldK, to: keys.yieldTo, reach: keys.reach, s: keys.keys.back.group.scale.x, row: keys.rowYield, sight: keys.sightYield })})`);
@@ -4013,4 +4015,36 @@ test('strict presence, P2: the pause\'s content (the tip, the floor rings, the p
 	assert.ok(!x.arrival.mesh.visible, 'a move: it goes with its place');
 	for (let i = 0; i < 600 && P.fx; i++) frame();
 	assert.ok(!P.attached, 'back at the model: detached');
+});
+
+test('build 345\'s E2: with the other hand\'s tip within reach, ← Back and Settings stay where they are, pinned: their own hand jumping (a bare hand hidden by the other, reported elsewhere) or lost moves, shrinks and fades nothing; the finger gone, they glide back over their hand', async () => {
+	const { x, frame, hands } = await setup();
+	const w = x.ui.wrist, L = hands.left, R = hands.right, V = THREE.Vector3;
+	L.grip.visible = R.grip.visible = true;
+	R.grip.position.set(0.25, 1.1, -0.25); L.grip.position.set(-0.25, 1.1, -0.25);
+	for (let i = 0; i < 90; i++) frame();
+	const back = () => w.keys.back.group.getWorldPosition(new V());
+	const from = L.grip.position.clone();
+	for (let i = 0; i <= 108; i++) { L.grip.position.lerpVectors(from, x.rig.worldToLocal(back()).add(new V(0, -0.03, 0.12)), i / 108); frame(); }
+	assert.ok(w.reach, 'the left tip within reach of ← Back');
+	const b0 = back();
+	// The right hand jumps 30 cm (hidden by the left, reported elsewhere): ← Back stays under the finger.
+	R.grip.position.add(new V(0.3, -0.1, 0.1));
+	let most = 0;
+	for (let i = 0; i < 72; i++) { frame(); most = Math.max(most, back().distanceTo(b0)); }
+	assert.ok(most < 0.002, `its own hand jumping moves it not at all (${(most * 100).toFixed(2)} cm)`);
+	assert.ok(w.yieldK < 0.01 && w.alpha === 1 && w.live, 'full size, full strength, live');
+	// The right hand lost for 1.5 s (past the 1 s lost hold): still there and live under the finger.
+	R.lost = true;
+	for (let i = 0; i < 108; i++) frame();
+	assert.ok(w.group.visible && w.alpha === 1 && w.live && back().distanceTo(b0) < 0.002, `the hand lost 1.5 s, a finger on the keys: they wait, live (alpha ${w.alpha.toFixed(2)})`);
+	R.lost = false;
+	// The finger gone: back over the hand, gliding (no snap).
+	L.grip.position.set(-0.35, 1.0, -0.2);
+	let step = 0, was = back();
+	for (let i = 0; i < 72; i++) { frame(); const b = back(); step = Math.max(step, b.distanceTo(was)); was = b; }
+	assert.ok(!w.reach && w.mode === 'home', 'the finger gone: home');
+	const anchor = w.anchorOf(R, new V());
+	assert.ok(w.pos.distanceTo(anchor) < 0.03, `back over the right hand (${(w.pos.distanceTo(anchor) * 100).toFixed(1)} cm off)`);
+	assert.ok(step < 0.1, `gliding there, never a snap (at most ${(step * 100).toFixed(1)} cm a frame)`);
 });
