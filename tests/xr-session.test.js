@@ -4154,3 +4154,36 @@ test('strict presence, P4 (F10, the Lead\'s decision): during the main-hand swit
 	x.menuAction({ id: 'mainHand', value: 'right' });
 	for (let n = 0; n < 72 * 6 && x.handSwitch.busy; n++) frame();
 });
+
+test('P7, the scale plate (presence.md §8): its middle 0.30 m from the plinth\'s centre line on the off hand\'s side (15 cm in on a narrow plinth); at the main-hand switch it fades out, moves unseen and fades in on the new side, never hopping in view; presence says going, then present', async () => {
+	const { PLATE_IN, placePlate } = await import('../js/xr-scene.js');
+	assert.equal(PLATE_IN, 0.30);
+	const plate = new THREE.Mesh(new THREE.PlaneGeometry(0.1, 0.05)), ped = new THREE.Group();
+	placePlate(plate, ped, 1.4, 1.0, 0.9, -1);
+	assert.ok(Math.abs(plate.position.x + 0.30) < 1e-9, `a wide plinth: 0.30 m in from the middle (${plate.position.x})`);
+	placePlate(plate, ped, 0.5, 0.5, 0.9, 1);
+	assert.ok(Math.abs(plate.position.x - 0.10) < 1e-9, `a narrow plinth: 15 cm in from its edge (${plate.position.x})`);
+	const { x, frame, hands } = await setup();
+	hands.left.grip.visible = hands.right.grip.visible = true;
+	for (let i = 0; i < 20; i++) frame();
+	const p = x.plate.mesh, d = x.modes.dollhouse;
+	assert.ok(p.position.x < 0 && Math.abs(Math.abs(p.position.x) - Math.min(PLATE_IN, x.plinthSize.W / 2 - 0.15)) < 1e-9, `a right main hand: on the left, PLATE_IN in (${p.position.x.toFixed(3)})`);
+	x.menuAction('settings'); frame();
+	x.menuAction({ id: 'mainHand', value: 'left' });
+	let wasX = p.position.x, hops = 0, gone = false, sawGoing = false;
+	for (let n = 0; n < 72 * 6 && (n < 30 || x.handSwitch.busy || d.plateAlpha < 1); n++) {
+		frame();
+		if (p.position.x !== wasX && (p.visible && p.material.opacity > 0)) hops++;
+		if (!p.visible) gone = true;
+		if (x.present.plate.why === 'changing sides') sawGoing = true;
+		wasX = p.position.x;
+	}
+	assert.equal(hops, 0, 'the plate never changes place while it can be seen');
+	assert.ok(gone && sawGoing, 'it faded out (presence: changing sides) before it moved');
+	assert.ok(p.position.x > 0 && p.visible && d.plateAlpha === 1 && x.present.plate.why === 'present', 'a left main hand: on the right, shown again');
+	// Inside, the switch is at once: back at the model the plate is already on its side, never fading in view.
+	x.ui.closeMenu(); frame();
+	x.menuAction({ id: 'mainHand', value: 'right' });
+	for (let n = 0; n < 72 * 6 && (n < 30 || x.handSwitch.busy || d.plateAlpha < 1); n++) frame();
+	assert.ok(p.position.x < 0 && d.plateAlpha === 1, 'and back');
+});

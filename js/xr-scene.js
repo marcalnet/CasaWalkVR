@@ -95,16 +95,24 @@ export function fitPlinth({ pedestal, gallery, plinthMaterials: M }, w, d, H = P
 }
 
 /**
+ * The scale plate's middle, this far from the plinth's centre line on the off hand's side (m; presence.md §8, the Tester's
+ * finding: at the corner the waiting tools and their tags sat over its ratio). Seen from the standing spot it is 21-38° to
+ * the side and 44-49° below for every home, clear of Walk in → and below the waiting tools. A narrow plinth keeps it 15 cm
+ * in from the edge.
+ */
+export const PLATE_IN = 0.30;
+
+/**
  * Puts the scale plate on the plinth top, near its front edge on the off
  * hand's side (side: +1 the right, -1 the left; opposite the levels stack, the
- * Designer after build 326's B9), tilted up towards you like a museum caption
- * (the plinth is W x D).
+ * Designer after build 326's B9), PLATE_IN from the middle, tilted up towards
+ * you like a museum caption (the plinth is W x D).
  */
 export function placePlate(plate, pedestal, W, D, H = PLINTH_HEIGHT, side = 1) {
 	const ph = plate.geometry.parameters?.height ?? 0.05;
 	const tilt = THREE.MathUtils.degToRad(35); // up from lying flat
 	plate.rotation.set(-(Math.PI / 2 - tilt), 0, 0);
-	plate.position.set(side * (W / 2 - 0.15), H + Math.sin(tilt) * ph / 2 + 0.002, D / 2 - 0.065);
+	plate.position.set(side * Math.min(PLATE_IN, W / 2 - 0.15), H + Math.sin(tilt) * ph / 2 + 0.002, D / 2 - 0.065);
 	plate.userData.tiltHalf = Math.sin(tilt) * ph / 2 + 0.002; // (its height above the top)
 	pedestal.add(plate);
 }

@@ -243,6 +243,7 @@ export class XRExperience {
 		s.heldGone = !!held?.faded;
 		s.heldUse = held?.mode === 'use';
 		s.heldBare = !!held?.c?.isHand;
+		s.plateAway = !!this.modes?.dollhouse?.plateAway;
 		stepPresence(this.present, s, dt);
 	}
 

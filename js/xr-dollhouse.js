@@ -226,6 +226,7 @@ export class Dollhouse {
 	update(dt) {
 		const xr = this.xr, ui = xr.ui, input = xr.input;
 		this.sideDoors(); // (on the main hand's side: C7b)
+		this.sidePlate(dt); // (the plate fades to its side, never hops: presence.md §8)
 		this.fadeDoors(dt);
 		this.doorPress = false; // (this frame's keys.js `pressing`, set by followDoors: false when the doors don't run, never last frame's)
 		if (ui.buttons()) return;

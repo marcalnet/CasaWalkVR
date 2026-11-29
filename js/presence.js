@@ -26,6 +26,7 @@
 //   toolsArriving, keysArriving   build 326's D11: hidden after a move until they arrive (js/tool-fan.js arriveStep)
 //   fanGone, mainGone   that hand absent past its lost hold (the tools, the main hand's keys)
 //   held      a tool in a hand    heldGone  its hand gone past the lost hold (faded)   heldUse  in use mode   heldBare  held by a bare hand
+//   plateAway the scale plate fading out to change sides (the main-hand switch)
 
 import { ease } from './tween.js';
 
@@ -83,7 +84,7 @@ export const PRESENCE = [
 	{ id: 'pause-floor', layer: 'pause', kind: 'display', fadeIn: 0.3, fadeOut: 0.3, rule: (s) => s.pause ? true : 'no pause' }, // (the floor rings)
 	{ id: 'practice', layer: 'pause', kind: 'display', fadeIn: 0, fadeOut: 0.3, rule: (s) => s.pause ? true : 'no pause' }, // (the practice arc)
 	{ id: 'arrival', layer: 'place', kind: 'display', fadeIn: 0, fadeOut: 0.3, rule: (s) => offPlace(s) ?? (s.place === 'inside' && !s.pause ? true : 'not inside, or the pause') }, // (the room's name on arrival: the place's, seen through the reveal, js/arrival-title.js)
-	{ id: 'plate', layer: 'place', kind: 'display', fadeIn: 0, fadeOut: 0, rule: (s) => offPlace(s) ?? (s.place === 'model' ? true : 'not at the model') },
+	{ id: 'plate', layer: 'place', kind: 'display', fadeIn: 0.15, fadeOut: 0.15, rule: (s) => offPlace(s) ?? (s.place !== 'model' ? 'not at the model' : s.plateAway ? 'changing sides' : true) }, // (at the main-hand switch it fades out, moves unseen, fades in: §8)
 	{ id: 'measure-labels', layer: 'place', kind: 'display', fadeIn: 0, fadeOut: 0, rule: (s) => offPlace(s) ?? (s.place === 'inside' ? true : 'not inside (D2: lines only at the model)') }, // (the measured lines' labels)
 	{ id: 'hint', layer: 'place', kind: 'display', fadeIn: 0.3, fadeOut: 0.3,
 		rule: (s) => !s.held || !s.heldUse || !s.heldBare ? 'no bare hand using a tool' : !lit(s) ? 'a move' : s.toolsArriving ? 'the tools arriving' : true },
@@ -122,7 +123,7 @@ export function newPresence() {
 export function newSnapshot() {
 	return { session: false, covered: false, moving: false, reveal: false, pause: false, veilFull: false, pauseT: 0, tip: false, ending: false,
 		place: null, card: false, flight: false, away: false, toolsArriving: false, keysArriving: false, fanGone: true, mainGone: true,
-		held: false, heldGone: false, heldUse: false, heldBare: false };
+		held: false, heldGone: false, heldUse: false, heldBare: false, plateAway: false };
 }
 
 /**

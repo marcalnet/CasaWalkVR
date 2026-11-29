@@ -126,8 +126,8 @@ export const doorsPart = {
 	placeDoors(eyeY = DOLLHOUSE_PERSON - EYE_BELOW_TOP, headZ = 0, { glide = false } = {}) {
 		const side = this.doorSide = this.xr.mainHand === 'left' ? -1 : 1; // (+1: a right main hand, the levels on the right since build 326's B9; the one main-hand helper, js/xr.js mainHand)
 		this.doors.keys.get('in').group.position.set(side * DOOR_IN_X, 0, 0);
-		const plate = this.xr.plate?.mesh; // (the scale plate on the other front corner, opposite the levels: they hid its ratio, the Designer after B9)
-		if (plate) plate.position.x = -side * Math.abs(plate.position.x);
+		this.plateWant = -side; // (the scale plate on the other side, opposite the levels: they hid its ratio, the Designer after B9; sidePlate moves it)
+		this.sidePlate(0, !this.plateSeen());
 		// The levels: at the doors' height, on the main hand's side (build 326's B9).
 		const n = this.levelCount, h = n > 6 ? LEVEL_KEY_MANY : LEVEL_KEY[1], x = side * levelsX(this.levelW ?? LEVEL_W[0]);
 		for (let i = 0; i < n; i++) this.doors.keys.get(`level${i}`).group.position.set(x, (i - (n - 1) / 2) * (h + LEVEL_GAP), 0);
@@ -202,6 +202,7 @@ export const doorsPart = {
 		if (head.y <= 0.5) return; // (no pose yet, or nonsense)
 		const moved = Math.abs(head.y - this.doorEyes) > DOOR_FOLLOW || Math.abs(head.z - this.doorHeadZ) > DOOR_FOLLOW;
 		if (moved || this.doorGlide || belowEyes(head, this.doorGroup.position) > DOOR_MAX_BELOW || !this.doorsInside(eyes)) this.placeDoors(head.y, head.z);
+		this.sideDoors(); // (the main hand changed inside: on its side before the place is lit, never fading in view)
 	},
 
 	/** Whether every shown door and level key is inside I11's bands (+10° to −60°) seen from the eyes (world). */
@@ -222,6 +223,30 @@ export const doorsPart = {
 	 */
 	sideDoors() {
 		if (this.doorSide !== (this.xr.mainHand === 'left' ? -1 : 1)) this.placeDoors(this.doorEyes, this.doorHeadZ);
+	},
+
+	/** Whether the scale plate can be seen changing sides now: in the lit scale model, no move under way. */
+	plateSeen() { const xr = this.xr; return !!xr.session && xr.mode === 'dollhouse' && !xr.layerFx; },
+
+	/**
+	 * The scale plate on the off hand's side (presence.md §8, point 3): nothing changes place in view in one frame. When the
+	 * main hand changes, the plate fades out over DOORS_FADE, is moved unseen, and fades in on its new side. Not seen (a move,
+	 * inside, no session): at once. plateAway: fading out to change sides (presence: going).
+	 */
+	sidePlate(dt, now = false) {
+		const plate = this.xr.plate?.mesh;
+		if (!plate || this.plateWant === undefined) return;
+		const want = this.plateWant, at = Math.sign(plate.position.x) || want, away = at !== want;
+		plate.material.transparent = true;
+		this.plateAlpha ??= 1;
+		if (now) { plate.position.x = want * Math.abs(plate.position.x); this.plateAlpha = 1; }
+		else if (away) {
+			this.plateAlpha = Math.max(0, this.plateAlpha - dt / DOORS_FADE);
+			if (this.plateAlpha === 0) plate.position.x = want * Math.abs(plate.position.x); // (unseen: moved)
+		} else this.plateAlpha = Math.min(1, this.plateAlpha + dt / DOORS_FADE);
+		this.plateAway = !now && away;
+		plate.material.opacity = this.plateAlpha;
+		plate.visible = this.plateAlpha > 0;
 	},
 
 	/** One key per level (a home with two or more), ground at the bottom; keys left over from a taller home stay hidden. */
