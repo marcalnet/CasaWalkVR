@@ -176,3 +176,33 @@ test('the user\'s D4 (build 345): a notice at most once per meaning every NOTICE
 	assert.equal(n, 3, 'at 0, 1.5 and 3.0 s');
 	assert.ok(s.notice('touch'), 'another meaning sounds at once');
 });
+
+test('build 345\'s D8: the marker\'s dot on surfaces is 1.0° across as seen at every distance, never under 8 mm in the world; ink at 85%, a white rim (its outer 12%) at 70%', async () => {
+	const { aimDotRadius, DOT } = await import('../js/marker-tool.js');
+	assert.deepEqual(DOT, { DEG: 1.0, INK: 0.85, RIM: 0.12, RIM_OPACITY: 0.7 });
+	for (const d of [0.5, 1, 2, 4, 8]) {
+		const deg = THREE.MathUtils.radToDeg(2 * Math.atan(aimDotRadius(d) / d));
+		assert.ok(Math.abs(deg - 1.0) < 0.1, `${d} m: ${deg.toFixed(2)}° across`);
+	}
+	assert.equal(aimDotRadius(0.3) * 2, 0.008, 'at 0.3 m: 8 mm, its least');
+});
+
+test('build 345\'s D4, the scan: every tick (a sound or a vibration) in the app goes through notice(meaning) or is marked as an answer or a state; notice() knows only its five meanings', async () => {
+	const fs = await import('node:fs'), path = await import('node:path');
+	const { NOTICES } = await import('../js/sound.js');
+	assert.deepEqual(NOTICES, ['arc-place', 'touch', 'touch-off', 'tool-touch', 'tool-on']);
+	assert.throws(() => new Sound().notice('a press'), /not a notice/, 'an answer is never a notice');
+	const dir = path.resolve(import.meta.dirname, '../js'), bad = [];
+	const walk = (d) => { for (const f of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, f.name); if (f.isDirectory()) walk(p); else if (f.name.endsWith('.js') && !['sound.js', 'haptics.js'].includes(f.name)) scan(p); } };
+	const scan = (p) => {
+		const lines = fs.readFileSync(p, 'utf8').split('\n');
+		lines.forEach((l, i) => {
+			if (!/(play|feel)\([^)]*'tick'/.test(l)) return;
+			const near = lines.slice(Math.max(0, i - 2), i + 1).join('\n');
+			if (/\bnotice\b/.test(near) || /\/\/.*\b(an answer|a state)\b/.test(l)) return;
+			bad.push(`${path.relative(dir, p)}:${i + 1}`);
+		});
+	};
+	walk(dir);
+	assert.deepEqual(bad, [], 'each tick: a notice, or marked "(an answer" or "(a state"');
+});

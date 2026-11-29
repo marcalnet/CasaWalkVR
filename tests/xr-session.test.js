@@ -1193,10 +1193,10 @@ test('the simpler tools (the user\'s decision, 27 Nov 2026; build-215 asks C10):
 	assert.ok(x.tools.held.mode === 'dock' && !meter.beam.visible && !meter.dot.visible && !meter.hit && meter.screen.lit === false, 'the meter in the dock: no beam, no dot, its screen dark (build 247\'s C1)');
 	moveTo(fan.dockAt().add(new THREE.Vector3(0.45, 0, 0)));
 	assert.ok(x.tools.held.mode === 'use' && meter.beam.visible, 'in use: its beam');
-	// The marker: in use, its aim dot where the nib points (8 mm, the ink at 60%), when it points at something.
+	// The marker: in use, its aim dot where the nib points (1.0° across as seen, the ink at 85%, a white rim: build 345's D8), when it points at something.
 	x.tools.take(marker, c); moveTo(fan.dockAt().add(new THREE.Vector3(0.45, 0, 0)));
 	const dot = marker.aimDot;
-	assert.ok(dot && dot.material.opacity === 0.6 && Math.abs(dot.geometry.parameters.radius - 0.004) < 1e-9 && x.photoHidden.has(dot), 'the aim dot: 8 mm, at 60%, never in photos');
+	assert.ok(dot && dot.material.opacity === 0.85 && dot.getObjectByName('marker-aim-rim') && x.photoHidden.has(dot), 'the aim dot: the ink at 85%, its white rim, never in photos');
 	x.tools.putBack();
 	assert.ok(!dot.visible, 'put back: no aim dot');
 	x.store.start();

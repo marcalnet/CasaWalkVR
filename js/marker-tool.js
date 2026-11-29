@@ -31,7 +31,14 @@ const SIDES = 6; // the tube's sides
 const MAX_POINTS = 1500; // per stroke (a long stroke ends and a new one begins)
 const START_POINTS = 64; // a stroke's buffers start this big and double when full
 const JUMP = 0.3; // metres: the nib moving more than this in a frame ends the stroke
-const AIM_DOT = 0.008, AIM_REACH = 20; // the aim dot: 8 mm across (in the world, to the eye); found within this (m)
+const AIM_DOT = 0.008, AIM_REACH = 20; // the aim dot: never under 8 mm across in the world; found within this (m)
+/**
+ * The aim dot as seen (build 345's D8, the Designer's): 1.0° across at every distance, never under AIM_DOT in the world; the
+ * ink at 85% with a white rim, the outer 12% of its radius at 70% (a dark dot on a dark floor shows by it).
+ */
+export const DOT = { DEG: 1.0, INK: 0.85, RIM: 0.12, RIM_OPACITY: 0.7 };
+/** The aim dot's radius (m) at d metres from the eyes: 0.5° each side, never under half of AIM_DOT. Pure. */
+export function aimDotRadius(d) { return Math.max(AIM_DOT / 2, d * Math.tan(THREE.MathUtils.degToRad(DOT.DEG / 2))); }
 const RIG_JUMP = 0.1; // metres: the rig moving more than this in a frame (a teleport, a step) ends it
 export const FADE = { KEEP: 10, OUT: 1 }; // seconds: a stroke drawn at the scale model stays, then fades out (build 247's B6)
 
@@ -102,15 +109,21 @@ export class MarkerTool {
 
 	/**
 	 * The aim dot (in use mode only): where the nib points, on the first surface
-	 * within AIM_REACH; 8 mm across, the ink at 60%, facing you; never in photos.
+	 * within AIM_REACH; 1.0° across as seen, the ink at 85% with a white rim
+	 * (DOT, build 345's D8), facing you; never in photos.
 	 */
 	aim() {
 		const xr = this.xr, h = xr.tools?.held, on = !!this.held && h?.tool === this && h.mode === 'use';
 		if (!this.aimDot) {
 			if (!on || !xr.scene) return;
-			this.aimDot = new THREE.Mesh(new THREE.CircleGeometry(AIM_DOT / 2, 20), new THREE.MeshBasicMaterial({ color: MARKER_INK, transparent: true, opacity: 0.6, depthWrite: false, toneMapped: false }));
+			// (A unit disc, scaled each frame to its size as seen; its rim one more mesh, drawn only while it shows.)
+			this.aimDot = new THREE.Mesh(new THREE.CircleGeometry(1 - DOT.RIM, 24), new THREE.MeshBasicMaterial({ color: MARKER_INK, transparent: true, opacity: DOT.INK, depthWrite: false, toneMapped: false }));
 			this.aimDot.name = 'marker-aim';
 			this.aimDot.raycast = () => {};
+			const rim = new THREE.Mesh(new THREE.RingGeometry(1 - DOT.RIM, 1, 24), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: DOT.RIM_OPACITY, depthWrite: false, toneMapped: false }));
+			rim.name = 'marker-aim-rim';
+			rim.raycast = () => {};
+			this.aimDot.add(rim);
 			xr.scene.add(this.aimDot);
 			xr.hideFromPhotos('marker-dot', this.aimDot);
 			this._ray = new THREE.Raycaster(); this._hits = [];
@@ -129,6 +142,7 @@ export class MarkerTool {
 		const eye = xr.headWorld();
 		this.aimDot.position.copy(hit.point).addScaledVector(this._d.copy(eye).sub(hit.point).normalize(), 0.001); // (a millimetre towards you: never inside the surface)
 		this.aimDot.lookAt(eye);
+		this.aimDot.scale.setScalar(aimDotRadius(this.aimDot.position.distanceTo(eye))); // (1.0° across as seen: D8)
 	}
 
 	/** Model-space radius for a stroke drawn now (8 mm thick to the eye). */
