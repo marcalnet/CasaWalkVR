@@ -267,6 +267,7 @@ export class Walk {
 				} else if (e.type === 'turn') {
 					xr.turn(-e.dir * THREE.MathUtils.degToRad(xr.snapAngle));
 					xr.sound.play('tick'); // (an answer: the turn, D4)
+					this.tele.dir = null; // (the aim starts again from the hand, back where it was before the flick: its swing out never moves the ring, E5)
 				}
 			}
 		}

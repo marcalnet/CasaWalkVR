@@ -11,9 +11,15 @@
 //   pinchEnd the pinch opens (over PINCH_OFF): go, if the landing is steady
 //   open     the palm turns towards your eyes while the pinch is held: cancel
 //            (the pinch must open before it can aim again)
-//   turn     while the pinch is held: a quick sideways flick of the wrist (the
-//            hand turns over FLICK about the vertical within FLICK_TIME; dir +1
-//            is to the right as you see it)
+//   turn     while the pinch is held: a quick sideways flick of the wrist, out
+//            and back (build 345's E5, the Designer's: the hand turns FLICK about
+//            the vertical within FLICK_TIME, comes back within FLICK_BACK of where
+//            it started within FLICK_RETURN of its furthest point, the wrist
+//            itself moving under FLICK_STILL; never in an aim's first
+//            FLICK_AFTER, at least FLICK_GAP apart). It turns on the return,
+//            towards the side flicked to; dir +1 is to the right as you see it.
+//            (One-way travel, an aim swept briskly across the rooms, turned the
+//            view: the Tester's probe, past about 100°/s.)
 //   tap      a quick pinch: closed and opened again within TAP, the palm never
 //            towards your eyes (it closes the wings when aimed at nothing:
 //            js/xr-ui.js; the pinch and pinchEnd events come as usual)
@@ -32,7 +38,9 @@ import * as THREE from 'three';
 
 export const GESTURE = {
 	TO_EYES: 0.5, // a palm whose normal is within 60° of the direction to the eyes (cos 60°) faces you: never aims, and cancels
-	FLICK: THREE.MathUtils.degToRad(25), FLICK_TIME: 0.25, // a wrist flick: the hand turns this much about the vertical, this fast
+	FLICK: THREE.MathUtils.degToRad(30), FLICK_TIME: 0.2, // a wrist flick: the hand turns this much about the vertical, this fast (out)
+	FLICK_BACK: THREE.MathUtils.degToRad(10), FLICK_RETURN: 0.35, // ... and back within this of where it started, this soon after its furthest point
+	FLICK_STILL: 0.06, FLICK_AFTER: 0.3, FLICK_GAP: 0.5, // the wrist itself moving less than this (m); not in an aim's first FLICK_AFTER (s); turns this far apart (s)
 	FIST_ON: 0.045, // three fingertips this close to their knuckles: a closed hand
 	FIST_OFF: 0.06, // two over this: open again
 	FIST_HOLD: 0.15,
@@ -96,13 +104,15 @@ export class HandGestures {
 	reset() {
 		this.smooth = null; // smoothed joints
 		this.tracked = 0;
-		this.pool ??= Array.from({ length: 64 }, () => ({ x: 0, t: 0 }));
+		this.pool ??= Array.from({ length: 64 }, () => ({ x: 0, t: 0, wx: 0, wz: 0 }));
 		this.poolAt = 0;
 		this._shape ??= undefined;
 		this.fist = false; this.fistTime = 0;
 		this.pinch = false; this.pinchTime = 0; this.pinchHeld = false; this.pinchSpent = false;
 		this.tapStart = 0; this.tapFaced = false; // (the quick pinch: when it closed, and whether the palm faced you meanwhile)
-		this.flick = []; // the hand's heading while the pinch is held: [{ yaw, t }], from a pool
+		this.flick = []; // the hand's heading while the pinch is held: [{ x (yaw), t, wx, wz (the wrist) }], from a pool
+		this.fk = { phase: null, x: 0, t: 0, wx: 0, wz: 0, peak: 0, peakT: 0, dir: 0 }; // (a flick on its way: flickStep)
+		this.pinchAt = 0; this.lastTurn = -Infinity;
 		this.clock = 0;
 		this.shape = null;
 	}
@@ -177,24 +187,56 @@ export class HandGestures {
 			this.pinchTime += dt;
 			// (A palm facing your eyes is Meta's menu gesture: it never aims.)
 			if (facing) this.pinchTime = 0;
-			if (this.pinchTime >= G.PINCH_HOLD) { this.pinchHeld = true; this.flick.length = 0; out.push({ type: 'pinch' }); }
+			if (this.pinchTime >= G.PINCH_HOLD) { this.pinchHeld = true; this.flick.length = 0; this.fk.phase = null; this.pinchAt = this.clock; out.push({ type: 'pinch' }); }
 			return;
 		}
 		if (facing) { this.pinchHeld = false; this.pinchSpent = true; out.push({ type: 'open' }); return; }
-		// A wrist flick: the hand's heading (its length, seen from above) turns over FLICK within FLICK_TIME.
-		if (Math.hypot(s.along.x, s.along.z) < 0.3) return; // (pointing up or down: no heading)
+		// A wrist flick, out and back: the hand's heading (its length, seen from above) against the head's.
+		if (Math.hypot(s.along.x, s.along.z) < 0.3) { this.fk.phase = null; return; } // (pointing up or down: no heading)
 		// (Relative to the head: turning your body briskly with the pinch held turns the hand's heading too; that is not a flick.)
 		const yaw = Math.atan2(-s.along.x, -s.along.z) - (this.headYaw ?? 0);
-		const e = this.pool[this.poolAt++ % this.pool.length];
-		e.x = yaw; e.t = this.clock;
+		const w = this.smooth.wrist, e = this.pool[this.poolAt++ % this.pool.length];
+		e.x = yaw; e.t = this.clock; e.wx = w.x; e.wz = w.z;
 		this.flick.push(e);
 		while (this.flick.length && this.clock - this.flick[0].t > G.FLICK_TIME) this.flick.shift();
-		const d = THREE.MathUtils.euclideanModulo(yaw - this.flick[0].x + Math.PI, 2 * Math.PI) - Math.PI;
-		if (Math.abs(d) >= G.FLICK) {
-			out.push({ type: 'turn', dir: d > 0 ? -1 : 1 }); // (yaw grows turning left)
-			this.flick.length = 0;
-		}
+		const dir = flickStep(this.fk, this.flick, this.clock - this.pinchAt, this.clock - this.lastTurn);
+		if (dir) { this.lastTurn = this.clock; out.push({ type: 'turn', dir, since: this.clock - this.fk.t }); } // (since: how long the flick took: the aim before it is the one kept, js/xr-walk.js)
 	}
+}
+
+/** A flick's furthest point moves on only this much further (radians). */
+const FURTHER = THREE.MathUtils.degToRad(1);
+/** The shortest signed angle from b to a (radians). */
+const turned = (a, b) => THREE.MathUtils.euclideanModulo(a - b + Math.PI, 2 * Math.PI) - Math.PI;
+
+/**
+ * One frame of a wrist flick (build 345's E5, the Designer's ruling), on a pinched hand's recent headings `samples` (oldest
+ * first, the last now; each { x (yaw, radians: + turns left), t, wx, wz (the wrist) }, none older than FLICK_TIME). fk: its
+ * state (phase null or 'out'; where it began; how far out it got and when). aimAge: seconds since the aim began; sinceTurn:
+ * since the last turn. Returns the turn's dir (+1 right, -1 left, as you see it) on the frame the hand comes back, else 0. A
+ * hand still going out past FLICK_TIME (a sweep), or not back within FLICK_RETURN of its furthest point, turns nothing. Pure.
+ */
+export function flickStep(fk, samples, aimAge = Infinity, sinceTurn = Infinity) {
+	const G = GESTURE, now = samples[samples.length - 1];
+	if (!now) return 0;
+	if (!fk.phase) {
+		for (const s0 of samples) { // (the oldest first: the start of the turn within FLICK_TIME)
+			const d = turned(now.x, s0.x);
+			if (Math.abs(d) >= G.FLICK) { Object.assign(fk, { phase: 'out', x: s0.x, t: s0.t, wx: s0.wx, wz: s0.wz, dir: Math.sign(d), peak: Math.abs(d), peakT: now.t }); break; }
+		}
+		return 0;
+	}
+	const out = turned(now.x, fk.x) * fk.dir; // (how far out, on its own side)
+	if (out > fk.peak + FURTHER) { // (a degree further at least: a hand held out still creeps under the joints' smoothing, never a new furthest point)
+		if (now.t - fk.t > G.FLICK_TIME && out > fk.peak + G.FLICK_BACK / 2) { fk.phase = null; samples.length = 0; return 0; } // (still going out: an aim swept, not a flick)
+		fk.peak = out; fk.peakT = now.t;
+	}
+	if (now.t - fk.peakT > G.FLICK_RETURN) { fk.phase = null; samples.length = 0; return 0; } // (never came back)
+	if (Math.abs(out) > G.FLICK_BACK) return 0;
+	fk.phase = null; samples.length = 0; // (back: done, whatever it decides)
+	if (Math.hypot(now.wx - fk.wx, now.wz - fk.wz) >= G.FLICK_STILL) return 0; // (the wrist moved: the arm swung, not the wrist)
+	if (aimAge - (now.t - fk.t) < G.FLICK_AFTER || sinceTurn < G.FLICK_GAP) return 0; // (it began in the aim's first moments, or too soon after a turn)
+	return fk.dir > 0 ? -1 : 1; // (yaw grows turning left)
 }
 
 /**

@@ -104,15 +104,31 @@ test('the teleport: turning the palm towards your eyes cancels, and the pinch mu
 	assert.deepEqual(run(g, 0.4, palmDown(PINCHED)), ['pinch'], 'a new pinch aims');
 });
 
-test('the teleport: a quick wrist flick while aiming turns; a slow turn does not', () => {
-	const g = new HandGestures('right');
-	run(g, 0.4, palmDown(PINCHED));
+test('build 345\'s E5: a wrist flick out and back while aiming turns, on its return, towards the side flicked; held out, a slow turn, an aim swept briskly across the rooms (the Tester\'s probe), a flick in the aim\'s first 0.3 s or 0.5 s after a turn do not', () => {
 	const deg = THREE.MathUtils.degToRad;
-	assert.deepEqual(run(g, 0.15, (t) => palmDown(PINCHED, deg(-35) * t)), ['turn+'], 'flicked to the right');
-	assert.deepEqual(run(g, 0.3, palmDown(PINCHED, deg(-35))), [], 'held there: nothing more');
-	assert.deepEqual(run(g, 0.15, (t) => palmDown(PINCHED, deg(-35 + 35 * t))), ['turn-'], 'and back: to the left');
+	assert.ok(Math.abs(GESTURE.FLICK - deg(30)) < 1e-9 && GESTURE.FLICK_TIME === 0.2 && Math.abs(GESTURE.FLICK_BACK - deg(10)) < 1e-9 && GESTURE.FLICK_RETURN === 0.35 && GESTURE.FLICK_STILL === 0.06 && GESTURE.FLICK_AFTER === 0.3 && GESTURE.FLICK_GAP === 0.5, 'the Designer\'s numbers');
+	const g = new HandGestures('right');
+	run(g, 0.5, palmDown(PINCHED));
+	assert.deepEqual(run(g, 0.12, (t) => palmDown(PINCHED, deg(-35) * t)), [], 'out 35° to the right: nothing yet');
+	assert.deepEqual(run(g, 0.15, (t) => palmDown(PINCHED, deg(-35) * (1 - t))), ['turn+'], 'back: a turn to the right');
+	assert.deepEqual([...run(g, 0.12, (t) => palmDown(PINCHED, deg(35) * t)), ...run(g, 0.15, (t) => palmDown(PINCHED, deg(35) * (1 - t)))], [], 'another flick 0.27 s later: too soon (0.5 s apart)');
+	run(g, 0.6, palmDown(PINCHED));
+	assert.deepEqual([...run(g, 0.12, (t) => palmDown(PINCHED, deg(35) * t)), ...run(g, 0.15, (t) => palmDown(PINCHED, deg(35) * (1 - t)))], ['turn-'], 'a flick to the left: a turn to the left');
+	run(g, 0.6, palmDown(PINCHED));
+	assert.deepEqual([...run(g, 0.12, (t) => palmDown(PINCHED, deg(35) * t)), ...run(g, 0.6, palmDown(PINCHED, deg(35)))], [], 'out and held there: nothing');
+	assert.deepEqual(run(g, 0.3, (t) => palmDown(PINCHED, deg(35) * (1 - t))), [], 'and back late: nothing');
 	assert.deepEqual(run(g, 1.5, (t) => palmDown(PINCHED, deg(40) * t)), [], 'a slow 40° turn in 1.5 s');
 	assert.deepEqual(run(g, 0.1, palmDown(OPENED, deg(40))), ['pinchEnd']);
+	// The Tester's probe: the hand's heading swept ±30° as a sine, 4 s at each pace; the old flick turned from 1.6 s a sweep.
+	for (const T of [3.1, 2.1, 1.6, 1.05]) {
+		const h = new HandGestures('right');
+		run(h, 0.5, palmDown(PINCHED));
+		assert.deepEqual(run(h, 4, (t) => palmDown(PINCHED, deg(30) * Math.sin(2 * Math.PI * t * 4 / T))), [], `an aim swept ±30° every ${T} s (up to ${Math.round(30 * 2 * Math.PI / T)}°/s): no turn`);
+	}
+	// In the aim's first 0.3 s: nothing.
+	const k = new HandGestures('right');
+	run(k, 0.12, palmDown(PINCHED));
+	assert.deepEqual([...run(k, 0.08, (t) => palmDown(PINCHED, deg(-35) * t)), ...run(k, 0.12, (t) => palmDown(PINCHED, deg(-35) * (1 - t)))].filter((e) => e.startsWith('turn')), [], 'a flick as the aim begins: nothing');
 });
 
 // Tracking jitter (about ±6 mm per joint, the tester's probe): a still pinch does nothing but aim.
@@ -155,9 +171,9 @@ test('the teleport: turning your whole body with the pinch held is not a flick (
 	assert.deepEqual(stepAll(0.15, deg(40), deg(40)).filter((e) => e.startsWith('turn')), [], 'a brisk body turn: no snap turn');
 	// A real flick (the hand turns 40 degrees, the head does not).
 	const g2 = new HandGestures('right');
-	for (let t = 0; t < 0.4; t += 1 / 72) g2.step(palmDown(PINCHED), 1 / 72, new THREE.Vector3(0, 1.6, 0), 0);
+	for (let t = 0; t < 0.6; t += 1 / 72) g2.step(palmDown(PINCHED), 1 / 72, new THREE.Vector3(0, 1.6, 0), 0); // (past the aim's first 0.3 s: build 345's E5)
 	const ev = [];
-	for (let t = 0; t < 0.15; t += 1 / 72) ev.push(...g2.step(palmDown(PINCHED, deg(40) * Math.min(1, t / 0.15)), 1 / 72, new THREE.Vector3(0, 1.6, 0), 0).map((e) => e.type));
+	for (let t = 0; t < 0.4; t += 1 / 72) ev.push(...g2.step(palmDown(PINCHED, deg(40) * Math.sin(Math.PI * Math.min(1, t / 0.3))), 1 / 72, new THREE.Vector3(0, 1.6, 0), 0).map((e) => e.type)); // (out and back in 0.3 s, then still: build 345's E5)
 	assert.ok(ev.includes('turn'), 'the flick alone still turns');
 });
 
