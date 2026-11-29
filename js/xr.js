@@ -513,7 +513,7 @@ export class XRExperience {
 			const d = this.modes.dollhouse;
 			centre = scaleCentre(head, plinth, d.clearPoints(), d.keyPoints(), this.fanSide(), d.keyPoints({ walkIn: true }), d.stackPoints()); // (the main hand's side: Walk in → only, and short of the levels stack: build 326's B9 addendum)
 		} else if (this.mode === 'walk') {
-			this.body = followBody(this.body, this.viewYaw(), dt);
+			this.body = followBody(this.body, this.viewYaw(), dt, !!(this.fan?.lock || this.ui?.wrist?.reach)); // (D7: held while a tip or a laser is at the tools or the keys)
 			centre = walkCentre(this.body.yaw, this.fanSide());
 		}
 		const w = this._aw ??= new THREE.Vector3();

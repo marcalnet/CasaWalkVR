@@ -39,6 +39,7 @@
 //             beam      the meter's beam and dot (it still measures) (build 345's E1: which part of
 //             screen    the meter's screen redrawn: it stays as first drawn   the meter in use makes
 //             fade      a held tool's controller faded: at full opacity     the left eye's patch?)
+//   ?centre=<°> the centre's half-width, both places (30-55; js/zones.js AREAS.VIEW, the user's 50: presence.md §10)
 //   ?tools=<s> the tools appear this many seconds after a move's place is lit (0-3; js/zones.js TOOLS_ARRIVE, build 326's D11)
 //             jump      S12's wrong-place rule for bare hands (the emulator test places a hand in one
 //                       frame, as no person can; its own S12 checks switch it back on: input.jumpOn)
@@ -55,7 +56,8 @@ export function devFlags(search = '') {
 	const p = new URLSearchParams(search);
 	const off = new Set(p.getAll('off').flatMap((v) => v.split(',')).map((w) => w.trim().toLowerCase()).filter((w) => OFF.includes(w)));
 	const t = parseFloat(p.get('tools')), tools = p.has('tools') && Number.isFinite(t) ? Math.min(3, Math.max(0, t)) : null; // (?tools=<s>: the tools' arrival delay to try, clamped 0-3 s)
-	return { test: p.has('test'), hands: p.has('hands'), stats: p.has('stats'), nomerge: p.has('nomerge'), nofold: p.has('nofold'), sw: p.has('sw'), worker: p.has('worker'), tips: p.has('tips'), log: p.has('log'), rules: p.has('rules'), record: p.has('record'), tools, off }; // (?tipwait went with build 247's C4: nothing waits in the dark)
+	const c = parseFloat(p.get('centre')), centre = p.has('centre') && Number.isFinite(c) ? Math.min(55, Math.max(30, c)) : null; // (?centre=<°>: the centre's half-width to try, clamped 30-55°)
+	return { test: p.has('test'), hands: p.has('hands'), stats: p.has('stats'), nomerge: p.has('nomerge'), nofold: p.has('nofold'), sw: p.has('sw'), worker: p.has('worker'), tips: p.has('tips'), log: p.has('log'), rules: p.has('rules'), record: p.has('record'), tools, centre, off }; // (?tipwait went with build 247's C4: nothing waits in the dark)
 }
 
 /**
@@ -65,7 +67,7 @@ export function devFlags(search = '') {
  */
 export function devNote(flags) {
 	const on = [flags.record && 'Recording on (?record)', flags.rules && 'Rules on (?rules)', flags.log && !flags.rules && 'Log on (?log)'].filter(Boolean);
-	const tools = flags.tools !== null && flags.tools !== undefined ? [`Tools arrive after ${flags.tools} s (?tools)`] : [];
+	const tools = [...(flags.tools !== null && flags.tools !== undefined ? [`Tools arrive after ${flags.tools} s (?tools)`] : []), ...(flags.centre !== null && flags.centre !== undefined ? [`The centre ${flags.centre}° each side (?centre)`] : [])];
 	if (!on.length) return tools;
 	const report = flags.record || flags.rules ? ['In VR, hold both thumbsticks pressed in for 1 s, or the Report key over your hand, to keep a report', 'After leaving VR, they are listed under the files card'] : [];
 	return [on.join(' · '), ...report, ...tools];

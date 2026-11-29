@@ -75,15 +75,29 @@ test('the B9 addendum: the main hand\'s keys waiting at the edge stay 3° above 
 	assert.ok(Math.abs(below(m) + deg(Math.atan2(0.035, m.distanceTo(head))) - 29) < 1e-6, 'mirrored: the same rise');
 });
 
-test('inside: the body follows the head slowly (still within ±25°, a 0.8 s pull beyond, never 60° behind); the centre 25° on the tools\' side and 20° on the main hand\'s about it', () => {
-	let body = followBody(null, 0, 1 / 72);
+test('inside: the body follows the head slowly (still within ±25°, and for 2 s past it (D7); a 0.8 s pull then; never 90° behind; held while in use); the centre 25° on the tools\' side and 20° on the main hand\'s about it', () => {
+	const r = THREE.MathUtils.degToRad, f = 1 / 72;
+	let body = followBody(null, 0, f);
 	assert.equal(body.yaw, 0, 'it starts where the head looks');
-	for (let i = 0; i < 72; i++) body = followBody(body, THREE.MathUtils.degToRad(20), 1 / 72);
+	for (let i = 0; i < 72; i++) body = followBody(body, r(20), f);
 	assert.equal(body.yaw, 0, 'looking 20° aside: the body stays');
-	body = followBody(body, THREE.MathUtils.degToRad(90), 1 / 72);
-	assert.ok(deg(body.yaw) >= 30 - 1e-6 && deg(body.yaw) < 32, 'a quick 90° turn: never more than 60° behind');
-	for (let i = 0; i < 72 * 4; i++) body = followBody(body, THREE.MathUtils.degToRad(90), 1 / 72);
-	assert.ok(Math.abs(deg(angleDiff(body.yaw, THREE.MathUtils.degToRad(90)))) < 1.01 && !body.following, 'turned to face it: the body faces the same way within a few seconds');
+	for (let i = 0; i < 72 * 1.5; i++) body = followBody(body, r(60), f);
+	assert.equal(body.yaw, 0, 'looking 60° aside (at the tools) for 1.5 s: the body stays (D7: a look and a reach fit in 2 s)');
+	for (let i = 0; i < 72; i++) body = followBody(body, 0, f);
+	for (let i = 0; i < 72 * 1.5; i++) body = followBody(body, r(60), f);
+	assert.equal(body.yaw, 0, '... back, then 1.5 s again: the wait starts again');
+	for (let i = 0; i < 72 * 1.5; i++) body = followBody(body, r(60), f);
+	assert.ok(deg(body.yaw) > 1, 'held 3 s: it follows');
+	body = followBody(null, 0, f);
+	body = followBody(body, r(120), f);
+	assert.ok(Math.abs(deg(body.yaw) - 30) < 1e-6, 'a quick 120° turn: never more than 90° behind, at once');
+	for (let i = 0; i < 72 * 6; i++) body = followBody(body, r(120), f);
+	assert.ok(Math.abs(deg(angleDiff(body.yaw, r(120)))) < 1.01 && !body.following, 'turned to face it: the body faces the same way within a few seconds');
+	body = followBody(null, 0, f);
+	for (let i = 0; i < 72 * 5; i++) body = followBody(body, r(60), f, true);
+	assert.equal(body.yaw, 0, 'a tip within reach of a key or a tool (hold): the body doesn\'t move, however long');
+	body = followBody(body, r(60), f);
+	assert.equal(body.yaw, 0, '... let go: the 2 s wait starts again');
 	const c = walkCentre(0);
 	assert.ok(Math.abs(deg(c.left) - 25) < 1e-9 && Math.abs(deg(c.right) + 20) < 1e-9);
 	const m = walkCentre(0, -1);

@@ -96,7 +96,10 @@ test('the ?stats counter: only with ?stats; fps, draw calls and triangles in one
 test('one place for the development switches and the device (code audit, A4)', async () => {
 	const { devFlags } = await import('../js/dev.js');
 	const { isHeadsetBrowser, isQuest2 } = await import('../js/device.js');
-	assert.deepEqual(devFlags('?test&model=examples/heavy-home.sh3d&stats'), { test: true, hands: false, stats: true, nomerge: false, nofold: false, sw: false, worker: false, tips: false, log: false, rules: false, record: false, tools: null, off: new Set() });
+	assert.deepEqual(devFlags('?test&model=examples/heavy-home.sh3d&stats'), { test: true, hands: false, stats: true, nomerge: false, nofold: false, sw: false, worker: false, tips: false, log: false, rules: false, record: false, tools: null, centre: null, off: new Set() });
+	assert.equal(devFlags('?centre=45').centre, 45, '?centre=<°>: the centre\'s half-width to try');
+	assert.equal(devFlags('?centre=80').centre, 55, '... clamped to 30-55°');
+	assert.equal(devFlags('?centre=x').centre, null, '... a word that is no number: none');
 	assert.equal(devFlags('?tips').tips, true, '?tips: a pause on every move, every tip');
 	assert.equal(devFlags('?worker').worker, true, '?worker: OBJ models read in a worker');
 	assert.equal(devFlags('?tipwait').tipwait, undefined, '?tipwait went (build 247, C4: nothing waits in the dark)');
@@ -104,7 +107,7 @@ test('one place for the development switches and the device (code audit, A4)', a
 	assert.equal(devFlags('?record').record, true, '?record: the session\'s input kept, to replay');
 	assert.equal(devFlags('?rules').rules, true, '?rules: the rulebook\'s overlay and the session log on the page');
 	assert.deepEqual([...devFlags('?off=tools,Portal&off=tips,nothing').off].sort(), ['portal', 'tips', 'tools'], '?off=: one or more features off, by name; an unknown word ignored');
-	assert.deepEqual(devFlags(''), { test: false, hands: false, stats: false, nomerge: false, nofold: false, sw: false, worker: false, tips: false, log: false, rules: false, record: false, tools: null, off: new Set() });
+	assert.deepEqual(devFlags(''), { test: false, hands: false, stats: false, nomerge: false, nofold: false, sw: false, worker: false, tips: false, log: false, rules: false, record: false, tools: null, centre: null, off: new Set() });
 	assert.equal(devFlags('?tools=1').tools, 1, '?tools=1: the tools arrive 1 s after a move\'s place is lit (D11)');
 	assert.equal(devFlags('?tools=9').tools, 3, 'clamped to 3 s');
 	assert.equal(devFlags('?tools=-1').tools, 0, 'and to 0');

@@ -21,6 +21,7 @@ import { areaOf, yawTo, bodyAreaOf, sideOf, TOOLS, AREAS, aheadOf, centreOf, res
 import { Label } from './panel.js';
 import { PRESENCE } from './presence.js';
 import { PAUSE } from './pause.js';
+import { DEV } from './dev.js';
 
 /**
  * Strict presence's watch (step P1): GRACE, how long (s) what is drawn may disagree with presence (a fade's own timing:
@@ -275,7 +276,7 @@ export class InteractionCheck {
 		if (!place) return;
 		const focus = place === 'model' ? xr.stage.localToWorld((this._af ??= new THREE.Vector3()).set(0, xr.plinthH, -xr.plinthDistance)) : null;
 		const ahead = aheadOf(head, focus, xr.body?.yaw);
-		const centre = centreOf(ahead, head, place === 'model' ? xr.modes.dollhouse.obstaclePoints() : []);
+		const centre = centreOf(ahead, head, place === 'model' ? xr.modes.dollhouse.obstaclePoints() : [], DEV.centre !== null ? THREE.MathUtils.degToRad(DEV.centre) : AREAS.VIEW); // (?centre=<°> to try)
 		w.frames[place] = (w.frames[place] ?? 0) + 1;
 		const side = xr.fanSide(), fan = xr.fan, keys = xr.ui?.wrist;
 		if (fan) this.watchGroup(w, 'tools', place, side, centre, head, {

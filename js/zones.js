@@ -58,7 +58,7 @@ export const ZONES = {
 	KEYS_MAX: deg(47), // ... the levels stack widens it on its side, never past this (build 247's C7b, check 4: past it, the keys' sight yield keeps it in sight)
 	HYST: deg(5), // a hand leaves the centre only this far outside its edge
 	WALK_HALF: deg(20), // inside: the centre is ±20° about the body's direction (x WIDER on the tools' side: 25°)
-	BODY_STILL: deg(25), BODY_TAU: 0.8, BODY_LAG: deg(60), // the body's direction follows the head's
+	BODY_STILL: deg(25), BODY_TAU: 0.8, BODY_LAG: deg(90), BODY_WAIT: 2.0, // the body's direction follows the head's (D7: only after the head has stayed past BODY_STILL for BODY_WAIT s; never more than BODY_LAG behind)
 	// Inside (build 215's C7): the body's centre line from the base of the neck (this far below and behind the eyes, m);
 	// a hand more than SIDE from it is to that side, and leaves the side only within SIDE_OUT (4 cm of hysteresis).
 	NECK_DOWN: 0.15, NECK_BACK: 0.08, SIDE: 0.12, SIDE_OUT: 0.08, // (x WIDER on the tools' side: 15 cm, leaving within 10 cm)
@@ -142,24 +142,27 @@ export function scaleCentre(head, plinthCentre, points, keys = [], fanSide = 1, 
 export const walkCentre = (body, fanSide = 1) => ({ ahead: body, left: body + ZONES.WALK_HALF * (fanSide > 0 ? WIDER : 1), right: body - ZONES.WALK_HALF * (fanSide < 0 ? WIDER : 1) });
 
 /**
- * The body's direction, following the head's yaw: still while the head is
- * within BODY_STILL of it; beyond that it turns towards the head (BODY_TAU)
- * until it faces the same way again (within 1°), never more than BODY_LAG
- * behind. body: { yaw, following } or null (it starts where the head looks).
- * Returns the new state.
+ * The body's direction, following the head's yaw (build 345's D7, "ahead must not flee your eyes"): still while the head
+ * is within BODY_STILL of it, and still for BODY_WAIT s after it goes past (a look at the tools or the keys, and a reach,
+ * fit inside); then it turns towards the head (BODY_TAU) until it faces the same way again (within 1°). Never more than
+ * BODY_LAG behind, wait or not. While `hold` (a tip within reach of a tool or a key, a laser resting on a key) it doesn't
+ * move and the wait starts again. A teleport resets it (null: it starts where the head looks); a snap turn turns it.
+ * body: { yaw, following, away } or null. Returns the new state.
  */
-export function followBody(body, head, dt) {
-	if (!body) return { yaw: head, following: false };
-	let { yaw, following } = body;
+export function followBody(body, head, dt, hold = false) {
+	if (!body) return { yaw: head, following: false, away: 0 };
+	let { yaw, following, away = 0 } = body;
 	let d = angleDiff(yaw, head);
-	if (Math.abs(d) > ZONES.BODY_STILL) following = true;
+	if (hold) return { yaw, following: false, away: 0 };
+	away = Math.abs(d) > ZONES.BODY_STILL ? away + dt : 0;
+	if (away >= ZONES.BODY_WAIT) following = true;
 	if (following) {
 		yaw += d * (1 - Math.exp(-dt / ZONES.BODY_TAU));
 		d = angleDiff(yaw, head);
-		if (Math.abs(d) < THREE.MathUtils.degToRad(1)) following = false;
+		if (Math.abs(d) < THREE.MathUtils.degToRad(1)) { following = false; away = 0; }
 	}
 	if (Math.abs(d) > ZONES.BODY_LAG) yaw = head - Math.sign(d) * ZONES.BODY_LAG;
-	return { yaw, following };
+	return { yaw, following, away };
 }
 
 /**

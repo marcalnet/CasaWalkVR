@@ -3441,17 +3441,18 @@ test('I5\'s reach lock (the Designer, 28 Nov): the tool hand held out in the mai
 	right(new THREE.Vector3(-0.6, 0.8, 0.2)); L.grip.position.set(-0.45, 1.2, -0.3);
 	for (let i = 0; i < 60; i++) frame();
 	assert.equal(i5(), 0, 'I5 never broke at the scale model');
-	// Inside: the tools wait at the centre's edge, the main hand reaches, the body turns left: they stay under the hand.
+	// Inside: the tools wait at the centre's edge, the main hand reaches, the head turns left: they stay under the hand, and
+	// "ahead" holds while the hand is within reach (build 345's D7: the body never follows while a tip is at the tools).
 	go('in');
 	L.grip.position.set(0.0, 1.2, -0.4); // (the left hand in the middle: the tools wait at the edge)
 	for (let i = 0; i < 120; i++) frame();
 	assert.ok(fan.mode === 'edge' && fan.rested, 'inside, waiting at the centre\'s edge');
 	for (let i = 0; i < 10; i++) { near(); frame(); }
-	const held = fan.group.getWorldPosition(new THREE.Vector3()), hand = R.grip.position.clone();
-	for (let k = 1; k <= 60; k++) { x.camera.rotation.set(0, k * 0.02, 0); x.camera.updateMatrix(); right(hand); frame(); } // (the head turns 69° left; the body follows)
+	const held = fan.group.getWorldPosition(new THREE.Vector3()), hand = R.grip.position.clone(), bodyWas = x.body.yaw;
+	for (let k = 1; k <= 60; k++) { x.camera.rotation.set(0, k * 0.02, 0); x.camera.updateMatrix(); right(hand); frame(); } // (the head turns 69° left)
 	for (let i = 0; i < 90; i++) { right(hand); frame(); }
 	assert.ok(fan.lock && fan.group.getWorldPosition(new THREE.Vector3()).distanceTo(held) < 0.01, `under the reaching hand they stay put (lock ${fan.lock})`);
-	assert.equal(areaNow(), 'right', 'the body turned: they are in the right area now');
+	assert.ok(Math.abs(x.body.yaw - bodyWas) < 1e-9, `D7: the body held while the hand is within reach (${x.body.yaw})`);
 	assert.equal(i5(), 0, 'I5: allowed while the lock holds');
 	right(new THREE.Vector3(-0.6, 0.8, 0.2));
 	for (let i = 0; i < 120; i++) frame();
