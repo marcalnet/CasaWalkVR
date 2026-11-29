@@ -268,6 +268,7 @@ test('Meta\'s menu over a fingertip resting on ← Back (the Tester\'s finding o
 test('the main hand\'s keys float over it (build 215, C8): 15 cm up, ← Back on its axis, Settings to its outer side, facing the eyes; in the centre they wait at the right edge; a reaching left tip never moves them; one touch on Settings opens the wing; the left hand\'s keys mirror', async () => {
 	const { x, frame, hands } = await setup();
 	const w = x.ui.wrist;
+	x.model.storeys = 1; x.modes.dollhouse.buildLevels(); // (no levels stack: the keys rise clear of it, the B9 addendum, tested on its own)
 	hands.left.grip.visible = hands.right.grip.visible = true;
 	hands.left.grip.position.set(-0.45, 0.9, 0.05);
 	hands.right.grip.position.set(0.4, 1.1, -0.3); // (out to the right: in its own area)
@@ -475,6 +476,80 @@ test('S12 (build 326\'s B1): the tools resting over a bare hand never snap when 
 	x.rig.position.x += 2; x.rig.position.z -= 1; x.rig.updateMatrixWorld(true); frame();
 	assert.ok(!fan.gliding && at().distanceTo(before) < 0.01, `a teleport (the rig 2.2 m away): carried at once, no glide (${(at().distanceTo(before) * 100).toFixed(1)} cm in the rig)`);
 	x.input.updateTouch = own; L.isHand = false; L.isController = true;
+});
+
+test('build 326\'s B9 addendum, the zero check: homes of 1, 3, 6 and 8 levels, both main hands: the main hand swept between the centre and its area, its keys waiting at the edge are never seen over a level key or the Levels title; over the hand, covering one, they make room within 0.15 s; a hand at a level never flips between areas', async () => {
+	const { x, frame, hands } = await setup();
+	const { covers, SIGHT } = await import('../js/zones.js');
+	const { WRIST } = await import('../js/theme.js');
+	const d = x.modes.dollhouse, w = x.ui.wrist, V = THREE.Vector3;
+	const names = x.model.storeyNames, storeys = x.model.storeys;
+	hands.left.grip.visible = hands.right.grip.visible = true;
+	const over = [], slow = [], flips = [], areasAtLevels = new Set();
+	let edgeSamples = 0, raised = 0, homeCovers = 0;
+	for (const main of ['right', 'left']) {
+		if (x.mainHand !== main) { x.menuAction({ id: 'mainHand', value: main }); for (let n = 0; n < 72 * 6 && x.handSwitch.busy; n++) frame(); x.ui.closeMenu(); for (let i = 0; i < 30; i++) frame(); }
+		const sx = main === 'right' ? 1 : -1, fan = main === 'right' ? hands.left : hands.right, mine = main === 'right' ? hands.right : hands.left;
+		fan.grip.position.set(-sx * 0.45, 0.9, 0.05);
+		for (const n of [1, 3, 6, 8]) {
+			x.model.storeys = n; x.model.storeyNames = Array.from({ length: n }, (_, i) => `Level ${i}`); d.buildLevels(); for (let i = 0; i < 10; i++) frame();
+			const stackKeys = () => x.yieldKeys().filter((k) => String(k.slot).startsWith('level') || k.slot === 'Levels title');
+			assert.equal(stackKeys().length, n >= 2 ? n + 1 : 0, `${n} levels: the stack and its title (${main} main hand)`);
+			const eye = () => x.headWorld();
+			// (Over the hand they make room for a live level key, their own rule (liveKeys: the keys, not the title; xr.js).)
+			const covering = (was = false) => { const e = eye(), mineK = Object.values(w.keys).filter((k) => k.group.visible).map((k) => k.group.getWorldPosition(new V()));
+				return stackKeys().filter((k) => k.slot !== 'Levels title' && mineK.some((p) => covers(e, p, WRIST.key / 2, k.p, k.r, was))).map((k) => k.slot); };
+			// Seen over, for the edge (the addendum's rectangles, as seen): each key's square and each level key's and the title's
+			// rectangle as yaw and angle below the eyes; overlapping boxes, at full size (making room never makes it clear).
+			const seenBox = (pts) => { const e = eye(), yaws = pts.map((p) => Math.atan2(-(p.x - e.x), -(p.z - e.z))), downs = pts.map((p) => Math.atan2(e.y - p.y, Math.hypot(p.x - e.x, p.z - e.z)));
+				return { y0: Math.min(...yaws), y1: Math.max(...yaws), d0: Math.min(...downs), d1: Math.max(...downs), near: Math.min(...pts.map((p) => p.distanceTo(e))) }; };
+			const seenOver = () => {
+				const sp = d.stackPoints(), items = [];
+				for (let i = 0; i < sp.length; i += 4) items.push(seenBox(sp.slice(i, i + 4)));
+				const mineB = Object.values(w.keys).filter((k) => k.group.visible && k !== w.keys.report).map((k) => { k.group.updateWorldMatrix(true, false); const h = WRIST.key / 2;
+					return seenBox([[-h, -h], [h, -h], [-h, h], [h, h]].map(([a, b]) => k.group.localToWorld(new V(a / k.group.scale.x, b / k.group.scale.y, 0)))); });
+				return items.filter((it) => mineB.some((m) => m.near < it.near && m.y0 < it.y1 && m.y1 > it.y0 && m.d0 < it.d1 && m.d1 > it.d0)).length; };
+			for (const y of [0.85, 1.0, 1.15, 1.3]) for (const out of [0, 0.1, 0.2, 0.3, 0.38, 0.45, 0.55]) {
+				mine.grip.position.set(sx * out, y, -0.4);
+				for (let i = 0; i < 72; i++) frame(); // (a second: the glide settles)
+				if (!w.group.visible || w.alpha < 0.5) continue;
+				if (w.mode === 'edge') {
+					edgeSamples++;
+					const c = seenOver();
+					if (c) over.push(`${main} main, ${n} levels, hand ${out} out, ${y} high: at the edge over ${c} of the stack's keys or title`);
+					if (n >= 3 && w.group.position.y > x.rig.localToWorld(mine.grip.position.clone()).y + 0.2) raised++;
+					{ const e = eye(), p = w.group.position, deg = THREE.MathUtils.radToDeg(Math.atan2(e.y - p.y, Math.hypot(p.x - e.x, p.z - e.z))); if (deg < 10 - 0.5) over.push(`${main} main, ${n} levels: waiting ${deg.toFixed(1)}° below the eyes, above the band`); }
+				} else if (covering(true).length) {
+					homeCovers++;
+					// Over the hand, covering a level: room made within 0.15 s of arriving (from a fresh approach).
+					mine.grip.position.set(sx * 0.6, 1.3, -0.2); for (let i = 0; i < 72; i++) frame();
+					mine.grip.position.set(sx * out, y, -0.4); let t = 0, from = null; // (from: the first frame they cover a level key; the glide there doesn't count, S12)
+					for (; t < 1 && !(covering().length && w.yielded); t += 1 / 72) { frame(); if (from === null && covering().length) from = t; }
+					t -= from ?? t;
+					if (covering().length && (!w.yielded || t > 0.15 + 1 / 72)) slow.push(`${main} main, ${n} levels, hand ${out} out, ${y} high: ${w.yielded ? `room made after ${t.toFixed(2)} s` : 'no room made'}`);
+					for (let i = 0; i < 72; i++) frame();
+				}
+			}
+			// A hand at a level key (pressing it, a little unsteady), come from its own area or from the centre: settled, its area
+			// never changes (whichever it is: a wide home's centre reaches the 40° cap, and a hand come from the centre may stay there).
+			if (n >= 2) for (const k of [d.doors.keys.get('level0'), d.doors.keys.get(`level${n - 1}`)]) for (const from of [[sx * 0.6, 1.3, -0.2], [0, 1.2, -0.5]]) {
+				mine.grip.position.set(...from); for (let f = 0; f < 72; f++) frame();
+				const at = x.rig.worldToLocal(k.face.getWorldPosition(new V()).add(new V(0, 0, 0.05)));
+				mine.grip.position.copy(at); const i = x.input.controllers.indexOf(mine), seen = new Set();
+				for (let f = 0; f < 12; f++) frame(); // (arriving)
+				const seq = []; for (let f = 0; f < 72; f++) { mine.grip.position.x = at.x + Math.sin(f / 5) * 0.03; frame(); seen.add(x.areas?.hands[i]); if (seq.at(-1)?.[0] !== x.areas?.hands[i]) seq.push([x.areas?.hands[i], f]); }
+				if (seen.size !== 1) { const c = x.areas.centre, e = x.headWorld(), g = x.input.wristOf(mine).getWorldPosition(new V()), deg = THREE.MathUtils.radToDeg; flips.push(`${main} main, ${n} levels, at ${k.slot} from ${from}: ${JSON.stringify(seq)} (centre ${deg(c.left - c.ahead).toFixed(1)}/${deg(c.right - c.ahead).toFixed(1)}°, the wrist at ${deg(Math.atan2(-(g.x - e.x), -(g.z - e.z)) - c.ahead).toFixed(1)}°)`); }
+				else areasAtLevels.add(`${[...seen][0] === main ? 'own' : [...seen][0]}`);
+			}
+		}
+	}
+	assert.ok(edgeSamples > 20, `the keys waited at the edge often enough to count (${edgeSamples})`);
+	assert.ok(over.length === 0, `never over the stack while waiting at the edge: ${over.slice(0, 4).join(' | ')}`);
+	assert.ok(raised > 0, 'some waiting place was raised over a tall stack');
+	assert.ok(slow.length === 0, `over the hand they make room in time: ${slow.slice(0, 4).join(' | ')} (${homeCovers} covers met)`);
+	assert.ok(flips.length === 0, `a hand at a level never flips between areas: ${flips.join(' | ')} (settled: ${[...areasAtLevels]})`);
+	x.model.storeys = storeys; x.model.storeyNames = names; d.buildLevels();
+	if (x.mainHand !== 'right') { x.menuAction({ id: 'mainHand', value: 'right' }); for (let n = 0; n < 72 * 6 && x.handSwitch.busy; n++) frame(); }
 });
 
 test('S12 and the model: a bare hand holding the model lets go once it is no longer fresh (frozen, or reported in the wrong place): the model stays where it was, never carried by a jumped pose', async () => {
@@ -2634,6 +2709,7 @@ test('inside, the areas by the body (build 215, C7): a hand by the hip, out at a
 test('the main hand\'s keys never freeze on the way (the Tester\'s C8 finding): the right controller back on its side, they are over it within 0.5 s, the left one near where they passed; making room, each key shrinks about its own middle and never while a tip is near', async () => {
 	const { x, frame, hands } = await setup();
 	const keys = x.ui.wrist, V = THREE.Vector3;
+	x.model.storeys = 1; x.modes.dollhouse.buildLevels(); // (no levels stack: the keys rise clear of it, the B9 addendum, tested on its own)
 	hands.left.grip.visible = hands.right.grip.visible = true;
 	hands.left.grip.position.set(-0.45, 1.2, -0.3); hands.right.grip.position.set(0.35, 1.2, -0.3);
 	for (let i = 0; i < 40; i++) frame();

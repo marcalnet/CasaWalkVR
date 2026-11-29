@@ -462,7 +462,8 @@ export class XRExperience {
 		let centre = null;
 		if (this.mode === 'dollhouse' && this.model) {
 			const plinth = this.stage.localToWorld((this._pc ??= new THREE.Vector3()).set(0, this.plinthH, -this.plinthDistance));
-			centre = scaleCentre(head, plinth, this.modes.dollhouse.clearPoints(), this.modes.dollhouse.keyPoints(), this.fanSide());
+			const d = this.modes.dollhouse;
+			centre = scaleCentre(head, plinth, d.clearPoints(), d.keyPoints(), this.fanSide(), d.keyPoints({ walkIn: true }), d.stackPoints()); // (the main hand's side: Walk in → only, and short of the levels stack: build 326's B9 addendum)
 		} else if (this.mode === 'walk') {
 			this.body = followBody(this.body, this.viewYaw(), dt);
 			centre = walkCentre(this.body.yaw, this.fanSide());

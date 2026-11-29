@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { ZONES, TOOLS, scaleCentre, walkCentre, followBody, areaOf, bodyAreaOf, sideOf, edgeSpot, keepFromEyes, dampTowards, yawTo, angleDiff } from '../js/zones.js';
+import { ZONES, TOOLS, scaleCentre, walkCentre, followBody, areaOf, bodyAreaOf, sideOf, edgeSpot, keepFromEyes, dampTowards, yawTo, angleDiff, aboveStack, DOORS_CLEAR } from '../js/zones.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const deg = THREE.MathUtils.radToDeg;
@@ -26,6 +26,48 @@ test('the scale model\'s centre: the span of what must stay clear plus 5°, at l
 	// Build 326's B9: the keys widen the tools' side only (the levels now sit on the main hand's side, where no tool waits).
 	const mainKey = V(0.75 * Math.sin(THREE.MathUtils.degToRad(43)), 1.0, -0.75 * Math.cos(THREE.MathUtils.degToRad(43)));
 	assert.ok(Math.abs(deg(scaleCentre(head, plinth, [V(-0.1, 1.3, -1.2), V(0.1, 1.3, -1.2)], [mainKey]).right) + 20) < 1e-6, 'a level key at 43° on the main hand\'s side: that side stays the model\'s span (20°)');
+	// The B9 addendum: on the main hand's side Walk in → counts (mainKeys), the levels never; mirrored with the main hand.
+	const walkEdge = (a, sx) => V(sx * 0.75 * Math.sin(THREE.MathUtils.degToRad(a)), 1.0, -0.75 * Math.cos(THREE.MathUtils.degToRad(a)));
+	const pts = [V(-0.1, 1.3, -1.2), V(0.1, 1.3, -1.2)];
+	assert.ok(Math.abs(deg(scaleCentre(head, plinth, pts, [mainKey, walkEdge(14, 1)], 1, [walkEdge(14, 1)]).right) + 20) < 1e-6, 'Walk in → at 14° and a level at 43°: the main side stays 20° (Walk in → + 5° is under the floor)');
+	assert.ok(Math.abs(deg(scaleCentre(head, plinth, pts, [mainKey, walkEdge(30, 1)], 1, [walkEdge(30, 1)]).right) + 35) < 1e-6, 'a Walk in → edge at 30°: the main side reaches 35°, the level at 43° still not counted');
+	assert.ok(Math.abs(deg(scaleCentre(head, plinth, pts, [walkEdge(43, -1), walkEdge(30, -1)], -1, [walkEdge(30, -1)]).left) - 35) < 1e-6, 'Main hand: Left: mirrored (the main side the left, Walk in → only)');
+	assert.ok(Math.abs(deg(scaleCentre(head, plinth, pts, [walkEdge(43, -1), walkEdge(30, -1)], -1, [walkEdge(30, -1)]).right) + 25) < 1e-6, '... and the tools\' side (the right) counts every key on it: none there');
+	// Rule 1, amended (the Designer, 29 Nov): with the stack shown, the main side's edge stops 5° short of its nearest edge, never under 20°.
+	const widePts = [V(-0.8, 1.3, -1), V(0.8, 1.3, -1)], stack37 = [walkEdge(37, 1), walkEdge(48, 1)];
+	assert.ok(Math.abs(deg(scaleCentre(head, plinth, widePts, [], 1, [], []).right) + 40) < 1e-6, 'a wide home, no stack: the main side at the 40° cap');
+	assert.ok(Math.abs(deg(scaleCentre(head, plinth, widePts, [], 1, [], stack37).right) + 32) < 1e-6, 'the stack from 37°: the main side stops at 32°');
+	assert.ok(Math.abs(deg(scaleCentre(head, plinth, widePts, [], 1, [], stack37).left) - 50) < 1e-6, '... the tools\' side unchanged');
+	assert.ok(Math.abs(deg(scaleCentre(head, plinth, pts, [], 1, [], [walkEdge(22, 1)]).right) + 20) < 1e-6, 'never under 20°');
+	assert.ok(Math.abs(deg(scaleCentre(head, plinth, widePts, [], -1, [], stack37.map((p) => V(-p.x, p.y, p.z))).left) - 32) < 1e-6, 'mirrored: a left main hand, the stack on the left');
+});
+
+test('the B9 addendum: the main hand\'s keys waiting at the edge stay 3° above the levels stack as seen, raised along the view, at the same distance; clear of it sideways, unchanged', () => {
+	const head = V(0, 1.6, 0), r = THREE.MathUtils.degToRad;
+	assert.ok(Math.abs(deg(DOORS_CLEAR) - 3) < 1e-9);
+	const at = (yawDeg, belowDeg, d) => V(-Math.sin(r(yawDeg)) * Math.cos(r(belowDeg)) * d, 1.6 - Math.sin(r(belowDeg)) * d, -Math.cos(r(yawDeg)) * Math.cos(r(belowDeg)) * d);
+	const below = (p) => deg(Math.atan2(head.y - p.y, Math.hypot(p.x, p.z)));
+	// A stack to the right (yaws -37° to -48°), its top 32° below the eyes, at 0.6 m.
+	const stack = [at(-37, 32, 0.6), at(-48, 32, 0.6), at(-37, 50, 0.6), at(-48, 50, 0.6)];
+	const box = { left: 0.035, right: 0.117, below: 0.035 };
+	const t = at(-35, 25, 0.5), d0 = t.distanceTo(head), yaw0 = yawTo(head, t);
+	aboveStack(head, t, box, stack);
+	const lowest = below(t) + deg(Math.atan2(box.below, d0));
+	assert.ok(Math.abs(lowest - (32 - 3)) < 1e-6, `raised: their lowest point 3° above the top (${lowest.toFixed(2)}° below the eyes)`);
+	assert.ok(Math.abs(t.distanceTo(head) - d0) < 1e-9 && Math.abs(angleDiff(yaw0, yawTo(head, t))) < 1e-9, 'along the view: same distance, same direction sideways');
+	const high = at(-35, 12, 0.5), h0 = high.clone();
+	assert.ok(aboveStack(head, high, box, stack).equals(h0), 'already 3° above: unchanged');
+	const aside = at(-15, 30, 0.5), a0 = aside.clone();
+	assert.ok(aboveStack(head, aside, box, stack).equals(a0), 'clear of the stack sideways (with 3° to spare): unchanged');
+	const tall = [at(-37, 14, 0.6), at(-48, 14, 0.6), at(-37, 50, 0.6)], up = at(-35, 25, 0.5);
+	aboveStack(head, up, box, tall);
+	assert.ok(Math.abs(below(up) - 10) < 1e-6, `a stack reaching 14° below the eyes: raised only to the band's top, 10° below (${below(up).toFixed(2)}°)`);
+	const none = at(-35, 30, 0.5), n0 = none.clone();
+	assert.ok(aboveStack(head, none, box, []).equals(n0), 'no stack (a home of one level): unchanged');
+	// Mirrored: a left main hand, the stack to the left.
+	const mstack = stack.map((p) => V(-p.x, p.y, p.z)), m = at(35, 25, 0.5);
+	aboveStack(head, m, { left: 0.117, right: 0.035, below: 0.035 }, mstack);
+	assert.ok(Math.abs(below(m) + deg(Math.atan2(0.035, m.distanceTo(head))) - 29) < 1e-6, 'mirrored: the same rise');
 });
 
 test('inside: the body follows the head slowly (still within ±25°, a 0.8 s pull beyond, never 60° behind); the centre 25° on the tools\' side and 20° on the main hand\'s about it', () => {

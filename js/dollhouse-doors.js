@@ -287,13 +287,40 @@ export const doorsPart = {
 		this.doorGroup.visible = true;
 	},
 
-	/** The doors' and levels' edges (world): the centre covers them, up to ZONES.KEYS_MAX (js/zones.js scaleCentre). */
-	keyPoints() {
-		const pts = [];
+	/**
+	 * The doors' and levels' edges (world): the centre covers them, up to ZONES.KEYS_MAX (js/zones.js scaleCentre).
+	 * walkIn: Walk in →'s only (the main hand's side counts no more: build 326's B9 addendum). Reused lists, each frame.
+	 */
+	keyPoints({ walkIn = false } = {}) {
+		const l = walkIn ? (this._walkPts ??= { out: [], pool: [] }) : (this._keyPts ??= { out: [], pool: [] });
+		l.out.length = 0;
 		for (const k of this.doors.list) {
-			if (!k.group.visible) continue;
-			for (const sx of [-1, 1]) pts.push(k.group.localToWorld(new THREE.Vector3(sx * k.w / 2, 0, 0)));
+			if (!k.group.visible || (walkIn && k.slot !== 'in')) continue;
+			for (const sx of [-1, 1]) l.out.push(k.group.localToWorld((l.pool[l.out.length] ??= new THREE.Vector3()).set(sx * k.w / 2, 0, 0)));
 		}
-		return pts;
+		return l.out;
+	},
+
+	/**
+	 * The levels stack's and its title's corners (world), while the stack is shown: the main hand's keys waiting at the
+	 * edge stay above it (js/zones.js aboveStack; build 326's B9 addendum). Empty without a stack. A reused list.
+	 */
+	stackPoints() {
+		const l = this._stackPts ??= { out: [], pool: [] };
+		l.out.length = 0;
+		let o = this.doorGroup;
+		while (o) { if (!o.visible) return l.out; o = o.parent; }
+		const at = (obj, x, y) => l.out.push(obj.localToWorld((l.pool[l.out.length] ??= new THREE.Vector3()).set(x, y, 0)));
+		for (let i = 0; i < this.levelCount; i++) {
+			const k = this.doors.keys.get(`level${i}`);
+			if (!k?.group.visible) continue;
+			for (const sx of [-1, 1]) for (const sy of [-1, 1]) at(k.group, sx * k.w / 2, sy * k.h / 2);
+		}
+		const t = this.levelTitle.mesh;
+		if (l.out.length && t.visible) {
+			const g = t.geometry.parameters;
+			for (const sx of [-1, 1]) for (const sy of [-1, 1]) at(t, sx * g.width / 2, sy * g.height / 2);
+		}
+		return l.out;
 	},
 };

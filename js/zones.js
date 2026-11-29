@@ -88,9 +88,16 @@ export const yawTo = (from, to) => Math.atan2(-(to.x - from.x), -(to.z - from.z)
  * at most MAX each side of ahead. On the tools' side (fanSide) the keys (the
  * doors and the levels stack: `keys`, their edges) count too, plus MARGIN, past
  * MAX if need be but never past KEYS_MAX: the waiting tools never park on a key
- * (the UX review's S1). The main hand's side is the model's span only.
+ * (the UX review's S1). On the main hand's side only Walk in → counts
+ * (`mainKeys`, its edges; build 326's B9 addendum): not the levels stack or its
+ * title, so the main side's edge stays where the model puts it and a main hand
+ * reaching a level is in its own area, its keys riding over it. Rule 1, amended
+ * (the Designer, 29 Nov): while the stack is shown (`stack`: its keys' and
+ * title's corners), that edge also stops MARGIN short of the stack's nearest
+ * edge as seen, never under MIN: a hand pressing a level never changes area
+ * mid-press (a wide home's model reached the 40° cap, inside the stack).
  */
-export function scaleCentre(head, plinthCentre, points, keys = [], fanSide = 1) {
+export function scaleCentre(head, plinthCentre, points, keys = [], fanSide = 1, mainKeys = [], stack = []) {
 	const ahead = yawTo(head, plinthCentre);
 	const span = (list) => {
 		let left = 0, right = 0;
@@ -101,12 +108,17 @@ export function scaleCentre(head, plinthCentre, points, keys = [], fanSide = 1) 
 		return { left, right: -right };
 	};
 	const clamp = (v, wide) => THREE.MathUtils.clamp(v + ZONES.MARGIN, ZONES.MIN, ZONES.MAX) * (wide ? WIDER : 1);
-	const m = span(points), k = span(keys);
-	const key = (v) => (keys.length ? Math.min(v + ZONES.MARGIN, ZONES.KEYS_MAX) : 0);
-	// (The keys widen the tools' side only: that is what keeps a waiting tool off a key. Since build 326's B9 the levels sit on
-	// the main hand's side, and widening that side for them would only keep a main hand resting ready out of its own area.)
-	const left = Math.max(clamp(m.left, fanSide > 0), fanSide > 0 ? key(k.left) : 0), right = Math.max(clamp(m.right, fanSide < 0), fanSide < 0 ? key(k.right) : 0);
-	return { ahead, left: ahead + left, right: ahead - right };
+	const m = span(points), k = span(fanSide > 0 ? keys : mainKeys), j = span(fanSide > 0 ? mainKeys : keys); // (k: the left side's keys, j: the right's)
+	const key = (v, list) => (list.length ? Math.min(v + ZONES.MARGIN, ZONES.KEYS_MAX) : 0);
+	// (All the keys widen the tools' side: that is what keeps a waiting tool off a key. Since build 326's B9 the levels sit on
+	// the main hand's side, and widening that side for them would only keep a main hand resting ready, or reaching a level, out
+	// of its own area: there only Walk in → counts, which sits in the middle.)
+	const left = Math.max(clamp(m.left, fanSide > 0), key(k.left, fanSide > 0 ? keys : mainKeys)), right = Math.max(clamp(m.right, fanSide < 0), key(j.right, fanSide > 0 ? mainKeys : keys));
+	// (The main side's edge short of the stack: its nearest edge as seen, less MARGIN, never under MIN.)
+	let near = Infinity;
+	for (const p of stack) { const a = -fanSide * angleDiff(ahead, yawTo(head, p)); if (a > 0) near = Math.min(near, a); } // (a: towards the main side)
+	const cap = near === Infinity ? Infinity : Math.max(ZONES.MIN, near - ZONES.MARGIN);
+	return fanSide > 0 ? { ahead, left: ahead + left, right: ahead - Math.min(right, cap) } : { ahead, left: ahead + Math.min(left, cap), right: ahead - right };
 }
 
 /** Inside: the centre WALK_HALF each side of the body's direction, WIDER on the tools' side (fanSide: +1 the left). */
@@ -178,6 +190,42 @@ export function edgeSpot(head, centre, side, hand, out = new THREE.Vector3()) {
 	const below = THREE.MathUtils.clamp(Math.atan2(head.y - hand.y, flat), TOOLS.BELOW_MIN, TOOLS.BELOW_MAX);
 	const dist = THREE.MathUtils.clamp(d, TOOLS.NEAR, TOOLS.FAR);
 	return out.set(head.x - Math.sin(yaw) * Math.cos(below) * dist, head.y - Math.sin(below) * dist, head.z - Math.cos(yaw) * Math.cos(below) * dist);
+}
+
+/**
+ * Build 326's B9 addendum (the Designer): the main hand's keys waiting at the
+ * main side's edge at the plinth stay above the levels stack. Whenever the keys
+ * overlap the stack horizontally as seen (with DOORS_CLEAR to spare), their
+ * waiting place `target` (world, changed in place) is raised along the view, at
+ * the same distance from the eyes, so their lowest point is DOORS_CLEAR above
+ * the stack's highest point (its title included) as seen. `box`: the keys'
+ * extent about target as seen, in metres: { left, right } to the viewer's left
+ * and right, `below` down to their lowest point. `stack`: the stack's and its
+ * title's corners (world); empty, nothing changes. (A home of three or more
+ * levels has a stack reaching about 32° below the eyes, inside the 10-35° band
+ * where the keys wait.) Never raised above that band's top (BELOW_MIN, 10° below
+ * eye level). The caller's spring glides the rise. Pure.
+ */
+export const DOORS_CLEAR = deg(3);
+const _s = new THREE.Vector3();
+export function aboveStack(head, target, box, stack) {
+	if (!stack.length) return target;
+	const d = _s.subVectors(target, head).length();
+	if (d < 1e-6) return target;
+	const yaw = yawTo(head, target), flat = (p) => Math.hypot(p.x - head.x, p.z - head.z);
+	const below = (p) => Math.atan2(head.y - p.y, flat(p));
+	let lo = Infinity, hi = -Infinity, top = Infinity; // (the stack's yaws about the keys' (positive: to the left), its highest point as an angle below eye level)
+	for (const p of stack) {
+		const a = angleDiff(yaw, yawTo(head, p));
+		lo = Math.min(lo, a); hi = Math.max(hi, a); top = Math.min(top, below(p));
+	}
+	const overlaps = hi > -Math.atan2(box.right, d) - DOORS_CLEAR && lo < Math.atan2(box.left, d) + DOORS_CLEAR;
+	if (!overlaps) return target;
+	// (the keys' middle, as an angle below eye level; never higher than the waiting band's top, BELOW_MIN: past it their own
+	// make-room rule handles an overlap, the Tester's review)
+	const want = Math.max(TOOLS.BELOW_MIN, top - DOORS_CLEAR - Math.atan2(box.below, d));
+	if (below(target) <= want) return target;
+	return target.set(head.x - Math.sin(yaw) * Math.cos(want) * d, head.y - Math.sin(want) * d, head.z - Math.cos(yaw) * Math.cos(want) * d);
 }
 
 /** A point kept at least TOOLS.EYES from the eyes: pushed out along the line from them. */

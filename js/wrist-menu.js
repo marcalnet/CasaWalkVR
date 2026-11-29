@@ -34,7 +34,7 @@
 import * as THREE from 'three';
 import { WRIST } from './theme.js';
 import { KeyPad } from './keys.js';
-import { SIGHT, YIELD, covers, TOOLS, edgeSpot, keepFromEyes, dampTowards } from './zones.js';
+import { SIGHT, YIELD, covers, TOOLS, edgeSpot, keepFromEyes, dampTowards, aboveStack } from './zones.js';
 import { isOff } from './dev.js';
 import { REPORT_HOLD } from './dev.js';
 
@@ -194,7 +194,15 @@ export class WristMenu {
 		}
 		(this._rigWas ??= new THREE.Matrix4()).copy(rigNow);
 		const target = this._head.copy(anchor);
-		if (this.mode === 'edge') { if (this.reach) target.copy(this.pos); else edgeSpot(head, areas.centre, side, anchor, target); }
+		if (this.mode === 'edge') {
+			if (this.reach) target.copy(this.pos);
+			else {
+				edgeSpot(head, areas.centre, side, anchor, target);
+				// At the plinth, never over the levels stack (build 326's B9 addendum): raised along the view till their lowest point
+				// is 3° over its top, as seen; the spring below glides it. (Over the hand, they make room by their own rule.)
+				if (xr.mode === 'dollhouse') aboveStack(head, target, this.box(), xr.modes.dollhouse.stackPoints());
+			}
+		}
 		keepFromEyes(target, head);
 		if (this.mode !== this.was) this.gliding = true;
 		this.was = this.mode;
@@ -207,6 +215,13 @@ export class WristMenu {
 			if (this.mode === 'home' && this.pos.distanceTo(target) < 0.01) this.gliding = false;
 		} else { this.pos.copy(target); this.vel.set(0, 0, 0); }
 		this.settled = !this.gliding || this.pos.distanceTo(target) < 0.01; // (home: over the hand; at the edge: arrived)
+	}
+
+	/** The keys' extent about their place, as seen (m): ← Back in the middle, Settings to the outer side; at full size. */
+	box() {
+		const b = this._box ??= { left: 0, right: 0, below: WRIST.key / 2 }, half = WRIST.key / 2, outer = KEYS.APART + half;
+		b.left = this.side === 'right' ? half : outer; b.right = this.side === 'right' ? outer : half;
+		return b;
 	}
 
 	/**
