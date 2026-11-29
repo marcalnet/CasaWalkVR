@@ -333,7 +333,7 @@ export class WristMenu {
 	 * The keys take any interaction (D11, the user's rule "hidden means no interaction, shortcuts included"): shown, the tools
 	 * arrived, popped in past 0.8 (D11a). B / Y's hold of ← Back asks this too (js/xr-ui.js buttons).
 	 */
-	get live() { return this.xr.live('keys') && this.group.visible && !this.xr.fan?.keysWaiting && !this.xr.tools?.held && !this.xr.boardOpen && !this.away && this.alpha >= 0.5 && (this.pop ?? 1) >= 0.8; } // (inert from the first frame they go: a tool taken (D1), the Settings card opened (P9), the main-hand switch's fade over the old hand (F5); live coming back from half their fade (F14))
+	get live() { return this.xr.live('keys') && this.group.visible; } // (presence decides (P5): inert from the first frame they go (a tool taken, D1; the card opened; the switch, F5; their hand gone, P6), live from half their way in (F14); and drawn)
 
 	/** D11 (the user's extension): hidden at once while a move's dark is full (their update waits in a move), never seen fading out in the lit place after it. */
 	hideNow() { this.alpha = 0; this.group.visible = false; this.keysHot = false; }

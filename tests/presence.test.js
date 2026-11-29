@@ -57,12 +57,16 @@ test('presence: coming in, live from the first frame at the live line (half a fa
 	assert.ok(st.doors.p >= LIVE_LINE && st.doors.p < LIVE_LINE + 2 * DT / 0.15, 'not a frame later than the line');
 	s.keysArriving = true; run(st, s, 30);
 	assert.ok(!st.keys.on && st.keys.p === 0 && !st.keys.live, 'arriving: absent');
-	s.keysArriving = false; n = 0;
+	s.keysArriving = false; s.keysPop = true; n = 0; // (after a move: they pop in with the tools)
 	while (!st.keys.live && n < 100) { run(st, s); n++; }
 	assert.ok(ease.spring(st.keys.p) >= POP_LINE && ease.spring(st.keys.p - DT / TOOLS_POP.POP) < POP_LINE, `the keys pop in: live the first frame their scale reaches 0.8 (${(n * DT).toFixed(3)} s)`);
 	run(st, s, 30);
+	s.keysPop = false;
 	s.mainGone = true; run(st, s);
 	assert.ok(!st.keys.live && st.keys.seen && st.keys.p > 0.9, `the first frame of the fade out: still seen, already inert (${st.keys.why})`);
+	run(st, s, 30); s.mainGone = false; n = 0;
+	while (!st.keys.live && n < 100) { run(st, s); n++; }
+	assert.ok(Math.abs(n * DT - 0.2 * LIVE_LINE) < 2 * DT, `back without a move (P5): live at half of their 0.2 s fade (${(n * DT).toFixed(3)} s)`);
 });
 
 test('presence: the place layer is covered by the full veil; the pause layer and yours are not', () => {

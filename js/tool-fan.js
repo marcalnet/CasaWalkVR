@@ -204,7 +204,7 @@ export class ToolFan {
 		if (this.group.visible) this.place(head);
 		// Touching a tool with the taking hand's tip (where it rests: see HOT_CLEAR).
 		let hot = null;
-		if (this.alpha > 0.5 && take?.touch.tracked) {
+		if (xr.live('tools') && take?.touch.tracked) { // (presence: not under the card, in flight, a move, or fading out: F13)
 			const reach = take.isHand ? REACH_HAND : REACH;
 			let best = Infinity;
 			this.slots.forEach((s, i) => {
@@ -225,10 +225,10 @@ export class ToolFan {
 			if (touched && (xr.sound?.notice?.('tool-touch') ?? true)) this.feel(take, 'tick', 'tick'); // (a notice: D4)
 			this.touched = touched;
 		}
-		this.fanBusy = this.alpha > 0.5 && this.reach; // (within reach of the tools, 0.25 m in, 0.35 m out; the next-build asks 5.4. The main hand's keys take a touch whatever it says: build 215's C8)
+		this.fanBusy = xr.live('tools') && this.reach; // (within reach of the tools, 0.25 m in, 0.35 m out; the next-build asks 5.4. The main hand's keys take a touch whatever it says: build 215's C8)
 		// A closing bare hand takes the tool it touched (a moment ago: the fingers curl away as the hand closes) or holds in its palm.
 		this.target = this.hot;
-		if (take?.isHand && this.alpha > 0.5 && take.touch.tracked) {
+		if (take?.isHand && xr.live('tools') && take.touch.tracked) {
 			if (this.hot) this.mem = { slot: this.hot, t: this.t };
 			if (!this.target && this.mem && this.t - this.mem.t < MEMORY && !this.mem.slot.held) this.target = this.mem.slot;
 			if (!this.target) {
@@ -267,7 +267,7 @@ export class ToolFan {
 		}
 		// The magnet (js/hold.js): an armed tool near its own place shows its ghost there, and within reach of it goes back.
 		for (const s of this.slots) { s.outline.visible = false; s.ghostOn = false; }
-		if (held && this.alpha > 0.5 && xr.tools.placedHeld()) { // (only a tool a fresh hand placed: never one where a switch or a loss left it)
+		if (held && xr.live('tools') && xr.tools.placedHeld()) { // (only a tool a fresh hand placed: never one where a switch or a loss left it)
 			const i = this.slots.findIndex((s) => s.tool === held.tool);
 			if (i >= 0) {
 				const place = this.restWorld(i, this._at2 ??= new THREE.Vector3()), tool = held.tool.object.getWorldPosition(at);
@@ -275,7 +275,7 @@ export class ToolFan {
 				if (track.slot !== i) { track.slot = i; track.path.reset(); }
 				track.t += dt;
 				track.path.push(track.t, xr.rig.worldToLocal((this._at3 ??= new THREE.Vector3()).copy(tool))); // (in the room: a stick walk or turn moves nothing)
-				const m = magnetStep(held.magnet ??= { armed: false }, held.mode, tool.distanceTo(place), { rests: !!this.rested && !this.flight && this.alpha >= 0.5 && xr.live('tools'), still: track.path.still() }); // (no magnet while the tools are hidden or under half faded in: D11) // (only the person brings it home: js/hold.js)
+				const m = magnetStep(held.magnet ??= { armed: false }, held.mode, tool.distanceTo(place), { rests: !!this.rested && !this.flight && xr.live('tools'), still: track.path.still() }); // (no magnet while the tools are hidden or under half faded in: D11) // (only the person brings it home: js/hold.js)
 				this.slots[i].outline.visible = OUTLINE_SHOWN && m.outline;
 				this.slots[i].ghostOn = m.outline;
 				if (m.fire) { if (held.c.isController) xr.haptics.play(held.c, 'putBack'); xr.tools.putBack(); if (xr.soundLevel !== 'off') xr.sound.play('tick', 0.6); } // (you brought it home: build 326's D10; an answer, D4)
@@ -369,7 +369,7 @@ export class ToolFan {
 	 */
 	mayTake() {
 		const xr = this.xr;
-		return this.alpha >= 0.5 && this.still && !xr.layerFx && !xr.hidden && !xr.boardOpen && xr.live('tools');
+		return this.still && xr.live('tools'); // (presence: not hidden, fading, arriving, under the card, in a move or under Meta's menu: P5)
 	}
 
 	/**

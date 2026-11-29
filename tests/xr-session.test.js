@@ -4267,3 +4267,33 @@ test('D12, the meter at the scale model: a line measured there reads the home\'s
 	assert.ok(Number.isFinite(b) && Math.abs(b - from.distanceTo(face)) < 0.06, `the plinth stops the beam (${b.toFixed(3)} m)`);
 	x.tools.putBack();
 });
+
+test('P5, R1 through presence (presence.md §2.9, §4.5): a move cancels what each place element owns on its first frame, without acting: a grab is let go, a meter\'s open point dropped, the keys\' touches forgotten; a button down then is spent until let go; and the card opening cancels the model\'s grab', async () => {
+	const { x, frame, press, hands, settle } = await setup();
+	const d = x.modes.dollhouse, R = hands.right, L = hands.left;
+	R.grip.visible = L.grip.visible = true;
+	for (let i = 0; i < 30; i++) frame();
+	// The card opening: a held model is let go.
+	press('right', 'grip'); frame();
+	assert.ok(d.grab, '(the model held)');
+	x.menuAction('settings'); frame();
+	assert.ok(!d.grab, 'the card open: the model is under it, its grab cancelled');
+	press('right', 'grip', false); x.ui.closeMenu(); for (let i = 0; i < 30; i++) frame();
+	// A meter with an open point, the trigger held as the move starts (Walk in).
+	const meter = x.fan.meter;
+	x.tools.take(meter, L); for (let i = 0; i < 30; i++) frame(); // (held, live)
+	meter.hit = x.centerer.localToWorld(new THREE.Vector3(0, 0.75, 0)); meter.trigger(L, 'down');
+	assert.ok(meter.m.pending && x.live('held'), '(a first point placed)');
+	press('right', 'trigger');
+	const cancelled = [], cancel = x.cancelOwnedBy.bind(x);
+	x.cancelOwnedBy = (id) => { cancelled.push(id); return cancel(id); };
+	x.menuAction('in'); frame();
+	assert.ok(!meter.m.pending && !meter.pendingMark.visible, 'the move\'s first frame: the open point dropped');
+	assert.ok(['model', 'doors', 'held'].every((id) => cancelled.includes(id)), `every place element cancelled (${cancelled})`);
+	assert.ok(R.mask?.trigger && !R.state.trigger, 'the trigger down at the move: spent until let go');
+	assert.equal(x.tools.held?.tool, meter, 'the tool still held (a state, not an action)');
+	settle();
+	press('right', 'trigger', false); frame();
+	assert.ok(!R.mask?.trigger, 'let go: free again');
+	x.tools.putBack();
+});

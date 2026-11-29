@@ -27,6 +27,7 @@
 //   fanGone, mainGone   that hand absent past its lost hold (the tools, the main hand's keys)
 //   held      a tool in a hand    heldGone  its hand gone past the lost hold (faded)   heldUse  in use mode   heldBare  held by a bare hand
 //   plateAway the scale plate fading out to change sides (the main-hand switch)
+//   keysPop   the main hand's keys waiting to pop in, or popping in, with the tools after a move (D11a)
 
 import { ease } from './tween.js';
 
@@ -68,7 +69,7 @@ export const PRESENCE = [
 		inert: (s) => !lit(s) ? 'a move' : s.card ? 'under the card' : s.flight ? 'in flight' : false },
 	{ id: 'held', layer: 'yours', kind: 'live', fadeIn: 0.3, fadeOut: 0.15,
 		rule: (s) => !s.held ? 'none held' : !lit(s) ? 'hidden in a move' : s.heldGone ? 'its hand gone' : true },
-	{ id: 'keys', layer: 'place', kind: 'live', fadeIn: POP, pop: true, fadeOut: 0.2,
+	{ id: 'keys', layer: 'place', kind: 'live', fadeIn: 0.2, fadeOut: 0.2, pop: (s) => s.keysPop, // (their fades, 0.2 s, live from half (P5: presence alone decides); after a move they pop in with the tools, live at 0.8 of their scale)
 		rule: (s) => offPlace(s) ?? (s.keysArriving ? 'arriving' : s.held ? 'a tool held (D1)' : s.card ? 'the card open (P9)' : s.mainGone ? 'their hand gone' : s.away ? 'the switch' : true),
 		inert: (s) => !lit(s) ? 'a move' : false },
 	{ id: 'card', layer: 'place', kind: 'live', fadeIn: 0, fadeOut: 0, rule: (s) => s.card ? true : 'closed', inert: (s) => s.flight ? 'in flight' : false },
@@ -123,7 +124,7 @@ export function newPresence() {
 export function newSnapshot() {
 	return { session: false, covered: false, moving: false, reveal: false, pause: false, veilFull: false, pauseT: 0, tip: false, ending: false,
 		place: null, card: false, flight: false, away: false, toolsArriving: false, keysArriving: false, fanGone: true, mainGone: true,
-		held: false, heldGone: false, heldUse: false, heldBare: false, plateAway: false };
+		held: false, heldGone: false, heldUse: false, heldBare: false, plateAway: false, keysPop: false };
 }
 
 /**
@@ -134,18 +135,19 @@ export function stepPresence(st, s, dt) {
 	for (const e of PRESENCE) {
 		const r = st[e.id];
 		if (e.watch === false && e.kind === 'display') { r.on = r.seen = true; r.p = 1; r.live = false; r.why = 'its own rule'; continue; }
+		const pops = typeof e.pop === 'function' ? !!e.pop(s) : !!e.pop; // (pop: always, or a function of the snapshot: the keys pop only after a move)
 		const owner = e.owner ? st[e.owner] : null;
 		const rule = owner ? (owner.live ? true : 'its owner not live') : e.rule(s, st);
 		const on = rule === true;
 		const inert = on && e.inert ? e.inert(s) : false;
 		if (e.kind === 'surface' || owner) r.p = on ? 1 : 0;
 		else {
-			const fade = on ? e.fadeIn : e.fadeOut;
+			const fade = on ? (pops ? POP : e.fadeIn) : e.fadeOut;
 			r.p = fade > 0 ? Math.min(1, Math.max(0, r.p + (on ? dt : -dt) / fade)) : on ? 1 : 0;
 		}
 		r.on = on;
 		r.seen = r.p > 0 && !(e.layer === 'place' && s.veilFull) && !(s.covered && (e.layer === 'yours' || e.id === 'tools' || e.id === 'keys'));
-		r.live = (e.kind === 'live' || e.kind === 'surface') && on && !inert && r.seen && !s.covered && (e.pop ? ease.spring(r.p) >= POP_LINE : r.p >= LIVE_LINE);
+		r.live = (e.kind === 'live' || e.kind === 'surface') && on && !inert && r.seen && !s.covered && (pops ? ease.spring(r.p) >= POP_LINE : r.p >= LIVE_LINE);
 		r.why = !on ? rule : inert ? inert : r.live || e.kind === 'display' || e.kind === 'feedback' ? 'present' : 'appearing';
 	}
 	return st;

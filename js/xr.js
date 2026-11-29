@@ -244,7 +244,47 @@ export class XRExperience {
 		s.heldUse = held?.mode === 'use';
 		s.heldBare = !!held?.c?.isHand;
 		s.plateAway = !!this.modes?.dollhouse?.plateAway;
+		s.keysPop = !!fan?.keysWaiting || (fan?.keysPopAt !== undefined && fan?.keysPopAt !== null);
 		stepPresence(this.present, s, dt);
+		// R1 through presence (P5, presence.md §4.5): an element that stops being live has what it owns cancelled this frame,
+		// before anything reads input, without acting; a move makes every place element not live at once, and every button
+		// down on its first frame is spent until let go (I14).
+		const was = this._liveWas ??= {};
+		for (const id in this.present) { const live = this.present[id].live; if (was[id] && !live) this.cancelOwnedBy(id); was[id] = live; }
+		const move = s.moving || s.pause;
+		if (move && !this._moveWas) for (const c of this.input.controllers) for (const b of ['trigger', 'grip', 'a', 'b']) if (c.state?.[b]) this.input.blockButton(c, b);
+		this._moveWas = move;
+	}
+
+	/**
+	 * R1 (P5, presence.md §2.9 and §4.5): what element id owns ends at once, without acting: no sound, no vibration, no
+	 * completion. Called by stepPresence on the frame id stops being live (a move, the card opening, a tool taken, a hand
+	 * gone). A held tool is a state, not an action: only its press ends.
+	 */
+	cancelOwnedBy(id) {
+		const ui = this.ui, doll = this.modes?.dollhouse, walk = this.modes?.walk;
+		switch (id) {
+			case 'keys': ui?.wrist?.pad.reset(); if (ui) ui.backHold = null; ui?.wrist?.setBackProgress(0); break; // (← Back's ring drains at once)
+			case 'doors': doll?.doors?.reset(); break;
+			case 'card': case 'close': ui?.forgetTouches(); ui?.closePad?.reset(); break;
+			case 'skip': this.pause?.skipPad?.reset(); break;
+			case 'tools': if (this.fan) { this.fan.selected = null; this.fan.hot = this.fan.target = this.fan.wouldTake = this.fan.mem = null; } break; // (the spin settles; nothing taken)
+			case 'model':
+				if (doll?.grab) doll.release(); // (let go where it is: it floats, then goes home, as under Meta's menu)
+				doll?.cancelHandAim?.();
+				doll?.markers?.forEach((m, i) => { m.visible = false; if (doll.labels?.[i]) doll.labels[i].mesh.visible = false; });
+				break;
+			case 'floor': if (walk?.tele) { walk.tele = null; walk.hideAim(); } break;
+			case 'walls': this.portals?.resetHand?.(); break;
+			case 'held': {
+				const h = this.tools?.held;
+				if (h?.pressed) { h.pressed = false; h.tool.trigger?.(h.c, 'up'); } // (a stroke ends where it is; the shutter half pressed takes nothing)
+				h && (h.keyDown = false);
+				const m = h?.tool?.m;
+				if (m?.pending) { m.pending = null; if (h.tool.pendingMark) h.tool.pendingMark.visible = false; } // (an open measurement point is dropped; finished lines stay)
+				break;
+			}
+		}
 	}
 
 	/** Every object under the interface's roots on the interface layer (cheap: a few hundred objects). */
