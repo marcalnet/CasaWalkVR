@@ -39,7 +39,7 @@
 // creates and reads shared values when it needs them, never keeping copies.
 
 import * as THREE from 'three';
-import { XRInput } from './xr-input.js';
+import { XRInput, BUTTONS } from './xr-input.js';
 import { HandView } from './hands.js';
 import { SafetyNet } from './safety.js';
 import { Veil } from './veil.js';
@@ -253,7 +253,10 @@ export class XRExperience {
 		const was = this._liveWas ??= {};
 		for (const id in this.present) { const live = this.present[id].live; if (was[id] && !live) this.cancelOwnedBy(id); was[id] = live; }
 		const move = s.moving || s.pause;
-		if (move && !this._moveWas) this.input.block(); // (every button, a bare pinch or closed hand too: spent until let go, §2.9)
+		if (move && !this._moveWas) for (const c of this.input.controllers) { // (every button, a bare pinch or a closed hand held at the move's first frame: spent until let go, §2.9; an entry at rest is left alone, the Tester's review of d827d48)
+			const held = BUTTONS.some((b) => c.state?.[b]) || !!c.touch?.select?.held || !!c.gesture?.fist || !!c.gesture?.pinch;
+			if (held) this.input.block(c);
+		}
 		this._moveWas = move;
 	}
 
