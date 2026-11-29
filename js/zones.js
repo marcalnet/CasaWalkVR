@@ -193,10 +193,11 @@ export function edgeSpot(head, centre, side, hand, out = new THREE.Vector3()) {
 }
 
 /**
- * Build 326's B9 addendum (the Designer): the main hand's keys waiting at the
- * main side's edge at the plinth stay above the levels stack. Whenever the keys
- * overlap the stack horizontally as seen (with DOORS_CLEAR to spare), their
- * waiting place `target` (world, changed in place) is raised along the view, at
+ * Build 326's B9 addendum (the Designer): the main hand's keys at the plinth,
+ * waiting at the main side's edge or over their hand (the ruling before A2: at
+ * rest they covered a level key and shrank), stay above the levels stack.
+ * Whenever the keys overlap the stack horizontally as seen, their place
+ * `target` (world, changed in place) is raised along the view, at
  * the same distance from the eyes, so their lowest point is DOORS_CLEAR above
  * the stack's highest point (its title included) as seen. `box`: the keys'
  * extent about target as seen, in metres: { left, right } to the viewer's left
@@ -219,13 +220,17 @@ export function aboveStack(head, target, box, stack) {
 		const a = angleDiff(yaw, yawTo(head, p));
 		lo = Math.min(lo, a); hi = Math.max(hi, a); top = Math.min(top, below(p));
 	}
-	const overlaps = hi > -Math.atan2(box.right, d) - DOORS_CLEAR && lo < Math.atan2(box.left, d) + DOORS_CLEAR;
-	if (!overlaps) return target;
+	// The gap sideways between the keys and the stack as seen (≤ 0: they overlap): the full lift when they overlap, none 3° or
+	// more apart, a smoothstep between, so the lift never steps (the Designer's ruling before A2).
+	const right = -Math.atan2(box.right, d), left = Math.atan2(box.left, d);
+	const gap = hi < right ? right - hi : lo > left ? lo - left : 0, k = gap <= 0 ? 1 : 1 - THREE.MathUtils.smoothstep(gap, 0, DOORS_CLEAR);
+	if (k <= 0) return target;
 	// (the keys' middle, as an angle below eye level; never higher than the waiting band's top, BELOW_MIN: past it their own
 	// make-room rule handles an overlap, the Tester's review)
-	const want = Math.max(TOOLS.BELOW_MIN, top - DOORS_CLEAR - Math.atan2(box.below, d));
-	if (below(target) <= want) return target;
-	return target.set(head.x - Math.sin(yaw) * Math.cos(want) * d, head.y - Math.sin(want) * d, head.z - Math.cos(yaw) * Math.cos(want) * d);
+	const want = Math.max(TOOLS.BELOW_MIN, top - DOORS_CLEAR - Math.atan2(box.below, d)), now = below(target);
+	if (now <= want) return target;
+	const b = now + (want - now) * k;
+	return target.set(head.x - Math.sin(yaw) * Math.cos(b) * d, head.y - Math.sin(b) * d, head.z - Math.cos(yaw) * Math.cos(b) * d);
 }
 
 /** A point kept at least TOOLS.EYES from the eyes: pushed out along the line from them. */

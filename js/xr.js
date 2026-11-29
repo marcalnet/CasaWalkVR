@@ -204,7 +204,7 @@ export class XRExperience {
 		const { W, D, distance } = fitPlinth(this, w, d, this.plinthH);
 		this.plinthSize = { W, D };
 		this.plinthDistance = distance; // from where you stand to the plinth's centre
-		placePlate(this.plate.mesh, this.pedestal, W, D, this.plinthH);
+		placePlate(this.plate.mesh, this.pedestal, W, D, this.plinthH, this.mainHand === 'left' ? 1 : -1); // (on the off hand's side, opposite the levels)
 	}
 
 	// -----------------------------------------------------------------------

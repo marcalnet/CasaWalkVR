@@ -179,16 +179,16 @@ export class InteractionCheck {
 	 */
 	keyCover(head) {
 		const xr = this.xr, fan = xr.fan, last = this.cover;
-		let what = null;
+		let what = null, where = null;
 		if (fan?.group.visible && fan.alpha > 0.5 && fan.rested && !fan.flight && !fan.selected && !xr.tools?.held && !xr.layerFx) {
 			const keys = xr.yieldKeys();
 			for (const s of fan.slots) {
 				if (s.held || s.glide) continue;
 				const k = fan.coverOf(s, head, keys); // (the fan's own test: the drawn tool and its label, js/tool-fan.js)
-				if (k) { what = `the ${s.name} over the ${k.slot}${k.slot === 'Levels title' ? '' : ' key'}`; break; }
+				if (k) { what = `the ${s.name} over the ${k.slot}${k.slot === 'Levels title' ? '' : ' key'}`; where = `${fan.mode}, ${xr.mainHand} main hand, its hand ${fan.hands?.().fan?.isHand ? 'bare' : 'a controller'}`; break; } // (where: for the finding's words only)
 			}
 		}
-		this.cover = what ? { what, for: (last?.what === what ? last.for : 0) + (this.dt ?? 0) } : null;
+		this.cover = what ? { what, where, for: (last?.what === what ? last.for : 0) + (this.dt ?? 0) } : null;
 		return this.cover;
 	}
 

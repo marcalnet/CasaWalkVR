@@ -182,6 +182,7 @@ export class WristMenu {
 		const home = !areas?.centre || area === null || area === this.side;
 		if (!this.reach) this.mode = home ? 'home' : 'edge';
 		this.mode ??= 'home';
+		const first = !this.pos; // (their first frame this session: placed where they go, never gliding up from the bare anchor)
 		this.pos ??= anchor.clone(); this.vel ??= new THREE.Vector3();
 		// The rig moved since last frame (a teleport, a snap turn, the lift): the place they are at, and their glide, move with it at
 		// once, so waiting at the edge they never fly across the room after a teleport (I21; the emulator run, build 326's fix round).
@@ -194,6 +195,16 @@ export class WristMenu {
 		}
 		(this._rigWas ??= new THREE.Matrix4()).copy(rigNow);
 		const target = this._head.copy(anchor);
+		// Over the hand at the plinth: never over the levels stack either (the Designer's ruling before A2: at rest, pose R, ← Back
+		// sat on level 0 and the keys shrank). The lift glides on its own spring; the keys still follow the hand at once.
+		const lift = this._lift ??= new THREE.Vector3(), liftVel = this._liftVel ??= new THREE.Vector3();
+		if (this.mode === 'home' && xr.mode === 'dollhouse') {
+			const want = aboveStack(head, (this._lt ??= new THREE.Vector3()).copy(anchor), this.box(), xr.modes.dollhouse.stackPoints()).sub(anchor);
+			// (Arriving (the keys not shown last frame) or unseen under the dark veil, the lift is set at once: the keys appear already
+			// clear of the stack, never shrinking then rising (the Tester's review; as the doors catch up under the veil). Else it glides.)
+			if (!this.group.visible || xr.veil?.opaque?.()) { lift.copy(want); liftVel.set(0, 0, 0); } else dampTowards(lift, liftVel, want, dt);
+			target.add(lift);
+		} else { lift.set(0, 0, 0); liftVel.set(0, 0, 0); }
 		if (this.mode === 'edge') {
 			if (this.reach) target.copy(this.pos);
 			else {
@@ -204,6 +215,7 @@ export class WristMenu {
 			}
 		}
 		keepFromEyes(target, head);
+		if (first) { this.pos.copy(target); this.was = this.mode; } // (arriving: already where they go, lifted clear of the levels stack; the Tester's review)
 		if (this.mode !== this.was) this.gliding = true;
 		this.was = this.mode;
 		// S12, as the tools (js/tool-fan.js aim): at home, a bare hand's place jumping in one frame (in the rig) glides, never snaps.
@@ -250,7 +262,7 @@ export class WristMenu {
 		this.pad.reset();
 		this.holder = null;
 		this.alpha = 0; this.lost = 0; this.reach = false; this.backProgress = 0; this.away = this.wasAway = false;
-		this.pos = this.vel = null; this.mode = this.was = null; this.gliding = false; this.settled = false; this.yieldTo = 0; this.yieldK = 0; this._alast = null; this._rigWas = null;
+		this.pos = this.vel = null; this.mode = this.was = null; this.gliding = false; this.settled = false; this.yieldTo = 0; this.yieldK = 0; this._alast = null; this._rigWas = null; this._lift?.set(0, 0, 0); this._liftVel?.set(0, 0, 0);
 		for (const k of Object.values(this.keys)) k.group.scale.setScalar(1);
 		this.group.visible = false;
 	}

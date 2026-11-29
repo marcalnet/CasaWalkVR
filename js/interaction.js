@@ -397,7 +397,7 @@ export const INVARIANTS = {
 	/** I14: a button held down through a hand's absence (lost, put down, under the menu) waits to be let go: the app never reads it as pressed. */
 	I14: (s) => { const h = s.hands.find((h) => h.unblocked?.length); return h ? `${h.side} ${h.unblocked.join(', ')} held from before, read as pressed` : null; },
 	/** I18: no live door or level key, or the Levels title while its keys are live, stays covered by a resting tool at full size (build 247's C7d: the tool makes room within a moment). */
-	I18: (s) => (s.keyCover && s.keyCover.for > INV.COVER ? `${s.keyCover.what} at full size for ${s.keyCover.for.toFixed(1)} s` : null),
+	I18: (s) => (s.keyCover && s.keyCover.for > INV.COVER ? `${s.keyCover.what} at full size for ${s.keyCover.for.toFixed(1)} s${s.keyCover.where ? ` (${s.keyCover.where})` : ''}` : null),
 	/** I17: under Meta's menu nothing of ours that follows a hand is drawn. */
 	I17: (s) => (s.covered?.drawn.length ? `drawn while covered: ${s.covered.drawn.join(', ')}` : null),
 	/** I20: no bare hand posed (drawn from this frame's joints) with its wrist inside the face shell, under 15 cm from the eyes (S12, build 326's B2: a mis-tracked hand floated before the eyes). */

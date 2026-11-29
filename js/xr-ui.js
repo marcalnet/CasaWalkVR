@@ -354,7 +354,15 @@ export class XRUI {
 			raycaster.far = 20;
 			// (Aimed at the card's Close key, the one key a pinch at a distance presses (build 326's D4): it closes, even with the hand
 			// near the card, where a pinch at empty space would not.)
-			if (this.menu && this.closeKey.group.visible && raycaster.intersectObject(this.closeKey.group, true).length) { this.closeMenu(); return true; }
+			// (Along the whole aim line, from the shoulder through the pinch: the key is within arm's reach, at its side about as far ahead
+			// as a pinch the gate lets through, so a pinch at it sits almost on it and a ray from the pinch alone passes behind.)
+			if (this.menu && this.closeKey.group.visible) {
+				raycaster.ray.origin.addScaledVector(dir, -0.4); // (back to about the shoulder)
+				raycaster.far = 1.2; // (within arm's reach of the shoulder: the key is never further, and nothing beyond is caught)
+				const hit = raycaster.intersectObject(this.closeKey.group, true).length > 0;
+				raycaster.set(origin, dir); raycaster.far = 20;
+				if (hit) { this.closeMenu(); return true; }
+			}
 			if (this.emptyPress(c, [c.touch.tracked ? c.touch.tip : null, s.pinchAt])) { this.closeOnEmpty(c); return true; }
 		}
 		return false;

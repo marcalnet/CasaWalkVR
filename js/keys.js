@@ -308,7 +308,8 @@ export class HoldRing {
 function makeKey(name, w, h, round = false, pill = false) {
 	const group = new THREE.Group();
 	group.name = name;
-	const base = new THREE.Mesh(round ? new THREE.CylinderGeometry(w / 2, w / 2, 0.004, 40).rotateX(Math.PI / 2) : pill ? pillSlab(w, h, 0.004) : new THREE.BoxGeometry(w, h, 0.004), new THREE.MeshLambertMaterial({ color: WRIST.edge }));
+	// (A square key's base follows its face's rounded corners, 44 of 256 px: square corners read as a grey frame on the pause's black, the Designer after D2.)
+	const base = new THREE.Mesh(round ? new THREE.CylinderGeometry(w / 2, w / 2, 0.004, 40).rotateX(Math.PI / 2) : pill ? pillSlab(w, h, 0.004) : roundSlab(w, h, 0.004, Math.min(w, h) * 38 / PX_H), new THREE.MeshLambertMaterial({ color: WRIST.edge }));
 	base.position.z = 0.002;
 	const pxW = Math.round(PX_H * w / h);
 	const { canvas, texture } = canvasTexture(pxW, PX_H);
@@ -320,6 +321,14 @@ function makeKey(name, w, h, round = false, pill = false) {
 	const k = { group, base, face, canvas, texture, w, h, round, pill, spec: null, sig: '', hot: false, flash: 0, out: true };
 	face.userData.key = k;
 	return k;
+}
+
+/** A slab w x h, d deep, its corners rounded by r, centred on its middle. */
+function roundSlab(w, h, d, r) {
+	const s = new THREE.Shape(), x = w / 2, y = h / 2;
+	s.moveTo(-x + r, -y); s.lineTo(x - r, -y); s.quadraticCurveTo(x, -y, x, -y + r); s.lineTo(x, y - r); s.quadraticCurveTo(x, y, x - r, y);
+	s.lineTo(-x + r, y); s.quadraticCurveTo(-x, y, -x, y - r); s.lineTo(-x, -y + r); s.quadraticCurveTo(-x, -y, -x + r, -y);
+	return new THREE.ExtrudeGeometry(s, { depth: d, bevelEnabled: false, curveSegments: 6 }).translate(0, 0, -d / 2);
 }
 
 /** A slab w x h, d deep, with fully rounded ends (a pill), centred on its middle. */
@@ -370,13 +379,13 @@ function drawKey(k, s, atlas) {
 	ctx.fillStyle = ink;
 	ctx.textBaseline = 'middle';
 	if (wide) {
-		// Icon on the left, the word and caption beside it.
+		// Icon on the left, the word and caption beside it; with no icon the word is centred in the key (the Designer, after D2).
 		const size = 120, x0 = icon ? 40 + size + 24 : 40;
 		if (icon) ctx.drawImage(atlas, col * n, row * n, n, n, 40, (h - size) / 2, size, size);
-		ctx.textAlign = 'left';
+		ctx.textAlign = icon || hasText ? 'left' : 'center';
 		const word = fitText(ctx, s.label, w - x0 - 30, range ? range.max : 70, font, range?.min, !!range);
 		k.labelPx = word.px; k.labelText = word.text;
-		ctx.fillText(word.text, x0, hasText ? h * 0.42 : h / 2);
+		ctx.fillText(word.text, icon || hasText ? x0 : (x0 + w - 30) / 2, hasText ? h * 0.42 : h / 2);
 		if (hasText) {
 			ctx.globalAlpha = 0.9;
 			fitText(ctx, s.caption, w - x0 - 30, 34, `500 %px ${FONT}`);

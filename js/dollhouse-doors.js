@@ -126,6 +126,8 @@ export const doorsPart = {
 	placeDoors(eyeY = DOLLHOUSE_PERSON - EYE_BELOW_TOP, headZ = 0, { glide = false } = {}) {
 		const side = this.doorSide = this.xr.mainHand === 'left' ? -1 : 1; // (+1: a right main hand, the levels on the right since build 326's B9; the one main-hand helper, js/xr.js mainHand)
 		this.doors.keys.get('in').group.position.set(side * DOOR_IN_X, 0, 0);
+		const plate = this.xr.plate?.mesh; // (the scale plate on the other front corner, opposite the levels: they hid its ratio, the Designer after B9)
+		if (plate) plate.position.x = -side * Math.abs(plate.position.x);
 		// The levels: at the doors' height, on the main hand's side (build 326's B9).
 		const n = this.levelCount, h = n > 6 ? LEVEL_KEY_MANY : LEVEL_KEY[1], x = side * levelsX(this.levelW ?? LEVEL_W[0]);
 		for (let i = 0; i < n; i++) this.doors.keys.get(`level${i}`).group.position.set(x, (i - (n - 1) / 2) * (h + LEVEL_GAP), 0);

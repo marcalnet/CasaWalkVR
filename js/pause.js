@@ -60,6 +60,7 @@ import { handAimRay } from './gestures.js';
 import { DEV, isOff } from './dev.js';
 import { claim, isFresh } from './interaction.js'; // (the gate: the pause claims every trigger, §17 step 7(h))
 import { KeyPad } from './keys.js';
+import { DOOR_TYPE } from './dollhouse-doors.js'; // (Skip's word in Walk in →'s type: the Designer, after D2)
 
 /** The pause's timings (seconds) and places (metres, degrees). */
 export const PAUSE = {
@@ -78,9 +79,11 @@ export const PAUSE = {
 	AWAY: 40, AWAY_FOR: 1, FOLLOW: 0.4, // turned more than 40° away for over 1 s: the tip glides back in front of you over 0.4 s
 	// Skip (build 326's D2, the Designer's): one blue bar key, the same key as Walk in → ("Skip →": it takes you on into the place),
 	// centred on the line ahead, 0.50 m from the eyes at 35° below, tilted 70° towards you; it fades in over 0.3 s at SKIP_AFTER.
-	SKIP: { size: [0.20, 0.09], dist: 0.5, below: 35, tilt: 70, fade: 0.3, type: { readAt: 0.5, label: [1.2, 1.5], fit: 0.8 } },
+	SKIP: { size: [0.20, 0.09], dist: 0.5, below: 35, tilt: 70, fade: 0.3, type: DOOR_TYPE }, // (its word drawn as Walk in →'s, the same bar: the Designer, after D2)
 	OVER_VEIL: 1003, // (build 326's D3: what is drawn over the pause's dark, the veil being 1002: js/veil.js)
-	RINGS: [[0.75, 0.25], [2, 0.1]], // the floor rings: radius (m), opacity
+	RINGS: [[0.75, 0.25]], // the floor rings round you: radius (m), opacity
+	OUTER: 0.1, // the outer floor ring's opacity: it lies where the demonstration lands (demoReach), so the demo lands on a ring you can see
+	DEMO_REACH: 2.5, // the demonstration lands this many times the eyes' height ahead, at least this far (m): above Skip as seen, for every height (the Designer, after D2)
 	PRACTICE_SHOWN: 0.3, // the practice arc shown this long before letting go jumps (as inside)
 	ARRIVAL: 1.5, // the room's name inside, with no tip left
 };
@@ -494,6 +497,7 @@ export class Pause {
 		this.nameLabel.mesh.position.set(0, PAUSE.TIP_H / 2 + PAUSE.AHEAD * Math.tan(THREE.MathUtils.degToRad(PAUSE.NAME_ABOVE)) + PAUSE.NAME_H / 2, 0); // (0.8° above the tip's top edge)
 		// The floor rings: at your real floor, centred under you.
 		this.floor.position.set(p.x, 0.002, p.z);
+		this.floor.outer.scale.setScalar(demoReach(p.y)); // (the outer ring where the demonstration lands)
 		// Skip (D2): on the same line ahead, 0.50 m from the eyes at 35° below, tilted towards you; it moves with the tip.
 		const sb = THREE.MathUtils.degToRad(PAUSE.SKIP.below), sd = PAUSE.SKIP.dist;
 		this.skipGroup.position.set(p.x - Math.sin(yaw) * sd * Math.cos(sb), p.y - sd * Math.sin(sb), p.z - Math.cos(yaw) * sd * Math.cos(sb));
@@ -508,10 +512,10 @@ export class Pause {
 		this.group.visible = true;
 		this.demo.stop();
 		if (tip.demo) {
-			// (The demonstration's arc lands on the floor ring ahead: 2 m ahead at your real floor.)
+			// (The demonstration's arc lands on the outer floor ring ahead, at your real floor: demoReach, above Skip as seen.)
 			const yaw = xr.viewYaw(), head = xr.headWorld(); // (in the world: the rig may be turned)
-			const floorY = xr.rig.localToWorld(this._w.set(0, 0, 0)).y;
-			const to = new THREE.Vector3(head.x - Math.sin(yaw) * 2, floorY + 0.01, head.z - Math.cos(yaw) * 2);
+			const floorY = xr.rig.localToWorld(this._w.set(0, 0, 0)).y, reach = demoReach(head.y - floorY);
+			const to = new THREE.Vector3(head.x - Math.sin(yaw) * reach, floorY + 0.01, head.z - Math.cos(yaw) * reach);
 			this.demo.play(kind, to, { demo: tip.demo });
 		}
 	}
@@ -775,10 +779,25 @@ export class Pause {
 	}
 }
 
-/** The floor rings (PAUSE.RINGS): one line object, opacity per vertex. */
+/**
+ * How far ahead (m) the tip's demonstration lands for eyes eyeH above the floor: 2.5 times that height, at least 2.5 m
+ * (the Designer, after D2: at 2 m it landed about 39° down, under Skip at 30-40°; now about 22° down for everyone, its
+ * near edge about 5° over Skip's top). Pure.
+ */
+export const demoReach = (eyeH) => Math.max(PAUSE.DEMO_REACH, PAUSE.DEMO_REACH * eyeH);
+
+/** The floor rings (PAUSE.RINGS, and the outer one, a unit ring scaled to demoReach as `.outer`): line objects, opacity per vertex. */
 function buildRings() {
+	const m = ringLines(PAUSE.RINGS);
+	m.outer = ringLines([[1, PAUSE.OUTER]], m.material); // (scaled to where the demonstration lands: placeTip)
+	m.outer.visible = true; m.outer.name = 'pause-floor-outer';
+	m.add(m.outer);
+	return m;
+}
+
+function ringLines(rings, material = null) {
 	const pts = [], cols = [], line = new THREE.Color(VOID.line);
-	for (const [r, a] of PAUSE.RINGS) {
+	for (const [r, a] of rings) {
 		const n = 96;
 		for (let i = 0; i < n; i++) {
 			for (const k of [i, i + 1]) {
@@ -791,7 +810,7 @@ function buildRings() {
 	const g = new THREE.BufferGeometry();
 	g.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
 	g.setAttribute('color', new THREE.Float32BufferAttribute(cols, 4));
-	const m = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, depthTest: false, depthWrite: false }));
+	const m = new THREE.LineSegments(g, material ?? new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, depthTest: false, depthWrite: false }));
 	m.renderOrder = 1003;
 	m.frustumCulled = false;
 	m.visible = false;

@@ -62,6 +62,11 @@ test('the B9 addendum: the main hand\'s keys waiting at the edge stay 3° above 
 	const tall = [at(-37, 14, 0.6), at(-48, 14, 0.6), at(-37, 50, 0.6)], up = at(-35, 25, 0.5);
 	aboveStack(head, up, box, tall);
 	assert.ok(Math.abs(below(up) - 10) < 1e-6, `a stack reaching 14° below the eyes: raised only to the band's top, 10° below (${below(up).toFixed(2)}°)`);
+	// The ruling before A2: the lift fades in over the 3° sideways, a smoothstep, so it never steps.
+	const liftAt = (gapDeg) => { const p = at(-37 + gapDeg + deg(Math.atan2(box.right, 0.5)), 35, 0.5), b0 = below(p); aboveStack(head, p, box, stack); return b0 - below(p); }; // (the keys' right edge gapDeg left of the stack's nearest edge, -37°)
+	const full = liftAt(-1), half = liftAt(1.5), out = liftAt(3.2);
+	assert.ok(full > 4 && Math.abs(half - full / 2) < 0.3 && out === 0, `overlapping: the full lift (${full.toFixed(2)}°); 1.5° apart: half of it (${half.toFixed(2)}°); 3.2° apart: none`);
+	assert.ok(liftAt(0.5) > liftAt(1) && liftAt(1) > liftAt(2) && liftAt(2) > liftAt(2.9), 'it falls smoothly with the gap');
 	const none = at(-35, 30, 0.5), n0 = none.clone();
 	assert.ok(aboveStack(head, none, box, []).equals(n0), 'no stack (a home of one level): unchanged');
 	// Mirrored: a left main hand, the stack to the left.

@@ -95,14 +95,16 @@ export function fitPlinth({ pedestal, gallery, plinthMaterials: M }, w, d, H = P
 }
 
 /**
- * Puts the scale plate on the plinth top, near its front edge on the right,
- * tilted up towards you like a museum caption (the plinth is W x D).
+ * Puts the scale plate on the plinth top, near its front edge on the off
+ * hand's side (side: +1 the right, -1 the left; opposite the levels stack, the
+ * Designer after build 326's B9), tilted up towards you like a museum caption
+ * (the plinth is W x D).
  */
-export function placePlate(plate, pedestal, W, D, H = PLINTH_HEIGHT) {
+export function placePlate(plate, pedestal, W, D, H = PLINTH_HEIGHT, side = 1) {
 	const ph = plate.geometry.parameters?.height ?? 0.05;
 	const tilt = THREE.MathUtils.degToRad(35); // up from lying flat
 	plate.rotation.set(-(Math.PI / 2 - tilt), 0, 0);
-	plate.position.set(W / 2 - 0.15, H + Math.sin(tilt) * ph / 2 + 0.002, D / 2 - 0.065);
+	plate.position.set(side * (W / 2 - 0.15), H + Math.sin(tilt) * ph / 2 + 0.002, D / 2 - 0.065);
 	plate.userData.tiltHalf = Math.sin(tilt) * ph / 2 + 0.002; // (its height above the top)
 	pedestal.add(plate);
 }

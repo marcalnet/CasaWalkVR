@@ -292,6 +292,8 @@ const settled = () => page.waitForFunction(() => !window.__casawalk.xr.layerFx, 
  * any move between layers. (They always show: build 215's C8.)
  */
 const pressWrist = async (slot) => {
+	// (Wait for the keys to be still: over the levels stack they rise on a spring as the hand moves, the Designer's ruling before A2.)
+	await page.waitForFunction(() => { const w = window.__casawalk.xr.ui.wrist; return !w.gliding && (w._liftVel?.length() ?? 0) < 0.005; }, null, { timeout: 5000, polling: 'raf' }).catch(() => {});
 	const at = await keyPoint(slot), from = await toLocal(await keyFront(slot));
 	await aim('left', from, await toLocal(at)); await frames(5);
 	if (slot === 'back') { // (← Back is held 1 s: the trigger stays down until the move begins)
@@ -582,8 +584,13 @@ check('dollhouse: eyes where a 2 m person\'s would be (1.89 m)', Math.abs(s.head
 check('the main hand\'s keys float over the right controller (the tool fan takes the left; build 215, C8)', s.keys === 'right', JSON.stringify({ keys: s.keys }));
 { // The right hand resting ready (pose R) hides nothing live: its keys stay full size (build 247's C7c: beside the hand, Walk in → kept them shrunk).
 	await frames(10);
-	const k = await page.evaluate(() => { const w = window.__casawalk.xr.ui.wrist; return { yielded: w.yielded, yieldK: +w.yieldK.toFixed(3), shown: w.group.visible }; });
-	check('the main hand\'s keys at full size with the right hand resting ready (pose R; build 247\'s C7c)', k.shown && !k.yielded && k.yieldK < 0.05, JSON.stringify(k));
+	// Twice: 10 frames after Enter VR (on arrival the keys appear already clear of the levels stack, never shrinking then rising: the lift is
+	// set at once while they were not shown; the Tester's review), and settled.
+	const read = () => page.evaluate(() => { const w = window.__casawalk.xr.ui.wrist; return { yielded: w.yielded, yieldK: +w.yieldK.toFixed(3), shown: w.group.visible, lift: +(w._lift?.length() ?? 0).toFixed(3) }; });
+	const k0 = await read();
+	await frames(30);
+	const k = await read();
+	check('the main hand\'s keys at full size with the right hand resting ready, on arrival and settled (pose R; build 247\'s C7c; the ruling before A2)', k0.shown && !k0.yielded && k0.yieldK < 0.05 && k.shown && !k.yielded && k.yieldK < 0.05, JSON.stringify({ k0, k }));
 }
 {
 	// No two large surfaces at the same height: the model's floor is clear of the plinth top. (The plate standing on the plinth is not its top.)
@@ -599,7 +606,7 @@ const keysSeen = () => page.evaluate(() => {
 	const at = (slot) => w.keys[slot].group.getWorldPosition(new V()), grip = w.holder ? (w.holder.isHand ? x.input.joint(w.holder, 'wrist') : w.holder.grip.getWorldPosition(new V())) : null;
 	const seen = (p) => p.clone().applyMatrix4(x.camera.matrixWorldInverse);
 	const face = new V(0, 0, 1).transformDirection(w.group.matrixWorld), toEye = x.camera.getWorldPosition(new V()).sub(w.group.getWorldPosition(new V())).normalize();
-	return { shown: w.group.visible, holder: w.holder?.handedness ?? null, above: grip ? +(at('back').y - grip.y).toFixed(3) : null,
+	return { shown: w.group.visible, holder: w.holder?.handedness ?? null, above: grip ? +(at('back').y - (w._lift?.y ?? 0) - grip.y).toFixed(3) : null, lift: +(w._lift?.length() ?? 0).toFixed(3), // (over the hand without the lift clear of the levels stack: the Designer's ruling before A2)
 		outer: +(seen(at('settings')).x - seen(at('back')).x).toFixed(3), facing: +(Math.acos(Math.min(1, face.dot(toEye))) * 180 / Math.PI).toFixed(1),
 		ids: ['back', 'settings'].map((k) => w.keys[k].spec?.id ?? null), mode: w.mode };
 });
@@ -1115,11 +1122,11 @@ check('B closes the board', (await state()).menu === null);
 			!!held && r.done && r.during >= 8 && r.over <= 0.002 && r.unposed > 0 && r.posedFace === 0, JSON.stringify({ held, ...r }));
 	};
 	/** Puts the right hand where its aim (shoulder through wrist) points at a world point. */
-	const handAimAt = (target) => page.evaluate((t) => {
+	const handAimAt = (target, reach = 0.35) => page.evaluate(([t, reach]) => {
 		const x = window.__casawalk.xr, V = x.rig.position.constructor, d = window.__device;
 		const head = x.headWorld(), right = x.viewAxes().right;
 		const shoulder = head.clone().addScaledVector(right, 0.18); shoulder.y -= 0.15;
-		const wrist = shoulder.clone().addScaledVector(new V(...t).sub(shoulder).normalize(), 0.35);
+		const wrist = shoulder.clone().addScaledVector(new V(...t).sub(shoulder).normalize(), reach); // (reach: how far out the wrist is; aiming at something within arm's reach, the hand stays nearer the body)
 		// The device's hand position is not exactly its wrist joint: move it by the difference.
 		x.rig.updateMatrixWorld(true);
 		const c = x.input.controllers.find((c) => c.handedness === 'right');
@@ -1128,7 +1135,7 @@ check('B closes the board', (await state()).menu === null);
 		const off = now ? now.clone().sub(dev) : new V();
 		const to = x.rig.worldToLocal(wrist.clone().sub(off));
 		hp.set(to.x, to.y, to.z);
-	}, target);
+	}, [target, reach]);
 	// A quick pinch (tap) at empty space closes the wings; at the model, nothing (build 120, M1).
 	{
 		const roomMid = await page.evaluate(() => window.__casawalk.xr.modes.dollhouse.modelBox().getCenter(new (window.__casawalk.xr.rig.position.constructor)()).toArray());
@@ -1184,7 +1191,11 @@ check('B closes the board', (await state()).menu === null);
 		const at = await closeKeyAt();
 		if (at) { await handAimAt(at); await frames(4); await handAimAt(at); await frames(4); await gesture('right', { type: 'tap' }); await frames(6); } // (a quick pinch: the gestures' tap)
 		const s = await state();
-		check('the Close key: a bare pinch aimed at it closes the card (build 326, D4)', !!at && s.menu === null, JSON.stringify({ at, menu: s.menu }));
+		const why = s.menu === null ? null : await page.evaluate(async () => { const x = window.__casawalk.xr, c = x.input.controllers.find((c) => c.handedness === 'right'), g = c.gesture, sh = g?.shape, a = x.viewAxes(), h = x.headWorld();
+			if (!sh) return { shape: null };
+			const { handAimRay, pinchGate } = await import('./js/gestures.js'); const r = handAimRay(h, a.right, sh.pinchAt, c.handedness); x.raycaster.set(r.origin, r.dir); x.raycaster.far = 20;
+			return { gate: pinchGate ? pinchGate(sh, h, a.forward) : '?', fist: g.fist, empty: x.emptyHand(c), hitsClose: x.raycaster.intersectObject(x.ui.closeKey.group, true).length, not: x.ui.notEmpty(c, [c.touch.tracked ? c.touch.tip : null, sh.pinchAt]), at: sh.pinchAt.toArray().map((v) => +v.toFixed(2)) }; });
+		check('the Close key: a bare pinch aimed at it closes the card (build 326, D4)', !!at && s.menu === null, JSON.stringify({ at, menu: s.menu, why }));
 		await page.evaluate(() => window.__casawalk.xr.ui.closeAll()); await gesture('right', { type: 'open' }); await frames(4);
 	}
 	await s12check('at the scale model');
@@ -2162,7 +2173,8 @@ check('back from walking: eyes at 1.89 m again, gallery shown, lasers on', Math.
 		const x = window.__casawalk.xr, P = x.pause, V = x.rig.position.constructor, head = x.headWorld(), at = P.skipKey.group.getWorldPosition(new V()), to = at.clone().sub(head);
 		let lifted = 0; x.input.hands.right.model?.root.traverse((m) => { if (m.isMesh && m.renderOrder >= 1003) lifted++; });
 		return { shown: P.skipGroup.visible, alpha: +P.skipAlpha.toFixed(2), label: P.skipKey.spec.label, look: P.skipKey.spec.look, dist: +to.length().toFixed(2), below: +(Math.atan2(-to.y, Math.hypot(to.x, to.z)) * 180 / Math.PI).toFixed(1),
-			keyOver: P.skipKey.face.renderOrder >= 1003, controllerOver: lifted > 0, photo: x.photoHidden.has(P.skipGroup), rig: P.skipGroup.position.toArray() };
+			keyOver: P.skipKey.face.renderOrder >= 1003, controllerOver: lifted > 0, photo: x.photoHidden.has(P.skipGroup), rig: P.skipGroup.position.toArray(),
+			demoRing: (() => { const r = P.demo?.ring; if (!r) return null; for (let o = r; o; o = o.parent) if (!o.visible) return 'hidden'; const e = x.headWorld(), p = r.getWorldPosition(new (e.constructor)()), k = P.skipKey.face.getWorldPosition(new (e.constructor)()); return { shown: true, degFromSkip: +(p.clone().sub(e).angleTo(k.clone().sub(e)) * 180 / Math.PI).toFixed(1), nearer: p.distanceTo(e) < k.distanceTo(e) }; })() }; // (the blue ring seen under Skip: the tip demonstration's, the Tester's question)
 	});
 	check('Skip in the dark from 2.0 s: "Skip →", the blue bar, 0.50 m from the eyes at 35° below; it and the fresh controller drawn over the dark; never in photos (build 326, D2, D3)',
 		sk.shown && sk.alpha === 1 && sk.label === 'Skip \u2192' && sk.look === 'filled' && Math.abs(sk.dist - 0.5) < 0.02 && Math.abs(sk.below - 35) < 1 && sk.keyOver && sk.controllerOver && sk.photo, JSON.stringify(sk));

@@ -268,7 +268,7 @@ test('Meta\'s menu over a fingertip resting on ← Back (the Tester\'s finding o
 test('the main hand\'s keys float over it (build 215, C8): 15 cm up, ← Back on its axis, Settings to its outer side, facing the eyes; in the centre they wait at the right edge; a reaching left tip never moves them; one touch on Settings opens the wing; the left hand\'s keys mirror', async () => {
 	const { x, frame, hands } = await setup();
 	const w = x.ui.wrist;
-	x.model.storeys = 1; x.modes.dollhouse.buildLevels(); // (no levels stack: the keys rise clear of it, the B9 addendum, tested on its own)
+	x.model.storeys = 1; x.modes.dollhouse.buildLevels(); // (no levels stack: over it the keys rise clear of it, the ruling before A2, tested on its own)
 	hands.left.grip.visible = hands.right.grip.visible = true;
 	hands.left.grip.position.set(-0.45, 0.9, 0.05);
 	hands.right.grip.position.set(0.4, 1.1, -0.3); // (out to the right: in its own area)
@@ -478,6 +478,21 @@ test('S12 (build 326\'s B1): the tools resting over a bare hand never snap when 
 	x.input.updateTouch = own; L.isHand = false; L.isController = true;
 });
 
+test('S12 and the model: a bare hand holding the model lets go once it is no longer fresh (frozen, or reported in the wrong place): the model stays where it was, never carried by a jumped pose', async () => {
+	const { x, frame } = await setup();
+	frame();
+	const d = x.modes.dollhouse, c = x.input.hands.right;
+	d.grab = { c, kind: 'hand', p0: new THREE.Vector3(), qPrev: new THREE.Quaternion(), raw: 0, turn: 0 }; // (as startGrab leaves it, enough for the check)
+	c.isHand = true; c.isController = false;
+	const own = x.input.updateTouch; let fresh = true;
+	x.input.updateTouch = function (e) { if (e === c) { e.touch.tracked = fresh; return; } return own.call(this, e); };
+	const at = d.doll.pos.clone();
+	fresh = false; frame();
+	assert.equal(d.grab, null, 'the hand went Arriving: the grab let go');
+	assert.ok(d.doll.pos.distanceTo(at) < 0.01, 'the model where it was');
+	x.input.updateTouch = own; c.isHand = false; c.isController = true;
+});
+
 test('build 326\'s B9 addendum, the zero check: homes of 1, 3, 6 and 8 levels, both main hands: the main hand swept between the centre and its area, its keys waiting at the edge are never seen over a level key or the Levels title; over the hand, covering one, they make room within 0.15 s; a hand at a level never flips between areas', async () => {
 	const { x, frame, hands } = await setup();
 	const { covers, SIGHT } = await import('../js/zones.js');
@@ -552,19 +567,62 @@ test('build 326\'s B9 addendum, the zero check: homes of 1, 3, 6 and 8 levels, b
 	if (x.mainHand !== 'right') { x.menuAction({ id: 'mainHand', value: 'right' }); for (let n = 0; n < 72 * 6 && x.handSwitch.busy; n++) frame(); }
 });
 
-test('S12 and the model: a bare hand holding the model lets go once it is no longer fresh (frozen, or reported in the wrong place): the model stays where it was, never carried by a jumped pose', async () => {
+test('the ruling before A2 (the Designer): at the plinth the main hand\'s keys over a hand resting ready (pose R) never cover a level key or the title and never shrink, homes of 1, 3, 6 and 8 levels, both main hands; a sideways sweep through the stack\'s column never jumps; never above the waiting band', async () => {
+	const { x, frame, hands } = await setup();
+	const { TOOLS } = await import('../js/zones.js');
+	const { WRIST } = await import('../js/theme.js');
+	const d = x.modes.dollhouse, w = x.ui.wrist, V = THREE.Vector3, deg = THREE.MathUtils.radToDeg;
+	const names = x.model.storeyNames, storeys = x.model.storeys;
+	hands.left.grip.visible = hands.right.grip.visible = true;
+	const bad = [];
+	const seen = (pts) => { const e = x.headWorld(), yaws = pts.map((p) => Math.atan2(-(p.x - e.x), -(p.z - e.z))), downs = pts.map((p) => Math.atan2(e.y - p.y, Math.hypot(p.x - e.x, p.z - e.z)));
+		return { y0: Math.min(...yaws), y1: Math.max(...yaws), d0: Math.min(...downs), d1: Math.max(...downs) }; };
+	const near3 = () => { // (the keys within 3° of a level key or the title, as seen: rectangles at full size)
+		const sp = d.stackPoints(), items = [], m = THREE.MathUtils.degToRad(3);
+		for (let i = 0; i < sp.length; i += 4) items.push(seen(sp.slice(i, i + 4)));
+		const mine = Object.values(w.keys).filter((k) => k.group.visible && k !== w.keys.report).map((k) => { k.group.updateWorldMatrix(true, false); const h = WRIST.key / 2;
+			return seen([[-h, -h], [h, -h], [-h, h], [h, h]].map(([a, b]) => k.group.localToWorld(new V(a / k.group.scale.x, b / k.group.scale.y, 0)))); });
+		return items.some((it) => mine.some((k) => k.y0 < it.y1 + m && k.y1 > it.y0 - m && k.d0 < it.d1 + m && k.d1 > it.d0 - m)); };
+	for (const main of ['right', 'left']) {
+		if (x.mainHand !== main) { x.menuAction({ id: 'mainHand', value: main }); for (let n = 0; n < 72 * 6 && x.handSwitch.busy; n++) frame(); x.ui.closeMenu(); for (let i = 0; i < 30; i++) frame(); }
+		const sx = main === 'right' ? 1 : -1, mine = main === 'right' ? hands.right : hands.left, other = main === 'right' ? hands.left : hands.right;
+		for (const n of [1, 3, 6, 8]) {
+			x.model.storeys = n; x.model.storeyNames = Array.from({ length: n }, (_, i) => `Level ${i}`); d.buildLevels();
+			// Pose R (the emulator's ready pose), mirrored for a left main hand.
+			other.grip.position.set(-sx * 0.25, 1.0, -0.2); mine.grip.position.set(sx * 0.25, 1.1, -0.25);
+			for (let i = 0; i < 144; i++) frame();
+			if (w.mode !== 'home' || w.yieldK >= 0.05 || near3()) bad.push(`${main}, ${n} levels, pose R: ${w.mode}, yieldK ${w.yieldK.toFixed(2)}${near3() ? ', within 3° of the stack' : ''}`);
+			// Arriving (the keys not shown last frame, as after Enter VR or ← Back): the lift is set at once, never risen into view.
+			if (n >= 2) { const was = w._lift.clone(); w._lift.set(0, 0, 0); w.group.visible = false; frame(); if (w._lift.distanceTo(was) > 0.002) bad.push(`${main}, ${n} levels: arriving, the lift glided (${(w._lift.distanceTo(was) * 100).toFixed(1)} cm short)`); }
+			const e = x.headWorld(), p = w.group.position, down = deg(Math.atan2(e.y - p.y, Math.hypot(p.x - e.x, p.z - e.z)));
+			if (down < deg(TOOLS.BELOW_MIN) - 0.5) bad.push(`${main}, ${n} levels: the keys ${down.toFixed(1)}° below the eyes, above the band`);
+			// A sideways sweep through the stack's column at the doors' height, 1 cm a frame: the keys follow the hand, the lift glides.
+			const y = x.rig.worldToLocal(d.doors.keys.get('in').face.getWorldPosition(new V())).y;
+			let last = null, most = 0;
+			for (let k = 0; k <= 50; k++) {
+				mine.grip.position.set(sx * (0.1 + k * 0.01), y, -0.35); frame();
+				const now = w.group.position.clone();
+				if (last && w.mode === 'home' && !w.gliding) most = Math.max(most, now.distanceTo(last) - 0.01);
+				last = now;
+			}
+			if (most > TOOLS.JUMP) bad.push(`${main}, ${n} levels, the sweep: the keys jumped ${(most * 100).toFixed(1)} cm beyond the hand's own move in a frame`);
+		}
+	}
+	assert.deepEqual(bad, []);
+	x.model.storeys = storeys; x.model.storeyNames = names; d.buildLevels();
+	if (x.mainHand !== 'right') { x.menuAction({ id: 'mainHand', value: 'right' }); for (let n = 0; n < 72 * 6 && x.handSwitch.busy; n++) frame(); }
+});
+
+test('the scale plate stands on the off hand\'s front corner, opposite the levels stack (the Designer, after build 326\'s B9: the stack hid its ratio), both main hands', async () => {
 	const { x, frame } = await setup();
-	frame();
-	const d = x.modes.dollhouse, c = x.input.hands.right;
-	d.grab = { c, kind: 'hand', p0: new THREE.Vector3(), qPrev: new THREE.Quaternion(), raw: 0, turn: 0 }; // (as startGrab leaves it, enough for the check)
-	c.isHand = true; c.isController = false;
-	const own = x.input.updateTouch; let fresh = true;
-	x.input.updateTouch = function (e) { if (e === c) { e.touch.tracked = fresh; return; } return own.call(this, e); };
-	const at = d.doll.pos.clone();
-	fresh = false; frame();
-	assert.equal(d.grab, null, 'the hand went Arriving: the grab let go');
-	assert.ok(d.doll.pos.distanceTo(at) < 0.01, 'the model where it was');
-	x.input.updateTouch = own; c.isHand = false; c.isController = true;
+	const d = x.modes.dollhouse, V = THREE.Vector3;
+	for (const main of ['right', 'left', 'right']) {
+		x.menuAction({ id: 'mainHand', value: main }); for (let n = 0; n < 72 * 6 && x.handSwitch.busy; n++) frame(); x.ui.closeMenu(); for (let i = 0; i < 30; i++) frame();
+		const plate = x.stage.worldToLocal(x.plate.mesh.getWorldPosition(new V())).x, stack = x.stage.worldToLocal(d.doors.keys.get('level0').face.getWorldPosition(new V())).x;
+		assert.ok(Math.sign(plate) === -Math.sign(stack) && Math.sign(stack) === (main === 'right' ? 1 : -1), `${main} main hand: the levels at ${stack.toFixed(2)}, the plate at ${plate.toFixed(2)}`);
+	}
+	x.setPlinth(1.0, 0.8); frame(); // (a new home's plinth: placed again on the off hand's side)
+	assert.ok(x.stage.worldToLocal(x.plate.mesh.getWorldPosition(new V())).x < 0, 'a new plinth with a right main hand: the plate on the left');
 });
 
 test('under the veil the doors catch up with the head, with no glide; they take no laser, touch or press there; I11 waits only while it is fully opaque (the fuzz\'s finding, 28 Nov)', async () => {
@@ -765,6 +823,23 @@ test('a tall levels stack never goes into the plinth: 2 to 7 levels, the head up
 	assert.ok(raised > 0, 'some tall stack was raised over the plinth');
 	x.model.storeys = storeys; x.model.storeyNames = names; d.buildLevels();
 	headAt(0, 0); x.camera.position.set(0, 1.6, 0); x.camera.updateMatrix();
+});
+
+test('the tip\'s demonstration lands 2.5 times the eyes\' height ahead (2.5 m at least), its ring above Skip as seen for every height; the outer floor ring there (the Designer, after D2)', async () => {
+	const { demoReach, PAUSE } = await import('../js/pause.js');
+	const deg = THREE.MathUtils.radToDeg;
+	for (const eyeH of [1.2, 1.6, 1.85]) {
+		const d = demoReach(eyeH), mid = deg(Math.atan2(eyeH, d)), near = deg(Math.atan2(eyeH, d - 0.5)); // (the demo's ring: 0.5 m at most across its radius)
+		assert.ok(Math.abs(d - 2.5 * eyeH) < 1e-9 && Math.abs(mid - 21.8) < 0.1, `eyes ${eyeH} m: ${d.toFixed(2)} m ahead, its middle ${mid.toFixed(1)}° down`);
+		assert.ok(near <= PAUSE.SKIP.below - 9, `eyes ${eyeH} m: the ring's near edge ${near.toFixed(1)}° down, over Skip's top (about ${PAUSE.SKIP.below - 5}°)`);
+	}
+	assert.equal(demoReach(0.5), 2.5, 'never nearer than 2.5 m');
+	assert.ok(!PAUSE.RINGS.some(([r]) => r > 1), 'only the near ring is fixed; the outer one follows the demonstration');
+	const { x, frame } = await setup();
+	frame();
+	x.pause.placeTip('Hall');
+	const eye = x.camera.position.y;
+	assert.ok(Math.abs(x.pause.floor.outer.scale.x - demoReach(eye)) < 1e-9, `the outer ring at ${x.pause.floor.outer.scale.x.toFixed(2)} m, where the demonstration lands`);
 });
 
 test('the pause, pure: which tip (in order, once a session, per input kind), ready, the practice arc', async () => {
@@ -2243,6 +2318,10 @@ test('a press at empty space closes the wing (build 120, M1): a pull at the sky 
 	const pinchAt = origin.clone().addScaledVector(key.clone().sub(origin).normalize(), 0.3);
 	assert.equal(tap(pinchAt), true, 'a quick pinch aimed at the Close key: closes');
 	assert.ok(!x.menu, 'the card closed');
+	x.menuAction('settings'); x.scene.updateMatrixWorld(true);
+	const onKey = origin.clone().addScaledVector(key.clone().sub(origin).normalize(), key.distanceTo(origin) + 0.01); // (the pinch 1 cm past the key: within arm's reach, as in the emulator)
+	assert.equal(tap(onKey), true, 'a quick pinch right at the Close key (its ray from the pinch alone would pass behind): closes');
+	assert.ok(!x.menu, 'the card closed');
 	Object.assign(h, saved);
 });
 
@@ -2709,7 +2788,7 @@ test('inside, the areas by the body (build 215, C7): a hand by the hip, out at a
 test('the main hand\'s keys never freeze on the way (the Tester\'s C8 finding): the right controller back on its side, they are over it within 0.5 s, the left one near where they passed; making room, each key shrinks about its own middle and never while a tip is near', async () => {
 	const { x, frame, hands } = await setup();
 	const keys = x.ui.wrist, V = THREE.Vector3;
-	x.model.storeys = 1; x.modes.dollhouse.buildLevels(); // (no levels stack: the keys rise clear of it, the B9 addendum, tested on its own)
+	x.model.storeys = 1; x.modes.dollhouse.buildLevels(); // (no levels stack: over it the keys rise clear of it, the ruling before A2, tested on its own)
 	hands.left.grip.visible = hands.right.grip.visible = true;
 	hands.left.grip.position.set(-0.45, 1.2, -0.3); hands.right.grip.position.set(0.35, 1.2, -0.3);
 	for (let i = 0; i < 40; i++) frame();
