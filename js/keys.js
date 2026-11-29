@@ -12,6 +12,7 @@
 //   outline   blue-outlined door: one layer back (← Back)
 //   chosen    the board's accent colour, white words: the level chosen in the stack beside the doors
 //   flat      not a key: flat, greyed (the "Inside" plate); touching it says no
+//   primary   the thing to press, most prominent: the orange fill, white words (the Settings card's Close pill: build 326's D4)
 
 import * as THREE from 'three';
 import { canvasTexture } from './canvas-card.js';
@@ -53,9 +54,9 @@ export class KeyPad {
 		this.hover = []; // per controller: { k, t }: the key its laser rests on, and for how long
 	}
 
-	/** Adds a key of w x h metres; returns it (place its group yourself). round: a round key (w across: the held ← Back). */
-	add(slot, w = WRIST.key, h = WRIST.key, { round = false } = {}) {
-		const k = makeKey(`${this.name}-${slot}`, w, round ? w : h, round);
+	/** Adds a key of w x h metres; returns it (place its group yourself). round: a round key (w across: the held ← Back); pill: fully rounded ends (D4's Close). */
+	add(slot, w = WRIST.key, h = WRIST.key, { round = false, pill = false } = {}) {
+		const k = makeKey(`${this.name}-${slot}`, w, round ? w : h, round, pill);
 		k.slot = slot; k.w = w; k.h = round ? w : h; k.type = this.type;
 		this.keys.set(slot, k);
 		this.list = [...this.keys.values()];
@@ -304,10 +305,10 @@ export class HoldRing {
 }
 
 /** A key: a thin base and a raised face, w x h metres (round: a disc w across). */
-function makeKey(name, w, h, round = false) {
+function makeKey(name, w, h, round = false, pill = false) {
 	const group = new THREE.Group();
 	group.name = name;
-	const base = new THREE.Mesh(round ? new THREE.CylinderGeometry(w / 2, w / 2, 0.004, 40).rotateX(Math.PI / 2) : new THREE.BoxGeometry(w, h, 0.004), new THREE.MeshLambertMaterial({ color: WRIST.edge }));
+	const base = new THREE.Mesh(round ? new THREE.CylinderGeometry(w / 2, w / 2, 0.004, 40).rotateX(Math.PI / 2) : pill ? pillSlab(w, h, 0.004) : new THREE.BoxGeometry(w, h, 0.004), new THREE.MeshLambertMaterial({ color: WRIST.edge }));
 	base.position.z = 0.002;
 	const pxW = Math.round(PX_H * w / h);
 	const { canvas, texture } = canvasTexture(pxW, PX_H);
@@ -316,9 +317,17 @@ function makeKey(name, w, h, round = false) {
 	face.renderOrder = 40;
 	face.raycast = raycastBothSides; // (a laser from the resting hand meets a wrist key from below its plane: build 215's A5)
 	group.add(base, face);
-	const k = { group, base, face, canvas, texture, w, h, round, spec: null, sig: '', hot: false, flash: 0, out: true };
+	const k = { group, base, face, canvas, texture, w, h, round, pill, spec: null, sig: '', hot: false, flash: 0, out: true };
 	face.userData.key = k;
 	return k;
+}
+
+/** A slab w x h, d deep, with fully rounded ends (a pill), centred on its middle. */
+function pillSlab(w, h, d) {
+	const r = Math.min(w, h) / 2, s = new THREE.Shape();
+	s.absarc(w / 2 - r, 0, r, -Math.PI / 2, Math.PI / 2, false);
+	s.absarc(-w / 2 + r, 0, r, Math.PI / 2, Math.PI * 1.5, false);
+	return new THREE.ExtrudeGeometry(s, { depth: d, bevelEnabled: false, curveSegments: 12 }).translate(0, 0, -d / 2);
 }
 
 /**
@@ -341,17 +350,17 @@ function raycastBothSides(raycaster, out) {
  */
 function drawKey(k, s, atlas) {
 	if (!k.canvas) return;
-	const ctx = k.canvas.getContext('2d'), w = k.canvas.width, h = k.canvas.height, r = k.round ? h / 2 - 6 : 44; // (round: a disc, so the shape itself says "hold")
+	const ctx = k.canvas.getContext('2d'), w = k.canvas.width, h = k.canvas.height, r = k.round || k.pill ? h / 2 - 6 : 44; // (round: a disc, so the shape itself says "hold"; a pill: its ends fully round)
 	ctx.clearRect(0, 0, w, h);
 	const flash = k.flash > 0;
-	const fill = s.look === 'chosen' ? COLOURS.accent : s.look === 'filled' ? (k.hot ? '#3f70e0' : DOOR.fill) : s.look === 'flat' ? WRIST.flat : flash || k.hot ? COLOURS.hover : WRIST.face;
-	const ink = s.look === 'chosen' ? COLOURS.accentText : s.look === 'filled' ? DOOR.text : s.look === 'outline' ? DOOR.outline : s.look === 'flat' ? WRIST.flatText : WRIST.text;
+	const fill = s.look === 'primary' ? (k.hot ? KEY.primaryHot : COLOURS.primary) : s.look === 'chosen' ? COLOURS.accent : s.look === 'filled' ? (k.hot ? '#3f70e0' : DOOR.fill) : s.look === 'flat' ? WRIST.flat : flash || k.hot ? COLOURS.hover : WRIST.face;
+	const ink = s.look === 'primary' ? KEY.primaryText : s.look === 'chosen' ? COLOURS.accentText : s.look === 'filled' ? DOOR.text : s.look === 'outline' ? DOOR.outline : s.look === 'flat' ? WRIST.flatText : WRIST.text;
 	roundRect(ctx, 6, 6, w - 12, h - 12, r);
 	ctx.fillStyle = flash && s.look === 'filled' ? COLOURS.accent : fill;
 	ctx.fill();
 	ctx.lineWidth = s.look === 'outline' ? 12 : 4;
 	ctx.strokeStyle = s.look === 'outline' ? DOOR.outline : k.hot && s.look !== 'flat' ? COLOURS.hoverEdge : WRIST.edge;
-	if (s.look !== 'filled' && s.look !== 'chosen') ctx.stroke();
+	if (s.look !== 'filled' && s.look !== 'chosen' && s.look !== 'primary') ctx.stroke();
 	// The icon, from the atlas: dark, white (on blue) or blue (on the outline door).
 	const row = s.look === 'filled' ? 1 : s.look === 'outline' ? 2 : 0;
 	const col = WRIST.iconOrder.indexOf(s.icon);

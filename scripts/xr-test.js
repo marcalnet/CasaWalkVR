@@ -638,7 +638,7 @@ const keysSeen = () => page.evaluate(() => {
 	s = await state();
 	const m = await page.evaluate(() => {
 		const x = window.__casawalk.xr, V = x.rig.position.constructor;
-		const c = x.stage.worldToLocal(x.menu.mesh.getWorldPosition(new V())), eye = x.stage.worldToLocal(x.headWorld());
+		const c = x.stage.worldToLocal(x.menu.mesh.localToWorld(new V(0, -0.0525 /* CLOSE_LIFT, js/xr-ui.js */, 0))), eye = x.stage.worldToLocal(x.headWorld()); // (the card and its Close key's middle: placed as one, build 326's D4)
 		return { bearing: +(Math.atan2(c.x, -c.z) * 180 / Math.PI).toFixed(1), reach: +Math.hypot(c.x, c.z).toFixed(3), below: +(eye.y - c.y).toFixed(2), title: x.menu.title, placed: x.menu.placed };
 	});
 	check('Settings opens the card fixed beside the plinth: 60-70° to the right of the standing spot, 0.65 m out (controllers), below the eyes (build 247, B9)', s.menu === 'dollhouse' && m.bearing >= 59.9 && m.bearing <= 70.1 && Math.abs(m.reach - 0.65) < 0.005 && m.below > 0.03 && m.title === 'Settings' && m.placed?.plinth, JSON.stringify(m));
@@ -1010,9 +1010,9 @@ check('B closes the board', (await state()).menu === null);
 	await pressKey('hand', 'right', 'dollhouse', 'seethrough', { backOnly: true });
 	const c4v = await key(), still = await state();
 	check('a fingertip from behind, and pinches over a key, click nothing', c3v === c0v && c4v === c0v && still.menu === 'dollhouse' && still.mode === 'dollhouse', JSON.stringify({ c3v, c4v, menu: still.menu }));
-	const wingsNow = () => page.evaluate(() => { const ui = window.__casawalk.xr.ui; return { settings: !!ui.menu, wings: ui.openPanels().length, closeKey: !!ui.menu?.rects().some((r) => /close/i.test(r.id)), foot: ui.menu?.hint ?? null }; });
+	const wingsNow = () => page.evaluate(() => { const ui = window.__casawalk.xr.ui; return { settings: !!ui.menu, wings: ui.openPanels().length, closeRow: !!ui.menu?.rects().some((r) => /close/i.test(r.id)), foot: ui.menu?.hint ?? null, closeKey: ui.closeKey.group.parent === ui.menu?.mesh && ui.closeKey.group.visible }; });
 	const w0 = await wingsNow();
-	check('one wing, no Close key, the foot says how to close (build 120, M1; the next-build asks 3.1)', w0.settings && w0.wings === 1 && !w0.closeKey && w0.foot === 'Pinch outside: close', JSON.stringify(w0));
+	check('one wing with its Close key under it, no close row and no close line (build 326, D4)', w0.settings && w0.wings === 1 && !w0.closeRow && !w0.foot && w0.closeKey, JSON.stringify(w0));
 	await page.evaluate(() => window.__casawalk.xr.ui.closeAll()); await frames(3);
 
 	// Moving with bare hands (C0.4). The gestures themselves are read from the joints
@@ -2401,7 +2401,7 @@ await page.evaluate(() => window.__casawalk.xr.menuAction('in')); await settled(
 await lookAhead(); await restRight(); await restLeft(); await frames(5);
 const l0 = await lasers(); await page.evaluate(() => window.__casawalk.xr.menuAction('settings')); await frames(3); const l1 = await lasers();
 check('walking: lasers hidden, shown while the wing is open', l0 === 'left:off right:off' && l1 === 'left:on right:on', `${l0} / ${l1}`);
-const wm = await page.evaluate(() => { const x = window.__casawalk.xr, V = x.rig.position.constructor, head = x.headWorld(), p = x.menu.mesh.getWorldPosition(new V());
+const wm = await page.evaluate(() => { const x = window.__casawalk.xr, V = x.rig.position.constructor, head = x.headWorld(), p = x.menu.mesh.localToWorld(new V(0, -0.0525 /* CLOSE_LIFT, js/xr-ui.js */, 0)); // (the card and its Close key's middle: placed as one, build 326's D4)
 	const nrm = new V(0, 0, 1).transformDirection(x.menu.mesh.matrixWorld).setY(0).normalize(), to = head.clone().sub(p).setY(0).normalize();
 	return { dist: Math.hypot(p.x - head.x, p.z - head.z), drop: head.y - p.y, facing: Math.acos(Math.min(1, nrm.dot(to))) * 180 / Math.PI }; });
 check('the inside wing: 0.55 m from the eyes (0.53 m across), 15° below, facing you', Math.abs(wm.dist - 0.53) < 0.02 && Math.abs(wm.drop - 0.142) < 0.02 && wm.facing < 1, JSON.stringify(wm));

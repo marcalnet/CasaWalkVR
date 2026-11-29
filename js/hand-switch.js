@@ -27,6 +27,7 @@
 
 import * as THREE from 'three';
 import { WING, plinthWing, wingPoints } from './wings.js';
+import { CLOSE_EXT, CLOSE_LIFT } from './xr-ui.js';
 
 export const SWITCH = {
 	DELAY: 0.3, // seconds after the press before anything moves (the finger off the card)
@@ -96,16 +97,17 @@ export class HandSwitch {
 		if (xr.mode !== 'dollhouse' || !panel?.placed?.plinth || !xr.fan) { ui.wrist.setSide(); return true; }
 		const stage = xr.stage, mesh = panel.mesh, g = mesh.geometry.parameters;
 		stage.updateMatrixWorld(true);
-		const at = stage.worldToLocal(mesh.getWorldPosition(new THREE.Vector3()));
+		mesh.updateWorldMatrix(true, false);
+		const at = stage.worldToLocal(mesh.localToWorld(new THREE.Vector3(0, -CLOSE_LIFT, 0))); // (the middle of the card with its Close key: the rectangle that travels, D4)
 		const eyeY = this.eyeY(), laser = xr.input.active().length > 0;
 		const side = main === 'left' ? 1 : -1; // (wings.js: +1 left)
 		const { W, D } = xr.plinthSize, plinth = { halfW: W / 2, front: -(xr.plinthDistance - D / 2), back: -(xr.plinthDistance + D / 2), top: xr.plinthH };
-		const end = plinthWing(side, g.width, g.height, { eyeY, plinth, zone: ui.plinthZone(eyeY), laser }); // (B9's place, mirrored, clear of the house as B9's is: the Tester's finding)
+		const end = plinthWing(side, g.width, g.height + CLOSE_EXT, { eyeY, plinth, zone: ui.plinthZone(eyeY), laser }); // (B9's place, mirrored, clear of the house as B9's is: the Tester's finding)
 		const b0 = Math.atan2(at.x, -at.z), b1 = Math.atan2(end.centre.x, -end.centre.z); // (bearings: + to the right)
 		const rEnd = Math.hypot(at.x, at.z);
 		this.run = {
 			t: 0, panel, eyeY, y: at.y, b0, b1, rEnd, bEnd: Math.max(Math.abs(b0), Math.abs(b1)),
-			rFront: frontRadius(g.width, g.height, at.y, eyeY, xr.plinthH), endAt: end.centre, endPlaced: end,
+			rFront: frontRadius(g.width, g.height + CLOSE_EXT, at.y, eyeY, xr.plinthH), endAt: end.centre, endPlaced: end,
 			mirror: [was === 'right' ? 1 : -1, main === 'right' ? 1 : -1], // (the fan's order: +1 over the left hand)
 			tools: null, keysSide: false, started: false,
 		};
@@ -163,6 +165,7 @@ export class HandSwitch {
 		mesh.position.copy(xr.rig.worldToLocal(c));
 		mesh.lookAt(stage.localToWorld(new THREE.Vector3(0, r.eyeY, 0)));
 		mesh.rotateX(-WING.tilt);
+		mesh.translateY(CLOSE_LIFT); // (the card over its Close key, as Settings opens: js/xr-ui.js)
 	}
 
 	/** The card lands at B9's mirrored place: live again, a tick, the keys fade in over the new main hand. */

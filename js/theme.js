@@ -87,6 +87,7 @@ export const KEY = {
 	ring: COLOURS.accent, // the hover ring under the fingertip (blue, like the fingertip)
 	nub: '#c9ced4', // a controller's tip nub
 	nubEnd: COLOURS.accent, // its blue end (like the fingertip)
+	primaryHot: '#c96a14', primaryText: '#ffffff', // the 'primary' key (the Settings card's Close pill, build 326's D4): the orange of the thing to press, darker under a tip; white words
 };
 
 /**

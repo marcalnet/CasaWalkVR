@@ -160,10 +160,7 @@ test('the settings wing: the same three tabs at both layers (How to move, View, 
 		assert.ok(!p.get('lens'), 'no lens to choose: the camera has one, 24 mm');
 		assert.ok(p.size.h / p.size.w * p.mesh.geometry.parameters.width <= 0.34 + 1e-6, `34 cm tall at most (harmony conflict 13): ${(p.size.h / p.size.w * p.mesh.geometry.parameters.width * 100).toFixed(1)} cm`);
 		assert.equal(p.actions, undefined, 'no action rows on the board: the doors are on the wrist');
-		assert.ok(!p.rects().some((r) => /close/i.test(r.id)) && /outside: close$/.test(p.hint), 'no Close key: the close line says how (build 120, M1)');
-		// The close line fits beside the title at 18 px or more, both forms (about 0.55 em a character for the title's 28 px, the line's 18 px).
-		const { CLOSE_HINT } = await import('../js/xr-menus.js'), { HINT_PX } = await import('../js/panel.js');
-		for (const hint of Object.values(CLOSE_HINT)) assert.ok(p.title.length * 28 * 0.55 + 32 + hint.length * HINT_PX.min * 0.55 <= p.size.w - 2 * 16, `${p.title} + "${hint}" fit at ${HINT_PX.min} px`);
+		assert.ok(!p.rects().some((r) => /close/i.test(r.id)) && !p.hint, 'no close row and no close line on the card: the Close key under it says it (build 326\'s D4)');
 		assert.ok(!p.get('levels'), 'Levels is not on the board: a stack of keys beside the doors');
 		// Touch targets: at least 4 cm (the wing is 40 cm wide).
 		const m = p.mesh.geometry.parameters.width / p.size.w;
@@ -2137,7 +2134,7 @@ test('harmony, conflict 5: at the scale model a bare hand steps inside on lettin
 });
 
 test('the Settings card at the scale model is fixed beside the plinth (build 247\'s B9; it followed the head, A5): 60° from the standing spot towards the main hand, 0.55 m out (0.65 m with controllers), 15° below the eyes, facing the standing spot; never over the plinth lower than its top + 5 cm, the house kept 2° clear (the bearing grows to 70°, then it rises); the same wherever you look; mirrored for a left main hand; for the three homes', async () => {
-	const W = await import('../js/wings.js');
+	const W = await import('../js/wings.js'), { CLOSE_LIFT, CLOSE_EXT } = await import('../js/xr-ui.js');
 	const caps = [];
 	for (const name of ['example-home', 'pond-house', 'apartment']) for (const input of ['controllers', 'hands']) {
 		const { x, frame } = await setup({ file: path.resolve(import.meta.dirname, `../examples/${name}.sh3d`) });
@@ -2155,12 +2152,14 @@ test('the Settings card at the scale model is fixed beside the plinth (build 247
 				const panel = x.menus.dollhouse, g = panel.mesh.geometry.parameters, placed = panel.placed;
 				const eye = stage.worldToLocal(x.headWorld()), c = stage.worldToLocal(panel.mesh.getWorldPosition(new THREE.Vector3()));
 				where.push(c.clone());
-				const reach = input === 'hands' ? 0.55 : 0.65, bearing = Math.atan2(c.x * (main === 'right' ? 1 : -1), -c.z);
-				assert.ok(placed.plinth && Math.abs(Math.hypot(c.x, c.z) - reach) < 1e-6, `${name}, ${input}: ${reach} m out from the standing spot (${Math.hypot(c.x, c.z).toFixed(3)})`);
+				// (Build 326's D4: the card and its Close key are placed as one rectangle; the card hangs CLOSE_LIFT over that rectangle's middle, in its own tilted plane.)
+				const mid = stage.worldToLocal(panel.mesh.localToWorld(new THREE.Vector3(0, -CLOSE_LIFT, 0)));
+				const reach = input === 'hands' ? 0.55 : 0.65, bearing = Math.atan2(mid.x * (main === 'right' ? 1 : -1), -mid.z);
+				assert.ok(placed.plinth && Math.abs(Math.hypot(mid.x, mid.z) - reach) < 1e-6, `${name}, ${input}: ${reach} m out from the standing spot (the card and its Close key as one, D4: ${Math.hypot(mid.x, mid.z).toFixed(3)})`);
 				assert.ok(bearing >= W.WING.plinth.bearing - 1e-6 && bearing <= W.WING.plinth.maxBearing + 1e-6, `${name}, ${input}, ${main} hand: at ${(bearing * 180 / Math.PI).toFixed(1)}° towards the main hand (60-70°)`);
 				const rose = placed.drop < W.WING.drop - 1e-9;
-				assert.ok(rose ? placed.bearing >= W.WING.plinth.maxBearing - 1e-6 : Math.abs(eye.y - c.y - reach * Math.sin(W.WING.drop)) < 1e-6, `${name}, ${input}: 15° below the eyes, rising only past 70°`);
-				const n = new THREE.Vector3(0, 0, 1).transformDirection(panel.mesh.matrixWorld), to = stage.localToWorld(new THREE.Vector3(0, eye.y, 0)).sub(panel.mesh.getWorldPosition(new THREE.Vector3())).normalize();
+				assert.ok(rose ? placed.bearing >= W.WING.plinth.maxBearing - 1e-6 : Math.abs(eye.y - mid.y - reach * Math.sin(W.WING.drop)) < 1e-6, `${name}, ${input}: 15° below the eyes (the card and its Close key's middle), rising only past 70°`);
+				const n = new THREE.Vector3(0, 0, 1).transformDirection(panel.mesh.matrixWorld), to = stage.localToWorld(new THREE.Vector3(0, eye.y, 0)).sub(stage.localToWorld(mid.clone())).normalize(); // (from the rectangle's middle, D4)
 				assert.ok(Math.abs(n.angleTo(to) - W.WING.tilt) < 0.02, `${name}: facing the standing spot's eye point, leaned back 20°`);
 				// No part over the plinth lower than its top + 5 cm; the house 2° clear as seen from the standing spot.
 				const box = x.modes.dollhouse.houseBox(), pts = [];
@@ -2696,7 +2695,7 @@ test('no instruction tag on the camera for now (build 247\'s B1: it clashed with
 
 test('the main-hand switch at the scale model (build 247\'s B10): the card circles to the mirrored place in 4.0 s after 0.3 s, never into the plinth; the tools fly the inner way, 20° or more from it; the keys fade across; the cell shows the new value at once, dimmed and inert, no second switch until it lands', async () => {
 	const { SWITCH } = await import('../js/hand-switch.js');
-	const W = await import('../js/wings.js');
+	const W = await import('../js/wings.js'), { CLOSE_LIFT, CLOSE_EXT } = await import('../js/xr-ui.js');
 	const { x, frame, hands } = await setup();
 	hands.left.grip.visible = hands.right.grip.visible = true;
 	hands.left.grip.position.set(-0.4, 1.15, -0.25); hands.right.grip.position.set(0.4, 1.15, -0.25);
@@ -2734,8 +2733,9 @@ test('the main-hand switch at the scale model (build 247\'s B10): the card circl
 	assert.ok(minApart >= THREE.MathUtils.degToRad(20), `card and tools ${(minApart * 180 / Math.PI).toFixed(0)}° apart at the closest (20° at least)`);
 	assert.ok(keysGone, 'the main hand\'s keys faded out on the way');
 	console.log(`The main-hand switch: card and tools ${(minApart * 180 / Math.PI).toFixed(0)}° apart at the closest; the card ${worst === Infinity ? 'never over the plinth' : `${(worst * 100).toFixed(1)} cm over the plinth's top at the lowest`}`);
-	const end = stage.worldToLocal(panel.mesh.getWorldPosition(new THREE.Vector3())), eyeY = stage.worldToLocal(x.headWorld()).y;
-	const want = W.plinthWing(1, g.width, g.height, { eyeY, plinth: { halfW: PW / 2, front, back, top: x.plinthH }, zone: x.ui.plinthZone(eyeY), laser: true }).centre;
+	// (Build 326's D4: the card and its Close key land as one rectangle, the card CLOSE_LIFT over its middle in its own plane.)
+	const end = stage.worldToLocal(panel.mesh.localToWorld(new THREE.Vector3(0, -CLOSE_LIFT, 0))), eyeY = stage.worldToLocal(x.headWorld()).y;
+	const want = W.plinthWing(1, g.width, g.height + CLOSE_EXT, { eyeY, plinth: { halfW: PW / 2, front, back, top: x.plinthH }, zone: x.ui.plinthZone(eyeY), laser: true }).centre;
 	assert.ok(end.distanceTo(new THREE.Vector3(want.x, want.y, want.z)) < 0.01 && end.x < 0, `landed at B9's mirrored place, clear of the house (${end.toArray().map((v) => v.toFixed(3))})`);
 	const landed = panel.mesh.position.clone();
 	x.ui.placeWing(panel, x.ui.wingSide(), x.camera.matrix);
@@ -3567,4 +3567,26 @@ test('build 326\'s D7: a bare hand\'s hint for the tool it holds, in use mode on
 	assert.ok(!hint.show, 'gone after 1.5 s');
 	x.tools.held = null; x.store.start();
 	assert.equal(x.store.toolsUsed.size, 0, 'a new session: fresh');
+});
+
+test('build 326\'s D4: the Settings card\'s Close key, an orange pill under its middle, 3 cm below, 1 cm nearer; it moves with the card; the laser and trigger close it; the card and key keep clear of the house as one', async () => {
+	const { CLOSE_KEY, CLOSE_LIFT } = await import('../js/xr-ui.js');
+	const { x, frame, hands } = await setup();
+	frame();
+	x.ui.openMenu(x.camera.matrix); frame();
+	const card = x.ui.menu, key = x.ui.closeKey, g = card.mesh.geometry.parameters;
+	assert.ok(card && key.group.parent === card.mesh && key.spec.look === 'primary' && key.spec.label === 'Close' && key.pill, 'hung under the open card: the primary pill, "Close"');
+	assert.ok(Math.abs(key.group.position.y + g.height / 2 + CLOSE_KEY.below + CLOSE_KEY.size[1] / 2) < 1e-9 && key.group.position.x === 0 && Math.abs(key.group.position.z - CLOSE_KEY.nearer) < 1e-9, 'centred, 3 cm under the card, 1 cm nearer');
+	assert.ok(x.photoHidden.has(key.group) && !card.hint, 'never in photos; no close line');
+	assert.ok(Math.abs(CLOSE_LIFT - (CLOSE_KEY.below + CLOSE_KEY.size[1]) / 2) < 1e-9);
+	// The laser on the key and the trigger: closed.
+	const R = hands.right, at = key.group.getWorldPosition(new THREE.Vector3());
+	R.grip.position.x += 0.01; frame(); // (in use: proved)
+	R.ray.position.set(0.2, 1.3, -0.1); R.ray.updateMatrixWorld(true);
+	R.ray.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, -1), x.rig.worldToLocal(at.clone()).sub(R.ray.position).normalize()); R.ray.updateMatrixWorld(true);
+	for (let i = 0; i < 20; i++) frame();
+	assert.equal(x.ui.closePad.hover[R.index]?.k, key, 'the laser rests on Close');
+	press('right', 'trigger'); frame(); press('right', 'trigger', false); frame();
+	assert.ok(!x.ui.menu, 'Close: the card closed');
+	function press(hand, b, v = true) { x.input.hands[hand].source.gamepad.buttons[{ trigger: 0 }[b]].pressed = v; }
 });

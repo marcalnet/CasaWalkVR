@@ -117,9 +117,8 @@ export const TIPS = {
 	back: [{ id: 'grab', hands: 'Grab the model to turn it', controllers: 'Grip the model to turn it', demo: 'grab' }],
 };
 
-// The close line, in the wing's header (there is no Close key: build 120, M1; js/xr-ui.js sets it on opening): the colon form
+// (The close line in the wing's header went with build 326's D4: the Close key under the card says it, js/xr-ui.js.)
 // How to move uses, short enough to draw at 18-22 px beside the title, never shrunk (the Lead, 26 Nov 2026; js/panel.js HINT_PX).
-export const CLOSE_HINT = { controllers: 'Trigger outside: close', hands: 'Pinch outside: close' };
 
 /**
  * Builds the settings wings (one per layer, hidden, in the rig). Returns
@@ -132,7 +131,7 @@ export function buildMenus(rig) {
 	for (const [mode, { title }] of Object.entries(MENUS)) {
 		// The one wing: Settings, its three tabs (each layer's own copy: the guide's cell differs).
 		const p = new Panel({ tabs: TABS.map((t) => ({ ...t, rows: cells(t.rows) })) }, {
-			title, width: WING_SIZE.settings, pxPerM: BOARD_PX_PER_M, hint: CLOSE_HINT.controllers, background: paper, // (no Close key: build 120, M1; 34 cm tall at most: the harmony's conflict 13)
+			title, width: WING_SIZE.settings, pxPerM: BOARD_PX_PER_M, hint: null, background: paper, // (no Close key: build 120, M1; 34 cm tall at most: the harmony's conflict 13)
 		});
 		p.mesh.visible = false;
 		p.mesh.name = 'board';

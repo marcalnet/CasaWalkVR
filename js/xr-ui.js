@@ -35,7 +35,7 @@ import { guideSheet } from './guide.js';
 import { WristMenu, BACK_HOLD } from './wrist-menu.js';
 import { handAimRay, pinchGate } from './gestures.js';
 import { CLAIM } from './xr-targets.js';
-import { CLOSE_HINT } from './xr-menus.js';
+import { KeyPad } from './keys.js';
 import { holdsTool, isFree, claim } from './interaction.js'; // (the gate: who owns a button this frame)
 
 const KEEP_CLEAR = CLAIM.near; // a press with the hand this near a live key or a wing is never "empty" (m)
@@ -59,6 +59,18 @@ export const ERROR_TEXT = {
 };
 
 
+/**
+ * The Settings card's Close key (build 326's D4, the Designer's, after the user's BRINK reference): the most prominent key, a
+ * raised orange pill ('primary'), "Close", capitals 1.6° at 0.55 m, 18 x 7.5 cm, centred under the card 3 cm below its lower
+ * edge (the tallest tab's: the card's plane is sized for it, so it never jumps), 1 cm nearer the eyes, in the card's plane and
+ * tilt, moving with it (the main-hand switch included). The card and the key keep clear of the house as one rectangle (lift:
+ * the card's middle over that rectangle's). Pressed by touch, a controller's laser and trigger, or a bare pinch aimed at it
+ * (a pinch at empty space closes too: the key and the gap count as outside). The header's close line went.
+ */
+export const CLOSE_KEY = { size: [0.18, 0.075], below: 0.03, nearer: 0.01, type: { readAt: 0.55, label: [1.4, 1.6], fit: 0.7 } };
+/** The card with its Close key as one rectangle: the height added under the card (m), and how far the card's middle sits over the rectangle's. */
+export const CLOSE_EXT = CLOSE_KEY.below + CLOSE_KEY.size[1], CLOSE_LIFT = CLOSE_EXT / 2;
+
 export class XRUI {
 	/** xr: the XRExperience (rig, camera, input, menus, mode, model, stage, ...). */
 	constructor(xr) {
@@ -72,7 +84,11 @@ export class XRUI {
 		this.buildPhotoFeedback();
 		this.buildHandsNote();
 		this.buildErrorNote();
-		xr.hideFromPhotos(this.handsNote.mesh, this.errorNote.mesh);
+		// The Close key (D4): the card's own key, at the gate as 'card' (rung 2); hung under the open card.
+		this.closePad = new KeyPad(xr, 'card-close', CLOSE_KEY.type, 'card');
+		this.closeKey = this.closePad.add('close', ...CLOSE_KEY.size, { pill: true });
+		this.closePad.setSpec('close', { id: 'close', look: 'primary', label: 'Close' });
+		xr.hideFromPhotos(this.handsNote.mesh, this.errorNote.mesh, this.closeKey.group);
 	}
 
 	// -----------------------------------------------------------------------
@@ -157,13 +173,14 @@ export class XRUI {
 			rigBox.setFromPoints(pts);
 			zone = zoneOf(rigBox, head, yaw);
 		}
-		const { az, el, dist, margin, clear } = placeWing(side, g.width, g.height, zone, { laser: xr.input.active().length > 0 }); // (controllers: lower, never up: build 215's B5)
+		const { az, el, dist, margin, clear } = placeWing(side, g.width, g.height + CLOSE_EXT, zone, { laser: xr.input.active().length > 0 }); // (controllers: lower, never up: build 215's B5; the card and its Close key as one: D4)
 		panel.placed = { az, el, dist, margin, clear }; // (for the tests: where it went, and whether the model stays uncovered)
 		const heading = yaw + az; // (a positive angle turns left)
 		mesh.position.set(-Math.sin(heading) * Math.cos(el), Math.sin(el), -Math.cos(heading) * Math.cos(el)).multiplyScalar(dist).add(head);
 		xr.rig.updateMatrixWorld(true);
 		mesh.lookAt(xr.rig.localToWorld(head.clone()));
 		mesh.rotateX(-WING.tilt);
+		mesh.translateY(CLOSE_LIFT); // (the card over its Close key: the rectangle placed is both)
 	}
 
 	/**
@@ -181,13 +198,14 @@ export class XRUI {
 		const { W, D } = xr.plinthSize, plinth = { halfW: W / 2, front: -(xr.plinthDistance - D / 2), back: -(xr.plinthDistance + D / 2), top: xr.plinthH };
 		const zone = this.plinthZone(eyeY);
 		const laser = xr.input.active().length > 0;
-		const p = plinthWing(side, g.width, g.height, { eyeY, plinth, zone, laser });
+		const p = plinthWing(side, g.width, g.height + CLOSE_EXT, { eyeY, plinth, zone, laser }); // (the card and its Close key as one: D4)
 		panel.placed = { az: p.az, el: p.el, dist: p.dist, margin: WING.minMargin, clear: p.clear, bearing: p.bearing, reach: p.reach, plinth: true };
 		this.wingYaw = null; // (no head heading: the plinth's frame)
 		const c = stage.localToWorld(new THREE.Vector3(p.centre.x, p.centre.y, p.centre.z));
 		mesh.position.copy(xr.rig.worldToLocal(c.clone()));
 		mesh.lookAt(stage.localToWorld(new THREE.Vector3(0, eyeY, 0)));
 		mesh.rotateX(-WING.tilt);
+		mesh.translateY(CLOSE_LIFT); // (the card over its Close key: the rectangle placed is both)
 	}
 
 	/**
@@ -228,7 +246,10 @@ export class XRUI {
 		panel.labelPx = xr.input.active().length ? LABEL_PX_LASER : 32; // (the controllers' wing sits further away: its row labels 15% larger, build 215's B5)
 		panel.setTab(tab ?? (first ? 'move' : tabs[place]));
 		this.prepareGuide(panel);
-		panel.hint = this.closeHint();
+		panel.hint = null; // (no close line: the Close key says it, D4)
+		const g = panel.mesh.geometry.parameters;
+		panel.mesh.add(this.closeKey.group);
+		this.closeKey.group.position.set(0, -g.height / 2 - CLOSE_KEY.below - CLOSE_KEY.size[1] / 2, CLOSE_KEY.nearer);
 		panel.draw();
 		panel.setHover(null);
 		panel.mesh.visible = true;
@@ -258,9 +279,6 @@ export class XRUI {
 		// (A newer build live on the site: one calm line, here only; reloading is yours to choose, after VR.)
 		cell.foot = buildLabel(BUILD) + (xr.newerBuild > BUILD.number ? ' · Newer version: reload after VR' : '');
 	}
-
-	/** The wing's close line: how to close it with the input in hand (CLOSE_HINT). */
-	closeHint() { return this.xr.input.active().length ? CLOSE_HINT.controllers : CLOSE_HINT.hands; }
 
 	/**
 	 * Whether a press (a trigger pull, or a quick pinch) along the raycaster's
@@ -371,6 +389,10 @@ export class XRUI {
 		const xr = this.xr, input = xr.input, raycaster = xr.raycaster;
 		let hover = null;
 		let { action } = this.wrist.update(dt);
+		if (this.menu) { // (the Close key first: its touch and its laser, D4; inert while the card travels in the main-hand switch)
+			const { action: close } = this.closePad.update(dt, { active: !this.xr.handSwitch?.moving });
+			if (close?.id === 'close') { this.closeMenu(); return { action }; }
+		}
 		const active = input.pointers(); // (proved real: a controller seen again points at nothing until it moves or a button changes, §12.1)
 		let panels = this.xr.handSwitch?.moving ? [] : this.openPanels(); // (the card on its way in the main-hand switch: inert, build 247's B10)
 		let closable = panels.length > 0;
