@@ -30,7 +30,7 @@ import * as THREE from 'three';
 import { HOLD } from './hold.js';
 import { canvasTexture } from './canvas-card.js';
 import { buildMeter } from './tool-models.js';
-import { Measurements, readingParts, formatLength, defaultUnits } from './measure.js';
+import { Measurements, readingParts, formatLength, defaultUnits, screenReading, snapLine } from './measure.js';
 import { readSetting, writeSetting } from './settings.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { COLOURS, FONT } from './theme.js';
@@ -105,6 +105,7 @@ export class LaserMeter {
 		this.marks = []; // per line: { a, b, text, snap, storey } (model space)
 		this.lineMat = new THREE.MeshBasicMaterial({ color: LINE });
 		this.labels = new LabelLayer();
+		xr.tagPresence?.('measure-labels', this.labels.mesh); // (presence: inside only, D2; in photos, as the lines)
 		this._hits = [];
 		// The beam and its dot (world space, never in photos).
 		this.beam = new THREE.Mesh(new THREE.CylinderGeometry(0.0008, 0.0008, 1, 6, 1, true).translate(0, 0.5, 0).rotateX(Math.PI / 2),
@@ -138,7 +139,7 @@ export class LaserMeter {
 	}
 
 	take(c) { this.held = c; }
-	putBack() { this.held = null; this.beam.visible = this.dot.visible = this.dashes.visible = false; }
+	putBack() { this.held = null; this.beam.visible = this.dot.visible = this.dashes.visible = false; this.reading = null; } // (the screen's held length goes with the take: D2)
 
 	/**
 	 * Trigger: a point where the dot is. A bare hand's pinch: where the dot was
@@ -157,8 +158,8 @@ export class LaserMeter {
 		const r = this.m.point(p);
 		if (xr.soundLevel !== 'off') xr.sound.play('beep');
 		if (c?.isController) xr.haptics.play(c, 'tick');
-		if (r.kind === 'line') { this.pendingMark.visible = false; this.addLine(r.line, Math.max(this.pendingStorey ?? 0, was.storey ?? 0), surfaceOf(this.pendingNormal, n)); }
-		else { this.pendingStorey = was.storey ?? 0; this.pendingNormal = n; this.showPending(p); }
+		if (r.kind === 'line') { this.pendingMark.visible = false; this.addLine(r.line, Math.max(this.pendingStorey ?? 0, was.storey ?? 0), surfaceOf(this.pendingNormal, n)); this.reading = r.line.length; } // (the screen holds it till the next first point: D2)
+		else { this.pendingStorey = was.storey ?? 0; this.pendingNormal = n; this.showPending(p); this.reading = null; }
 	}
 
 	/** Where the dot was `back` seconds ago, the storey it was on and the surface's normal: { hit, storey, normal } (its oldest kept, at most 0.15 s; hit null if it had none then). */
@@ -174,6 +175,7 @@ export class LaserMeter {
 	secondary(c, phase) {
 		const xr = this.xr;
 		const went = phase === 'hold' ? (this.clear() ? 'all' : null) : this.m.undo();
+		if (went) this.reading = null; // (undo: back to "nothing measured" on the screen, D2)
 		if (went === 'line') this.removeLast();
 		if (went === 'point') this.pendingMark.visible = false;
 		if (xr.soundLevel !== 'off') xr.sound.play(went ? 'release' : 'deny');
@@ -213,6 +215,7 @@ export class LaserMeter {
 	/** Forgets every measurement (the clear-all hold, leaving VR, another model). */
 	clear() {
 		const had = this.m.clear();
+		this.reading = null;
 		this.marks.length = 0;
 		this.pendingMark.visible = false;
 		this.redraw();
@@ -244,7 +247,8 @@ export class LaserMeter {
 			this.linesMesh.name = 'measurements';
 			a.add(this.linesMesh);
 		}
-		this.labels.set(shown.map((k) => ({ text: k.text, at: k.a.clone().add(k.b).multiplyScalar(0.5), n: k.n ?? null, mark: k }))); // (mark: keeps its probe's finding, LABEL_PROBE)
+		this.labels.set(xr.mode === 'dollhouse' ? [] : shown.map((k) => ({ text: k.text, at: k.a.clone().add(k.b).multiplyScalar(0.5), n: k.n ?? null, mark: k }))); // (mark: keeps its probe's finding, LABEL_PROBE. At the scale model no labels, only the lines: build 345's D2, the user's)
+		this.labels.mesh.visible = xr.mode !== 'dollhouse';
 		if (this.labels.mesh.parent !== a) a.add(this.labels.mesh);
 	}
 
@@ -299,7 +303,13 @@ export class LaserMeter {
 		this.beam.scale.set(1, 1, hit ? hit.distance : REACH);
 		this.dot.visible = !!hit;
 		if (hit) this.dot.position.copy(hit.point);
-		this.screen.set(readingParts(dist, this.m.units));
+		let toPending = null;
+		if (this.m.pending && hit) { // (the length from the first point to the dot as it would be measured, snapping included: D2)
+			const p = xr.centerer.worldToLocal((this._pm ??= new THREE.Vector3()).copy(hit.point));
+			const a = this.m.pending, b = snapLine(a, p).point;
+			toPending = Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z); // (model space: real metres at any scale)
+		}
+		this.screen.set(readingParts(screenReading({ pending: !!this.m.pending, toPending, held: this.reading ?? null, place: xr.mode === 'dollhouse' ? 'model' : 'inside', live: dist }), this.m.units));
 		this.drawDashes(hit ? hit.point : null);
 	}
 }

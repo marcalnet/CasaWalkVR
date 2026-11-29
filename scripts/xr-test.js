@@ -2081,8 +2081,11 @@ check('back from walking: eyes at 1.89 m again, gallery shown, lasers on', Math.
 		const aside = await labelSeen();
 		await shot('meter-wall-label');
 		await page.evaluate((w) => window.__device.position.set(...w), was); await frames(4);
-		check('a line measured on a wall\'s face shows its whole label, head-on and from about 30° aside: nothing of the model before its middle or corners (build 247, A2: the Tester\'s finding)',
-			headOn.lines === 1 && headOn.hidden.every((h) => !h) && aside.hidden.every((h) => !h) && aside.angle >= 20, JSON.stringify({ headOn, aside }));
+		// (Build 345's D2, the user's: at the scale model a measured line shows as its line only, no label. A2's check of a wall's
+		// label in full view applies inside now; at the model it becomes: the line is there, no label drawn, from either side.)
+		const noLabel = await page.evaluate(() => { const m = window.__casawalk.xr.fan.meter; return { lines: m.m.lines.length, items: m.labels.items.length, drawn: m.labels.mesh.visible, mode: window.__casawalk.xr.mode }; });
+		check('at the scale model a line measured on a wall\'s face shows as its line, with no label, head-on and from about 30° aside (build 345\'s D2; build 247\'s A2 applies inside)',
+			noLabel.mode === 'dollhouse' && headOn.lines === 1 && aside.lines === 1 && noLabel.items === 0 && !noLabel.drawn, JSON.stringify({ noLabel, headOn: headOn.lines, aside: aside.lines }));
 		await restLeft(); await frames(6);
 		await page.evaluate(() => window.__casawalk.xr.fan.meter.clear());
 		// Brought home with the left controller held up beside it (its tip within reach of the meter): the magnet takes it (the

@@ -152,10 +152,13 @@ export class WristMenu {
 		// (D11, extended by the user: in a move and until the tools arrive in the new place, the keys fade out and stay hidden and
 		// inert with them; then they fade in with them. In the pause only the hands show.)
 		const arriving = !!xr.fan?.keysWaiting; // (on time without the tools while the fan hand is absent: js/tool-fan.js arriveStep)
+		// (Build 345's D1, the user's: while any tool is held they are gone, B and Y with them: they fade out over 0.2 s, inert from
+		// the take's first frame, and come back over 0.2 s once it is put back, live from half of it.)
+		const held = !!xr.tools?.held;
 		const pop = xr.fan?.popOf?.() ?? 1; // (D11a: they pop in with the first tool, opacity 1)
 		if (pop < 1 && !arriving && shown) this.alpha = 1;
 		this.pop = pop;
-		this.alpha = !shown ? 0 : (this.away || arriving) ? Math.max(0, this.alpha - dt / 0.2) : pop < 1 ? 1 : this.lost > KEYS.LOST_HOLD ? 1 - (this.lost - KEYS.LOST_HOLD) / KEYS.LOST_FADE : Math.min(1, this.alpha + dt / (this.wasAway ? 0.3 : 0.2));
+		this.alpha = !shown ? 0 : (this.away || arriving || held) ? Math.max(0, this.alpha - dt / 0.2) : pop < 1 ? 1 : this.lost > KEYS.LOST_HOLD ? 1 - (this.lost - KEYS.LOST_HOLD) / KEYS.LOST_FADE : Math.min(1, this.alpha + dt / (this.wasAway ? 0.3 : 0.2));
 		if (this.away) this.wasAway = true; else if (this.alpha >= 1) this.wasAway = false;
 		if (!shown && this.lost > KEYS.LOST_HOLD + KEYS.LOST_FADE) this.holder = null;
 		this.group.visible = this.alpha > 0.01;
@@ -174,7 +177,7 @@ export class WristMenu {
 			k.base.material.opacity = strength;
 		}
 		// Touches and lasers (never their own hand; never a tip on a tool).
-		const { action, hot } = this.pad.update(dt, { active: !arriving && (this.pop ?? 1) >= 0.8, exclude: this.holder, skip: (c) => this.onTool(c), progress: { back: this.backProgress, report: this.xr.reporter?.progress ?? 0 } }); // (the Report key's ring: the thumbsticks' hold too)
+		const { action, hot } = this.pad.update(dt, { active: this.live, exclude: this.holder, skip: (c) => this.onTool(c), progress: { back: this.backProgress, report: this.xr.reporter?.progress ?? 0 } }); // (the Report key's ring: the thumbsticks' hold too)
 		this.keysHot = hot.size > 0;
 		return { action };
 	}
@@ -280,7 +283,7 @@ export class WristMenu {
 	 * The keys take any interaction (D11, the user's rule "hidden means no interaction, shortcuts included"): shown, the tools
 	 * arrived, popped in past 0.8 (D11a). B / Y's hold of ← Back asks this too (js/xr-ui.js buttons).
 	 */
-	get live() { return this.group.visible && !this.xr.fan?.keysWaiting && (this.pop ?? 1) >= 0.8; }
+	get live() { return this.group.visible && !this.xr.fan?.keysWaiting && !this.xr.tools?.held && !this.away && this.alpha >= 0.5 && (this.pop ?? 1) >= 0.8; } // (inert from the first frame they go: a tool taken (D1), the main-hand switch's fade over the old hand (F5); live coming back from half their fade (F14))
 
 	/** D11 (the user's extension): hidden at once while a move's dark is full (their update waits in a move), never seen fading out in the lit place after it. */
 	hideNow() { this.alpha = 0; this.group.visible = false; this.keysHot = false; }

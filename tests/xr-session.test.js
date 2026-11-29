@@ -2065,8 +2065,8 @@ test('the laser meter: two triggers measure a line in model space; A undoes, hol
 	x.tools.putBack();
 });
 
-test('measurements: walls and floors hide the labels; at the scale model a hidden storey hides its lines and labels (build 247\'s A2)', async () => {
-	const { x, frame } = await setup();
+test('measurements: walls and floors hide the labels; at the scale model a hidden storey hides its lines, and no line has a label there (build 247\'s A2; build 345\'s D2)', async () => {
+	const { x, frame, go } = await setup();
 	const meter = x.fan.meter, c = x.input.hands.right;
 	x.tools.take(meter, c);
 	frame();
@@ -2078,12 +2078,16 @@ test('measurements: walls and floors hide the labels; at the scale model a hidde
 	meter.hit = at(2); meter.hitStorey = 0; meter.trigger(c, 'down');
 	meter.hit = at(3); meter.hitStorey = 1; meter.trigger(c, 'down');
 	assert.deepEqual(meter.marks.map((k) => k.storey), [0, 1], 'a line\'s storey: the higher of its two points\'');
-	assert.equal(meter.labels.items.length, 2);
+	const lines = () => meter.linesMesh ? meter.linesMesh.geometry.attributes.position.count : 0;
+	assert.ok(meter.labels.items.length === 0 && !meter.labels.mesh.visible, 'at the scale model: the lines, no labels (D2)');
+	const both = lines();
 	x.maxStorey = 0; meter.fit();
-	assert.equal(meter.labels.items.length, 1, 'the upper storey hidden: its label goes');
+	assert.ok(lines() > 0 && lines() < both, 'the upper storey hidden: its line goes');
 	assert.equal(meter.marks.length, 2, '(kept, only hidden)');
 	x.maxStorey = null; meter.fit();
-	assert.equal(meter.labels.items.length, 2, 'shown again');
+	assert.equal(lines(), both, 'shown again');
+	go('in'); frame();
+	assert.ok(meter.labels.items.length === 2 && meter.labels.mesh.visible, 'inside: each line with its label');
 	meter.clear();
 	x.tools.putBack();
 });
@@ -2714,7 +2718,8 @@ test('sticky tools, bare hands (build 215, C1 and C2): the pinch is the trigger 
 });
 
 test('the meter (build 247, C1): a lit 3.1 x 1.9 cm screen in a 3.4 x 2.2 cm bezel, within the flat of its top (C4\'s 6 cm overhung the back); after the first point a dashed line runs to the dot, gone with the second; labels 20 cm, 10 cm over their line', async () => {
-	const { x, frame, hands } = await setup();
+	const { x, frame, hands, go } = await setup();
+	go('in'); // (labels are inside's only: build 345's D2)
 	const meter = x.fan.meter, c = hands.right;
 	c.ray.position.set(0.2, 1.3, -0.35); c.grip.position.copy(c.ray.position);
 	frame();
@@ -2747,8 +2752,7 @@ test('the meter (build 247, C1): a lit 3.1 x 1.9 cm screen in a 3.4 x 2.2 cm bez
 	meter.labels.face(x, 1);
 	const pos = meter.labels.mesh.geometry.attributes.position.array, mid = meter.labels.items[0].at;
 	const ys = [1, 4, 7, 10].map((k) => pos[k]), bottom = Math.min(...ys), height = Math.max(...ys) - bottom;
-	// (At the scale model at 1:1 the label is some 4.6 m away, past where the 1.0° floor (LABEL_FLOOR_MODEL, fix round 326)
-	// lifts a 20 cm label: it is 20 cm times that lift, and its lift over the line grows with it.)
+	// (Its size as labelScale gives it where it stands: 20 cm at 1:1, times any lift its angular floor asks.)
 	const { labelScale } = await import('../js/laser-meter.js'), lift = labelScale(mid.clone().applyMatrix4(meter.labels.mesh.parent.matrixWorld).distanceTo(x.headWorld()), x.mode, 1);
 	assert.ok(Math.abs(height - 0.2 * lift) < 0.02 && bottom - mid.y > 0.08 * lift && bottom - mid.y < 0.12 * lift, `20 cm tall at 1:1, times the floor's lift ${lift.toFixed(2)} (${height.toFixed(3)}), 10 cm over the middle, likewise (${(bottom - mid.y).toFixed(3)})`);
 	x.tools.putBack();
@@ -2846,7 +2850,8 @@ test('a two-handed put-back: the fan hand rises to meet the armed tool, faster t
 // Build 247's A2 (the Tester's review of the probe): what a wall label's probe found is kept on its measurement, and one label
 // is probed a frame, so a frame never casts more than 5 rays, not even as a zoom redraws every label.
 test('wall labels: at most one label probed a frame (5 rays), a new one first; a redraw (a zoom) keeps what was found', async () => {
-	const { x } = await setup();
+	const { x, go } = await setup();
+	go('in'); // (labels are inside's only: build 345's D2)
 	const m = x.fan.meter, n = new THREE.Vector3(0, 0, 1);
 	for (let i = 0; i < 10; i++) m.addLine({ a: { x: i * 0.3, y: 1, z: 0 }, b: { x: i * 0.3 + 0.2, y: 1, z: 0 }, label: `${i} m` }, 0, n);
 	const own = THREE.Raycaster.prototype.intersectObjects;
@@ -3841,8 +3846,7 @@ test('a press held through a loss (S5, I14): the app reads it as let go until re
 	}
 });
 
-test('build 326\'s B4: a line measured inside, back at the scale model, has one label, the size of what it measures (1:1 at the model\'s scale, lifted only to the 0.8° floor), never the 2.0° card', async () => {
-	const { LABEL_FLOOR_MODEL } = await import('../js/laser-meter.js');
+test('build 326\'s B4, after build 345\'s D2: a line measured inside keeps one line and one label through visits; back at the scale model it shows as its line only, no label; inside again, its label', async () => {
 	const { x, frame, go, hands } = await setup();
 	const meter = x.fan.meter, c = hands.right;
 	go('in'); for (let i = 0; i < 30; i++) frame();
@@ -3855,13 +3859,10 @@ test('build 326\'s B4: a line measured inside, back at the scale model, has one 
 	for (let visit = 0; visit < 3; visit++) { go('back'); for (let i = 0; i < 30; i++) frame(); go('in'); for (let i = 0; i < 30; i++) frame(); }
 	go('back'); for (let i = 0; i < 30; i++) frame();
 	assert.equal(x.mode, 'dollhouse');
-	assert.ok(meter.marks.length === 1 && meter.labels.items.length === 1 && meter.labels.mesh.geometry.drawRange.count === 6, `after three visits: still one line, one label, one quad (${meter.marks.length}, ${meter.labels.items.length}, ${meter.labels.mesh.geometry.drawRange.count / 6})`);
-	const g = meter.labels.mesh.parent; g.updateMatrixWorld(true);
-	const p = meter.labels.mesh.geometry.attributes.position.array, V = THREE.Vector3;
-	const corner = (j) => new V(p[j * 3], p[j * 3 + 1], p[j * 3 + 2]).applyMatrix4(g.matrixWorld);
-	const h = corner(3).distanceTo(corner(0)), eye = x.camera.getWorldPosition(new V()), d = corner(0).lerp(corner(2), 0.5).distanceTo(eye);
-	const capDeg = THREE.MathUtils.radToDeg(Math.atan((h * 40 / 80 * 0.72) / d)); // (capitals: the font's cap ratio of 40 px in an 80 px slot)
-	assert.ok(capDeg < LABEL_FLOOR_MODEL + 0.2, `at the model its capitals stay near the 1.0° floor, never the 2.0° card (${capDeg.toFixed(2)}°, the card ${(h * 100).toFixed(1)} cm tall at ${d.toFixed(2)} m)`);
+	assert.ok(meter.marks.length === 1 && !!meter.linesMesh && meter.labels.items.length === 0 && !meter.labels.mesh.visible, `after three visits, at the scale model: its line, no label (${meter.marks.length}, ${meter.labels.items.length})`);
+	assert.ok(!x.present['measure-labels'].on, 'presence: labels are inside\'s only');
+	go('in'); for (let i = 0; i < 30; i++) frame();
+	assert.ok(meter.labels.items.length === 1 && meter.labels.mesh.visible && meter.labels.mesh.geometry.drawRange.count === 6, 'inside again: one label, one quad');
 });
 
 test('build 326\'s D5: the ghost from the take at 20%, 35% once the magnet arms, each over 0.2 s; gone at once when its tool is back', async () => {
@@ -4047,4 +4048,50 @@ test('build 345\'s E2: with the other hand\'s tip within reach, ← Back and Set
 	const anchor = w.anchorOf(R, new V());
 	assert.ok(w.pos.distanceTo(anchor) < 0.03, `back over the right hand (${(w.pos.distanceTo(anchor) * 100).toFixed(1)} cm off)`);
 	assert.ok(step < 0.1, `gliding there, never a snap (at most ${(step * 100).toFixed(1)} cm a frame)`);
+});
+
+test('build 345\'s D1: while any tool is held ← Back and Settings are gone (out over 0.2 s, inert from the first frame), B or Y with them; put back, they return over 0.2 s, live from half, and B held 1 s goes back', async () => {
+	const { x, frame, hands, press, go } = await setup();
+	const w = x.ui.wrist, L = hands.left, R = hands.right;
+	L.grip.visible = R.grip.visible = true;
+	R.grip.position.set(0.3, 1.1, -0.3); L.grip.position.set(-0.3, 1.1, -0.3);
+	go('in');
+	for (let i = 0; i < 60; i++) frame();
+	assert.ok(w.live && w.alpha === 1, 'inside, no tool: ← Back live');
+	x.tools.take(x.fan.meter, L); frame();
+	assert.ok(!w.live && !x.present.keys.live && w.group.visible, 'the take\'s first frame: inert, still fading');
+	for (let i = 0; i < 15; i++) frame();
+	assert.ok(!w.group.visible && w.alpha === 0, 'gone within 0.2 s');
+	press('right', 'b'); for (let i = 0; i < 144; i++) frame(); press('right', 'b', false); frame();
+	assert.ok(x.mode === 'walk' && !x.layerFx && !x.ui.backHold, 'B held 2 s with a tool held: nothing (no hold, no ← Back)');
+	x.tools.putBack(); frame();
+	let n = 0;
+	while (!w.live && n < 72) { frame(); n++; }
+	assert.ok(w.live && w.alpha >= 0.5 && w.alpha < 0.7, `back: live from half its 0.2 s fade (${(n / 72).toFixed(3)} s, alpha ${w.alpha.toFixed(2)})`);
+	for (let i = 0; i < 20; i++) frame();
+	press('right', 'b'); for (let i = 0; i < 80; i++) frame(); press('right', 'b', false); frame();
+	assert.ok(x.layerFx || x.mode === 'dollhouse', 'B held 1 s, no tool held: ← Back goes back');
+});
+
+test('build 345\'s D2, the meter\'s screen (the Designer\'s ruling, both places): the live distance inside ("—" at the model) until a first point, then the length from it as it would be measured, then the measured length held until the next first point; undo or putting it back clears it', async () => {
+	const { screenReading } = await import('../js/measure.js');
+	assert.equal(screenReading({ live: 2.3 }), 2.3, 'inside, nothing measured: the live distance to the dot');
+	assert.equal(screenReading({ live: 2.3, place: 'model' }), null, 'at the model, nothing measured: "—"');
+	assert.equal(screenReading({ pending: true, toPending: 1.2, held: 4, live: 2.3 }), 1.2, 'a first point: from it to the dot');
+	assert.equal(screenReading({ pending: true, toPending: null, held: 4 }), null, 'a first point, the dot off the model: "—"');
+	assert.equal(screenReading({ held: 4.2, live: 2.3, place: 'model' }), 4.2, 'measured: held, in both places');
+	const { x, frame, go, hands } = await setup();
+	const meter = x.fan.meter, c = hands.right;
+	go('in'); for (let i = 0; i < 10; i++) frame();
+	x.tools.take(meter, c); frame();
+	meter.hit = x.centerer.localToWorld(new THREE.Vector3(0.5, 1, 0.5)); meter.trigger(c, 'down');
+	assert.equal(meter.reading, null, 'the first point: nothing held');
+	meter.hit = x.centerer.localToWorld(new THREE.Vector3(2.2, 1, 0.5)); meter.trigger(c, 'down');
+	assert.ok(Math.abs(meter.reading - 1.7) < 1e-6, `the second point: 1.70 m held (${meter.reading})`);
+	go('back'); for (let i = 0; i < 10; i++) frame();
+	assert.ok(x.tools.held?.tool === meter && Math.abs(meter.reading - 1.7) < 1e-6, 'held through a move: still 1.70 m at the model');
+	meter.secondary(c, 'press');
+	assert.equal(meter.reading, null, 'undo: nothing measured');
+	meter.reading = 3; x.tools.putBack();
+	assert.equal(meter.reading, null, 'put back: cleared');
 });

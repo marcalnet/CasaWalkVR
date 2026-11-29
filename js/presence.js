@@ -68,7 +68,7 @@ export const PRESENCE = [
 	{ id: 'held', layer: 'yours', kind: 'live', fadeIn: 0.3, fadeOut: 0.15,
 		rule: (s) => !s.held ? 'none held' : !lit(s) ? 'hidden in a move' : s.heldGone ? 'its hand gone' : true },
 	{ id: 'keys', layer: 'place', kind: 'live', fadeIn: POP, pop: true, fadeOut: 0.2,
-		rule: (s) => offPlace(s) ?? (s.keysArriving ? 'arriving' : s.mainGone ? 'their hand gone' : s.away ? 'the switch' : true),
+		rule: (s) => offPlace(s) ?? (s.keysArriving ? 'arriving' : s.held ? 'a tool held (D1)' : s.mainGone ? 'their hand gone' : s.away ? 'the switch' : true),
 		inert: (s) => !lit(s) ? 'a move' : false },
 	{ id: 'card', layer: 'place', kind: 'live', fadeIn: 0, fadeOut: 0, rule: (s) => s.card ? true : 'closed', inert: (s) => s.flight ? 'in flight' : false },
 	{ id: 'close', layer: 'place', kind: 'live', fadeIn: 0, fadeOut: 0, rule: (s) => s.card ? true : 'closed', inert: (s) => s.flight ? 'in flight' : false },
@@ -84,6 +84,7 @@ export const PRESENCE = [
 	{ id: 'practice', layer: 'pause', kind: 'display', fadeIn: 0, fadeOut: 0.3, rule: (s) => s.pause ? true : 'no pause' }, // (the practice arc)
 	{ id: 'arrival', layer: 'place', kind: 'display', fadeIn: 0, fadeOut: 0.3, rule: (s) => offPlace(s) ?? (s.place === 'inside' && !s.pause ? true : 'not inside, or the pause') }, // (the room's name on arrival: the place's, seen through the reveal, js/arrival-title.js)
 	{ id: 'plate', layer: 'place', kind: 'display', fadeIn: 0, fadeOut: 0, rule: (s) => offPlace(s) ?? (s.place === 'model' ? true : 'not at the model') },
+	{ id: 'measure-labels', layer: 'place', kind: 'display', fadeIn: 0, fadeOut: 0, rule: (s) => offPlace(s) ?? (s.place === 'inside' ? true : 'not inside (D2: lines only at the model)') }, // (the measured lines' labels)
 	{ id: 'hint', layer: 'place', kind: 'display', fadeIn: 0.3, fadeOut: 0.3,
 		rule: (s) => !s.held || !s.heldUse || !s.heldBare ? 'no bare hand using a tool' : !lit(s) ? 'a move' : s.toolsArriving ? 'the tools arriving' : true },
 

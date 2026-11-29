@@ -78,6 +78,20 @@ export function defaultUnits(language = '') {
  * Metric: "87" cm under 1 m, "2.45" m to 10 m, "12.3" m beyond; imperial:
  * "12' 4½"" with "ft in". Nothing hit: "—" and no unit.
  */
+/**
+ * What the meter's screen reads, in metres, or null for "—" (build 345's D2, the Designer's ruling; the same in both places):
+ *   with a first point placed, the length from it to the dot as it would be measured (snapping included): toPending;
+ *   else the last measured length, held until the next first point (through dock and use, a teleport, a move): held;
+ *   else, nothing measured since the take: inside the live distance from the tool to the dot (live), at the scale model
+ *   null (the hand isn't in the home there, so that distance means nothing in the home's measure).
+ * (Dark in dock mode: the meter's own rule, before this.) Pure.
+ */
+export function screenReading({ pending = false, toPending = null, held = null, place = 'inside', live = null } = {}) {
+	if (pending) return toPending;
+	if (held !== null && held !== undefined) return held;
+	return place === 'model' ? null : live;
+}
+
 export function readingParts(m, units = 'cm') {
 	if (m == null || !Number.isFinite(m) || m < 0) return { value: '\u2014', unit: '' };
 	if (units === 'ftin') return { value: formatImperial(m), unit: 'ft in' };
