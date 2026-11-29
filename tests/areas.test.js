@@ -59,6 +59,8 @@ const CASES = [
 ];
 /** The group's place over a hand at bearing b: 15 cm above it (as the code's anchor). */
 const over = (a, side, [b, below, dist]) => { const w = at(a, side * b, below, dist); return { wrist: w, at: w.clone().add(V(0, 0.15, 0)) }; };
+/** A hand whose place over it (where the group would ride) is at bearing b, `below`, `dist`: what waiting reads. */
+const placeAt = (a, side, [b, below, dist]) => { const p = at(a, side * b, below, dist); return { wrist: p.clone().add(V(0, -0.15, 0)), at: p }; };
 
 test('one table of hands, both places, both sides: ride or wait, and a waiting group\'s inner edge on the centre\'s edge', () => {
 	for (const a of [0, rad(35), rad(-120)]) {
@@ -82,13 +84,19 @@ test('one table of hands, both places, both sides: ride or wait, and a waiting g
 
 test('where they wait: the keys at 54°, the hand\'s height and distance held to the bands, no hand: 25° below at 0.55 m or its last', () => {
 	const centre = centreOf(0, eyes, []);
-	const keys = restPlace({ side: -1, centre, eyes, hand: { ...over(0, -1, [0, 25, 0.55]), fresh: true }, inner: 0.035, band: AREAS.WAIT.keys });
+	const keys = restPlace({ side: -1, centre, eyes, hand: { ...placeAt(0, -1, [0, 25, 0.55]), fresh: true }, inner: 0.035, band: AREAS.WAIT.keys });
 	near(-deg(yawTo(eyes, keys.at)), 54, 0.2, '← Back\'s middle (presence.md §10.3: 54°)');
-	near(keys.at.distanceTo(eyes), 0.55, 1e-9, 'at the hand\'s distance');
-	const nearHand = restPlace({ side: 1, centre, eyes, hand: { ...over(0, 1, [10, 60, 0.3]), fresh: true }, inner: 0.17, band: AREAS.WAIT.tools });
+	near(keys.at.distanceTo(eyes), 0.55, 1e-9, 'at the distance of its place over the hand');
+	near(deg(keys.below), 25, 1e-9, '... and its height (the place over the hand, not the wrist: the Designer, 29 Nov)');
+	const nearHand = restPlace({ side: 1, centre, eyes, hand: { ...placeAt(0, 1, [10, 60, 0.3]), fresh: true }, inner: 0.17, band: AREAS.WAIT.tools });
 	near(nearHand.dist, 0.55, 1e-9, 'a hand at 0.3 m: the tools wait at 0.55 m'); near(deg(nearHand.below), 35, 1e-9, '60° below: held to 35°');
-	const high = restPlace({ side: -1, centre, eyes, hand: { ...over(0, -1, [10, 0, 0.9]), fresh: true }, inner: 0.035, band: AREAS.WAIT.keys });
+	const high = restPlace({ side: -1, centre, eyes, hand: { ...placeAt(0, -1, [10, 0, 0.9]), fresh: true }, inner: 0.035, band: AREAS.WAIT.keys });
 	near(high.dist, 0.6, 1e-9, '0.9 m away: the keys at 0.6 m'); near(deg(high.below), 10, 1e-9, 'level with the eyes: 10° below');
+	// Riding to waiting as the hand crosses the edge: a slide to the side, no drop (the place over the hand is read, both modes).
+	const h = { ...placeAt(0, -1, [62, 25, 0.55]), fresh: true }, rideWait = [restPlace({ side: -1, centre, eyes, hand: h, inner: 0.035, band: AREAS.WAIT.keys, was: 'ride' })];
+	rideWait.push(restPlace({ side: -1, centre, eyes, hand: { ...placeAt(0, -1, [52, 25, 0.55]), fresh: true }, inner: 0.035, band: AREAS.WAIT.keys, was: 'ride' }, { at: new THREE.Vector3() }));
+	assert.deepEqual(rideWait.map((r) => r.mode), ['ride', 'wait'], 'crossing in: ride, then wait');
+	near(rideWait[1].at.y, rideWait[0].at.y, 1e-9, '... at the same height');
 	const none = restPlace({ side: -1, centre, eyes, hand: null, inner: 0.035, band: AREAS.WAIT.keys });
 	near(deg(none.below), 25, 1e-9, 'no hand: 25° below'); near(none.dist, 0.55, 1e-9, '... at 0.55 m');
 	const last = restPlace({ side: -1, centre, eyes, hand: null, inner: 0.035, band: AREAS.WAIT.keys, last: { below: rad(15), dist: 0.52 } });

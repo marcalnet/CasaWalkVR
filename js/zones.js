@@ -305,7 +305,8 @@ export function covers(eye, at, r, key, keyR, was = false) {
 //   2. A group (the three tools with their tags; ← Back and Settings) rides
 //      over its hand if that leaves the whole group outside the centre, else
 //      it waits just outside the centre's edge on its own side, placed by its
-//      inner edge as seen, at its hand's height and distance held to bands.
+//      inner edge as seen, at its place over the hand's height and distance
+//      held to bands.
 //   3. Places add obstacles, never rules: a thing that must stay clear moves
 //      the centre's edge on its side to CLEAR beyond itself, CAP at most.
 //   4. Ahead: the direction to what the place is about (the plinth's middle),
@@ -367,7 +368,8 @@ export function spotAt(eyes, yaw, below, dist, out = new THREE.Vector3()) {
  *   inner    the group's reach towards the centre from its middle, as drawn at full size (m)
  *   band     { near, far }: AREAS.WAIT.tools or .keys
  *   was      'ride' | 'wait' | null: its answer last frame (the hysteresis)
- *   last     { below, dist }: the hand's last known height and distance (for no hand), or null
+ *   last     { below, dist }: its last known place over the hand, as height and distance (for no hand), or null
+ * Waiting, its height and distance are its place over the hand's (hand.at), held to BELOW_MIN-BELOW_MAX and the band.
  * Fills and returns res: { mode: 'ride' | 'wait', at (world), below, dist, inner (the inner edge's yaw) }.
  */
 export function restPlace({ side, centre, eyes, hand = null, inner, band, was = null, last = null }, res = { at: new THREE.Vector3() }) {
@@ -383,7 +385,7 @@ export function restPlace({ side, centre, eyes, hand = null, inner, band, was = 
 	}
 	let below, dist;
 	if (hand) {
-		const w = hand.wrist, flat = Math.hypot(w.x - eyes.x, w.z - eyes.z);
+		const w = hand.at, flat = Math.hypot(w.x - eyes.x, w.z - eyes.z); // (its place over the hand, not the wrist: riding or waiting, a group is 15 cm above its hand's level, so a change between them is a slide to the side only; the Designer, 29 Nov)
 		below = THREE.MathUtils.clamp(Math.atan2(eyes.y - w.y, flat), AREAS.BELOW_MIN, AREAS.BELOW_MAX);
 		dist = THREE.MathUtils.clamp(Math.hypot(w.x - eyes.x, w.y - eyes.y, w.z - eyes.z), band.near, band.far);
 	} else ({ below, dist } = last ?? AREAS.NO_HAND);
