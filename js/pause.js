@@ -85,7 +85,6 @@ export const PAUSE = {
 	OUTER: 0.1, // the outer floor ring's opacity: it lies where the demonstration lands (demoReach), so the demo lands on a ring you can see
 	DEMO_REACH: 2.5, // the demonstration lands this many times the eyes' height ahead, at least this far (m): above Skip as seen, for every height (the Designer, after D2)
 	PRACTICE_SHOWN: 0.3, // the practice arc shown this long before letting go jumps (as inside)
-	ARRIVAL: 1.5, // the room's name inside, with no tip left
 };
 
 /**
@@ -171,6 +170,11 @@ export class Pause {
 		this.fx = null; // the move between places in progress (was XRExperience.layerFx)
 		this.tipsOn = !isOff('tips'); // (?off=tips, js/dev.js; the tests switch the tips off, but for their own checks)
 		this.colour = 0x000000;
+		// The pause's content lives in its own containers, attached only during the pause (the presence design's P2): one in
+		// the rig (the tip, the floor rings, Skip) and one in the world (the practice arc, the demonstration hand). Detached,
+		// nothing of it can be drawn, hit, lifted over the dark or leak into the lit place.
+		this.layer = { rig: new THREE.Group(), world: new THREE.Group() };
+		this.layer.rig.name = 'pause-layer'; this.layer.world.name = 'pause-layer-world';
 		// The tip and the room's name over it, world-locked (in the rig).
 		this.group = new THREE.Group();
 		this.group.name = 'pause';
@@ -180,7 +184,7 @@ export class Pause {
 		for (const l of [this.tipLabel, this.nameLabel]) { l.mesh.renderOrder = 1004; l.mesh.material.depthTest = false; this.group.add(l.mesh); } // (over the practice arc and the looping hand: 1003)
 		// The floor rings: lines, one draw call (opacity per vertex).
 		this.floor = buildRings();
-		xr.rig.add(this.group, this.floor);
+		this.layer.rig.add(this.group, this.floor);
 		// The practice arc.
 		this.arcPts = [];
 		this.arc = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]),
@@ -188,19 +192,9 @@ export class Pause {
 		this.arc.renderOrder = 1003;
 		this.arc.frustumCulled = false;
 		this.arc.visible = false;
-		xr.scene.add(this.arc);
-		// The room's name inside with no tip left (the arrival title), and the first-target ring.
-		this.arrival = new Label({ height: 0.12 });
-		this.arrival.mesh.visible = false;
-		this.arrival.mesh.material.depthTest = false;
-		xr.rig.add(this.arrival.mesh);
-		this.target = new THREE.Mesh(new THREE.RingGeometry(0.44, 0.5, 48).rotateX(-Math.PI / 2),
-			new THREE.MeshBasicMaterial({ color: 0xe07a1f, transparent: true, opacity: 0.9, depthWrite: false, side: THREE.DoubleSide }));
-		this.target.name = 'first-target';
-		this.target.visible = false;
-		this.target.raycast = () => {};
-		xr.scene.add(this.target);
-		this.demo = new TipDemo(xr);
+		this.layer.world.add(this.arc);
+		// (The room's name on arrival inside is the place's, js/arrival-title.js; the first-target ring went: the user's Q4.)
+		this.demo = new TipDemo(xr, this.layer.world);
 		// Skip (D2): the pause's own key, at the gate as 'pause'; never in photos.
 		this.skipPad = new KeyPad(xr, 'pause-skip', PAUSE.SKIP.type, 'pause');
 		this.skipKey = this.skipPad.add('skip', ...PAUSE.SKIP.size);
@@ -211,11 +205,11 @@ export class Pause {
 		this.skipGroup.visible = false;
 		this.skipGroup.add(this.skipKey.group);
 		this.skipAlpha = 0;
-		xr.rig.add(this.skipGroup);
+		this.layer.rig.add(this.skipGroup);
 		this.lifted = new Map(); // (D3: the objects drawn over the dark, and what each mesh was)
 		this.liftedMats = new Map(); // (and each material they changed: what it was, and how many lifted meshes use it)
 		xr.hideFromPhotos('pause', this.group); xr.hideFromPhotos('pause-floor', this.floor); xr.hideFromPhotos('practice', this.arc);
-		xr.hideFromPhotos('arrival', this.arrival.mesh); xr.hideFromPhotos('target', this.target); xr.hideFromPhotos('skip', this.skipGroup); // (each with its presence id: js/presence.js)
+		xr.hideFromPhotos('skip', this.skipGroup); // (each with its presence id: js/presence.js)
 		this._v = new THREE.Vector3(); this._w = new THREE.Vector3();
 	}
 
@@ -238,7 +232,6 @@ export class Pause {
 	 */
 	note(event) {
 		this.record.tips.learnt.add(tipKey(event, this.kind()));
-		if (event === 'teleport') this.target.visible = false;
 		const p = this.fx?.pause;
 		if (p?.tip?.id === event && p.t >= PAUSE.LEARN_AFTER && !p.ending) this.endTip(true);
 	}
@@ -249,12 +242,27 @@ export class Pause {
 	/** Leaving VR: everything put away. */
 	stop() {
 		this.fx = null;
-		this.group.visible = this.floor.visible = this.arc.visible = this.target.visible = false;
+		this.group.visible = this.floor.visible = this.arc.visible = false;
 		this.hideSkip();
 		this.liftOverVeil(false);
-		this.arrival.mesh.visible = false;
 		this.demo.stop();
+		this.detach();
 	}
+
+	/** The pause's content into the scene (its start): the rig's part and the world's. */
+	attach() {
+		if (!this.layer.rig.parent) this.xr.rig.add(this.layer.rig);
+		if (!this.layer.world.parent) this.xr.scene.add(this.layer.world);
+	}
+
+	/** And out of it (its end): detached, nothing of it can be drawn, hit or lifted. */
+	detach() {
+		this.layer.rig.removeFromParent();
+		this.layer.world.removeFromParent();
+	}
+
+	/** Whether the pause's content is in the scene now (only during a pause: the presence design's I-leak a). */
+	get attached() { return !!this.layer.rig.parent || !!this.layer.world.parent; }
 
 	/**
 	 * Enter VR: the dark from the first frame, the tip if any, until the
@@ -278,6 +286,7 @@ export class Pause {
 		const xr = this.xr;
 		if (this.fx || !xr.session) return;
 		xr.ui.closeAll();
+		xr.arrival?.end(); // (the room's name on arrival goes with its place)
 		if (dir !== 'out' && xr.soundLevel !== 'off') xr.sound.play(dir === 'in' ? 'dive' : 'surface');
 		if (dir === 'in') this.note('walkin');
 		this.fx = { dir, go, t: 0, done: false };
@@ -288,12 +297,10 @@ export class Pause {
 		this.colour = dir === 'out' ? 0xffffff : VOID.color;
 	}
 
-	/** Once a frame: the move in progress (the modes wait meanwhile), the room's name, the first-target ring. */
+	/** Once a frame: the move in progress (the modes wait meanwhile). */
 	update(dt) {
 		if (this.fx) this.run(dt);
 		this.liftOverVeil(!!this.fx?.pause); // (D3: your hands, controllers and a held tool seen in the dark)
-		this.runArrival(dt);
-		this.runTarget(dt);
 	}
 
 	/**
@@ -437,6 +444,7 @@ export class Pause {
 	 */
 	startPause(transition) {
 		const f = this.fx;
+		this.attach(); // (the pause's content into the scene, for the pause only: P2)
 		f.pause = { transition, tip: null, kind: this.kind(), t: 0, since: null, count: 0, shown: 0, frames: [], waited: 0, ending: null, aim: null, away: 0, follow: null, waiting: false };
 		this.cover(1);
 		this.floor.visible = false;
@@ -588,9 +596,11 @@ export class Pause {
 		this.group.visible = this.floor.visible = this.arc.visible = false;
 		this.hideSkip();
 		this.demo.stop();
+		this.liftOverVeil(false);
+		this.detach(); // (the pause's content leaves the scene with it: P2)
 		// (A tip ends with the pause: none comes into the lit place, build 326's D1, the user's option 1; the move cards of build 247's C4 went.)
 		if (f.dir === 'enter') f.dir = 'in'; // (the same fade in as stepping inside)
-		else if (p.transition === 'in' && !p.tip) this.showArrival(this.xr.roomHere() || 'Inside'); // (no tip left: the room's name, 1.5 s)
+		else if (p.transition === 'in' && !p.tip) this.xr.arrival.show(this.xr.roomHere() || 'Inside'); // (no tip left: the room's name, 1.5 s: the place's, js/arrival-title.js)
 	}
 
 	/**
@@ -734,50 +744,6 @@ export class Pause {
 	/** Skip put away (the pause ends, or the session). */
 	hideSkip() { this.setSkipAlpha(0); this.skipFlash = false; for (const c of this.xr.input?.controllers ?? []) if (this.skipPad.hover[c.index]) this.skipPad.hover[c.index].k = null; }
 
-	// -----------------------------------------------------------------------
-	// Inside: the room's name, and the first-target ring
-	// -----------------------------------------------------------------------
-
-	/**
-	 * The arrival title inside (no tip left): the room's name, 1.5 m in front of
-	 * you for 1.5 s, just above eye level, then it fades. (The scale model's
-	 * went on 26 Nov 2026.)
-	 */
-	showArrival(text) {
-		const head = this.xr.camera.matrix, yaw = yawOf(head);
-		const p = this._v.setFromMatrixPosition(head);
-		this.arrival.set(text);
-		this.arrival.mesh.position.set(p.x - Math.sin(yaw) * 1.5, p.y + 0.05, p.z - Math.cos(yaw) * 1.5);
-		this.arrival.mesh.rotation.set(0, yaw, 0);
-		this.arrival.mesh.visible = true;
-		this.arrivalT = PAUSE.ARRIVAL;
-	}
-
-	runArrival(dt) {
-		if (!this.arrival.mesh.visible) return;
-		this.arrivalT -= dt;
-		this.arrival.mesh.material.opacity = Math.min(1, Math.max(0, this.arrivalT / 0.3));
-		if (this.arrivalT <= 0) this.arrival.mesh.visible = false;
-	}
-
-	/**
-	 * The first-target ring: the first time inside each session, an orange
-	 * ring on a spot ahead (the nearest hotspot 1.5-4 m ahead, else 2.5 m
-	 * ahead) until your first teleport. In place, no card.
-	 */
-	runTarget(dt) {
-		const xr = this.xr, t = this.target;
-		if (xr.mode !== 'walk') { t.visible = false; return; }
-		if (!this.record.target && !this.fx && this.tipsOn) {
-			this.record.target = true;
-			if (!this.record.tips.learnt.has(tipKey('teleport', 'hands')) && !this.record.tips.learnt.has(tipKey('teleport', 'controllers'))) {
-				t.position.copy(findTarget(xr));
-				t.visible = true;
-				this.targetT = 0;
-			}
-		}
-		if (t.visible) t.material.opacity = 0.55 + 0.35 * Math.sin((this.targetT += dt) * 4);
-	}
 }
 
 /**
@@ -817,21 +783,6 @@ function ringLines(rings, material = null) {
 	m.visible = false;
 	m.name = 'pause-floor';
 	return m;
-}
-
-/** The orange ring's spot: the nearest hotspot 1.5-4 m ahead, else a floor point 2.5 m ahead (else just ahead of you). */
-function findTarget(xr) {
-	const head = xr.headWorld(), { forward } = xr.viewAxes();
-	let best = null;
-	for (const s of xr.model?.hotspots ?? xr.modes.walk.spots?.() ?? []) {
-		const p = xr.centerer.localToWorld(new THREE.Vector3(s.x, s.y, s.z));
-		const d = Math.hypot(p.x - head.x, p.z - head.z);
-		const ahead = (p.x - head.x) * forward.x + (p.z - head.z) * forward.z;
-		if (d < 1.5 || d > 4 || ahead < d * 0.7) continue;
-		if (!best || Math.abs(d - 2.5) < Math.abs(best.d - 2.5)) best = { p, d };
-	}
-	const at = best?.p ?? xr.findFloor(head.clone().addScaledVector(forward, 2.5), 0.5) ?? head.clone().addScaledVector(forward, 2.5).setY(head.y - xr.lift);
-	return at.clone().setY(at.y + 0.015);
 }
 
 /** The heading of a camera matrix (radians about the vertical; 0 looks along -Z), as XRExperience's yawOfMatrix. */

@@ -68,6 +68,7 @@ import { Dollhouse, roundScaleUp } from './xr-dollhouse.js';
 import { Walk } from './xr-walk.js';
 import { ToolSystem } from './xr-tools.js';
 import { ToolHint } from './tool-hint.js';
+import { ArrivalTitle } from './arrival-title.js';
 import { HandSwitch } from './hand-switch.js';
 import { ToolFan } from './tool-fan.js';
 import { Tweens } from './tween.js';
@@ -168,6 +169,7 @@ export class XRExperience {
 		this.modes = { dollhouse: new Dollhouse(this), walk: new Walk(this) };
 		this.ui = new XRUI(this);
 		this.tools = new ToolSystem(this);
+		this.arrival = new ArrivalTitle(this); // the room's name on arrival inside (no tip left): the place's (P2)
 		this.toolHint = new ToolHint(this); // a bare hand's hint for the tool it holds, in use mode (build 326's D7: js/tool-hint.js)
 		this.fan = new ToolFan(this); // the tool fan over the left hand (milestone C)
 		this.handSwitch = new HandSwitch(this); // the slow main-hand switch at the scale model (build 247's B10)
@@ -186,7 +188,7 @@ export class XRExperience {
 	/** A move between places in progress (js/pause.js), or null: the modes wait meanwhile. */
 	get layerFx() { return this.pause?.fx ?? null; }
 	/** The room's name inside (js/pause.js). */
-	get arrival() { return this.pause.arrival; }
+	// (The room's name on arrival inside: this.arrival, js/arrival-title.js, the place's own since the presence design's P2.)
 
 	/** Objects never drawn in a photo (the interface); hiding one hides what it carries. */
 	/**
@@ -472,7 +474,7 @@ export class XRExperience {
 	 * was one more line here by hand: the audits' S5, C1, C2.)
 	 */
 	endingParts() {
-		return [this.depth, this.ui, this.pause, this.veil, ...this.handViews, this.readout, this.frameStats, this.devLog, this.recorder, this.reporter, this.rules, this.handSwitch, this.tools, this.toolHint, this.fan, this.tweens, this.haptics, this.sound, this.input];
+		return [this.depth, this.ui, this.pause, this.veil, ...this.handViews, this.readout, this.frameStats, this.devLog, this.recorder, this.reporter, this.rules, this.handSwitch, this.tools, this.toolHint, this.arrival, this.fan, this.tweens, this.haptics, this.sound, this.input];
 	}
 
 	/**
@@ -955,7 +957,8 @@ export class XRExperience {
 		}
 		this.claims = this.claimSnapshot(); // (what can claim a hand, read once this frame: js/hand-owner.js)
 		const moving = !!this.layerFx;
-		this.pause.update(dt); // a move between places (the modes wait), the room's name, the first-target ring
+		this.pause.update(dt); // a move between places (the modes wait)
+		this.arrival.update(dt); // (the room's name on arrival inside: the place's)
 		if (moving && this.mode === 'dollhouse') this.modes.dollhouse.dropStale(); // (the mode waits in a move: what a hand pointed at goes with that hand when it leaves, §12.1; the fuzz, 7(g))
 		if (moving && this.mode === 'dollhouse' && this.veil.opaque()) this.modes.dollhouse.catchUpDoors(); // (unseen under the veil: the doors in their place before it clears, never gliding into view)
 		if (!moving) this.modes[this.mode]?.update(dt);

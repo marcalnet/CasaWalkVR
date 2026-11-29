@@ -1049,12 +1049,12 @@ test('the pause: Walk in with a tip (the dark, the floor ring, the room\'s name,
 	assert.ok(shown >= PAUSE.TIP_IN + want - 0.05 && shown < PAUSE.TIP_IN + want + 0.2, `shown ${shown.toFixed(2)} s (fade in, then ${want.toFixed(1)} s)`);
 	for (let i = 0; i < 200 && P.fx; i++) frame();
 	assert.ok(!P.fx && x.veil.amount('layer') === 0 && !P.group.visible && !P.floor.visible, 'then the room fades in');
-	assert.ok(P.target.visible, 'the first time inside: the first-target ring ahead');
+	assert.ok(!x.scene.getObjectByName('first-target') && !P.attached, 'the first time inside: no first-target ring (the user\'s Q4), and the pause\'s content out of the scene (P2)');
 	x.menuAction('back');
 	for (let i = 0; i < 100 && !P.fx?.pause; i++) frame();
 	assert.equal(P.fx?.pause?.tip.id, 'grab', '← Back: the grab tip (unseen, unlearnt)');
 	for (let i = 0; i < 600 && P.fx; i++) frame();
-	assert.ok(!P.target.visible && x.mode === 'dollhouse', 'at the scale model: no target ring');
+	assert.ok(!P.attached && x.mode === 'dollhouse', 'at the scale model: the pause\'s content out of the scene');
 	x.menuAction('in');
 	for (let i = 0; i < 400 && !P.fx?.pause; i++) frame();
 	assert.equal(P.fx?.pause?.tip.id, 'turn', 'the next Walk in: the next tip');
@@ -3984,4 +3984,33 @@ test('strict presence, P1 (the scan of §4.7, 1): every interface root carries a
 	assert.ok(x.present.tools.seen && !x.present.tools.live && x.present.tools.why === 'under the card', 'presence: the tools under the card');
 	assert.ok(x.rules.liveToday('tools'), 'today: still live under the card (a finding for P3)');
 	assert.ok(x.present.card.live && x.present.close.live && x.rules.liveToday('card'), 'the card and Close: live, both ways');
+});
+
+test('strict presence, P2: the pause\'s content (the tip, the floor rings, the practice arc, Skip, the demonstration hand) is in the scene exactly while a pause runs, never outside it (I-leak a); the room\'s name on arrival is the place\'s, and goes with its place', async () => {
+	const { x, frame, hands } = await setup();
+	const P = x.pause;
+	P.tipsOn = true;
+	hands.left.grip.visible = hands.right.grip.visible = true;
+	for (const o of [P.group, P.floor, P.arc, P.skipGroup, P.demo.group]) {
+		let a = o; while (a && a !== P.layer.rig && a !== P.layer.world) a = a.parent;
+		assert.ok(a, `${o.name}: inside the pause's containers`);
+	}
+	const inScene = (o) => { for (let a = o; a; a = a.parent) if (a === x.scene) return true; return false; };
+	let paused = 0, bad = [];
+	const watch = (n) => { for (let i = 0; i < n; i++) { frame(); const p = !!P.fx?.pause, at = inScene(P.layer.rig) && inScene(P.layer.world); if (p) paused++; if (p !== at) bad.push(`${i}: pause ${p}, attached ${at}`); } };
+	watch(20);
+	x.menuAction('in'); watch(1200);
+	assert.ok(paused > 72, `a pause ran (${paused} frames)`);
+	assert.deepEqual(bad.slice(0, 5), [], 'attached exactly in the pause');
+	assert.ok(!P.attached && x.mode === 'walk' && !P.fx, 'inside, the pause over: detached');
+	// The arrival title: with no tip left, the room's name inside (the place's), gone at the next move.
+	P.tipsOn = false;
+	x.menuAction('back'); for (let i = 0; i < 600 && P.fx; i++) frame();
+	x.menuAction('in'); for (let i = 0; i < 600 && P.fx; i++) frame();
+	assert.ok(x.arrival.mesh.visible && x.arrival.text && x.mode === 'walk', `inside, no tip: the room's name (${x.arrival.text})`);
+	assert.ok(!inScene(P.layer.rig), '(drawn by the place, the pause\'s content out of the scene)');
+	x.menuAction('back'); frame();
+	assert.ok(!x.arrival.mesh.visible, 'a move: it goes with its place');
+	for (let i = 0; i < 600 && P.fx; i++) frame();
+	assert.ok(!P.attached, 'back at the model: detached');
 });

@@ -735,7 +735,8 @@ Every drawn root of the interface carries its element's id (`XRExperience.hideFr
 | I-drawn | What the scene really shows equals what presence says, both ways: nothing drawn that presence says is unseen (a leak); nothing live per presence and not drawn (a hidden live key). Allowed to differ for 0.35 s (a fade's own timing) |
 | I-honest | Feedback (the room aim's marker, the model's hold feedback, the teleport arc, the meter's beam, the camera's frame, the marker's dot) is drawn only while its owner is live |
 | I-sync | Today's code and presence agree on live, to 0.05 s |
-| I-cancel, I-leak, I-arrive, I-hold | With P2–P5 (the pause's own group, the live targets, the shortcuts through their owners, R1's cancel) |
+| I-leak (a) | The pause's content (the tip, the floor rings, the practice arc, Skip, the demonstration hand) is in the scene exactly while a pause runs: two containers (`js/pause.js` `layer`, one in the rig, one in the world), attached when it starts and detached when it ends. Detached, nothing of it can be drawn, hit, lifted over the dark or leak into the lit place (P2) |
+| I-cancel, I-leak (b–d), I-arrive, I-hold | With P3–P5 (the live targets, the shortcuts through their owners, R1's cancel) |
 
 ### 19.2 The steps
 
@@ -749,4 +750,4 @@ Every drawn root of the interface carries its element's id (`XRExperience.hideFr
 | P6 | The main hand's keys wait at the centre's edge with their hand gone | Yes |
 | P7 | The scale plate nearer the middle, the waiting tools above it, its fade at the main-hand switch | Yes |
 
-**What P1's watch found in its first runs** (to fix in P3–P5): the main hand's keys stay drawn, frozen, through Walk in's zoom (presence: going with the move); the resting tools still take a touch under the open card (presence: seen and inert, §1.2's "under the card").
+**What P1's watch found in its first runs** (to fix in P3–P5): the main hand's keys stay drawn, frozen, through Walk in's zoom (presence: going with the move); the resting tools still take a touch under the open card (presence: seen and inert, §1.2's "under the card"). P2 removed the first-target ring (the user's Q4) and gave the room's name on arrival to the place (`js/arrival-title.js`).

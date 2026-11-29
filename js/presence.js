@@ -11,7 +11,8 @@
 //   on    the element's rule says it is present this frame
 //   p     how far it is drawn, 0..1, moving towards `on` at its fade rates
 //   seen  p > 0, and its layer not covered (the place layer is covered while a move's veil is fully opaque)
-//   live  on, not inert (under the open card, in flight, a move), past its live line, and seen. Going out it is inert from
+//   live  on, not inert (under the open card, in flight, a move), past its live line, seen, and not under Meta's menu
+//         (there everything is inert: what is fixed in the room stays drawn behind it). Going out it is inert from
 //         the first frame its rule turns off, even while it still fades (the user's decision, 29 Nov)
 //   why   the reason in words, for the dev overlay (static strings: nothing allocated per frame)
 //
@@ -81,8 +82,7 @@ export const PRESENCE = [
 	{ id: 'pause', layer: 'pause', kind: 'display', fadeIn: 0.3, fadeOut: 0.3, rule: (s) => s.pause ? true : 'no pause' }, // (the tip, the place's name, the demo hand)
 	{ id: 'pause-floor', layer: 'pause', kind: 'display', fadeIn: 0.3, fadeOut: 0.3, rule: (s) => s.pause ? true : 'no pause' }, // (the floor rings)
 	{ id: 'practice', layer: 'pause', kind: 'display', fadeIn: 0, fadeOut: 0.3, rule: (s) => s.pause ? true : 'no pause' }, // (the practice arc)
-	{ id: 'target', layer: 'place', kind: 'display', fadeIn: 0, fadeOut: 0, rule: () => 'removed (Q4)' }, // (the first-target ring: teaching in the lit place, F6; goes in P2)
-	{ id: 'arrival', layer: 'place', kind: 'display', fadeIn: 0, fadeOut: 0.3, rule: (s) => s.place === 'inside' && lit(s) ? true : 'not inside, lit' }, // (the room's name on arrival)
+	{ id: 'arrival', layer: 'place', kind: 'display', fadeIn: 0, fadeOut: 0.3, rule: (s) => offPlace(s) ?? (s.place === 'inside' && !s.pause ? true : 'not inside, or the pause') }, // (the room's name on arrival: the place's, seen through the reveal, js/arrival-title.js)
 	{ id: 'plate', layer: 'place', kind: 'display', fadeIn: 0, fadeOut: 0, rule: (s) => offPlace(s) ?? (s.place === 'model' ? true : 'not at the model') },
 	{ id: 'hint', layer: 'place', kind: 'display', fadeIn: 0.3, fadeOut: 0.3,
 		rule: (s) => !s.held || !s.heldUse || !s.heldBare ? 'no bare hand using a tool' : !lit(s) ? 'a move' : s.toolsArriving ? 'the tools arriving' : true },
@@ -143,7 +143,7 @@ export function stepPresence(st, s, dt) {
 		}
 		r.on = on;
 		r.seen = r.p > 0 && !(e.layer === 'place' && s.veilFull) && !(s.covered && (e.layer === 'yours' || e.id === 'tools' || e.id === 'keys'));
-		r.live = (e.kind === 'live' || e.kind === 'surface') && on && !inert && r.seen && (e.pop ? ease.spring(r.p) >= POP_LINE : r.p >= LIVE_LINE);
+		r.live = (e.kind === 'live' || e.kind === 'surface') && on && !inert && r.seen && !s.covered && (e.pop ? ease.spring(r.p) >= POP_LINE : r.p >= LIVE_LINE);
 		r.why = !on ? rule : inert ? inert : r.live || e.kind === 'display' || e.kind === 'feedback' ? 'present' : 'appearing';
 	}
 	return st;

@@ -7,7 +7,6 @@
 // remembered: js/settings.js, scope 'remembered'.)
 //
 //   tips     the pause's tips seen and learnt (keys 'id:kind': js/pause.js)
-//   target   the first-target ring was shown inside
 //   toolsUsed  the tools used once this session (a bare hand's hint goes quiet: js/tool-hint.js)
 //   cycle    ?tips: the next tip in turn
 //   tabs     the tab each place's board last showed (the first opening at
@@ -20,7 +19,6 @@ export class SessionStore {
 	/** A fresh session: Enter VR. */
 	start() {
 		this.tips = { seen: new Set(), learnt: new Set() };
-		this.target = false;
 		this.toolsUsed = new Set();
 		this.cycle = 0;
 		this.tabs = {};

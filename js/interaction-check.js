@@ -55,7 +55,7 @@ export class InteractionCheck {
 		this.was = new Set(); // (the invariants broken last frame: a breach is noted once, when it begins)
 		this._p = new THREE.Vector3(); this._q = new THREE.Vector3(); this._pw = new THREE.Vector3();
 		this.card = null; // (the open card's place last frame, and the stage's)
-		this.presence = { counts: {}, lines: [], timers: {}, was: {}, acted: 0 }; // (strict presence's watch, P1: episodes by check and id, the lines, each id's timers, today's state at the last frame's end)
+		this.presence = { counts: {}, lines: [], timers: {}, was: {}, vis: {}, acted: 0 }; // (strict presence's watch, P1: episodes by check and id, the lines, each id's timers, today's state at the last frame's end)
 		this.labels = labels ? xr.input.controllers.map(() => { const l = new Label({ height: CHECK.LABEL_H }); l.mesh.name = 'rules-label'; xr.scene.add(l.mesh); return l; }) : [];
 		if (this.labels.length) xr.hideFromPhotos('dev', ...this.labels.map((l) => l.mesh));
 	}
@@ -226,6 +226,8 @@ export class InteractionCheck {
 			const now = was[e.id] ??= { drawn: false, live: null };
 			now.drawn = this.drawnNow(e.id); now.live = this.liveToday(e.id);
 		}
+		// I-leak (a), P2: the pause's content is in the scene exactly while a pause runs (js/pause.js attach, detach).
+		this.episode(this.presence.timers['pause-layer'] ??= [0, 0], !!xr.pause?.attached !== !!xr.layerFx?.pause, dt, 0, 'I-leak', 'pause', xr.pause?.attached ? 'its content in the scene outside the pause' : 'the pause without its content');
 	}
 
 	/**
@@ -245,8 +247,9 @@ export class InteractionCheck {
 	 */
 	acted(id, kind) {
 		this.presence.acted++;
-		const r = this.xr.present?.[id];
-		if (r && !r.live) this.presenceFinding('I-vis', id, `${kind} while not live (${r.why})`);
+		const r = this.xr.present?.[id], frame = this.xr.frameNo, key = `${id} ${kind}`, last = this.presence.vis[key];
+		this.presence.vis[key] = frame; // (an action reported every frame, as B or Y held: one finding per run of frames, the Tester's review)
+		if (r && !r.live && last !== frame - 1) this.presenceFinding('I-vis', id, `${kind} while not live (${r.why})`);
 	}
 
 	/** A presence disagreement: counted by check and id, its line kept, and on the log card with ?log or ?rules. */
@@ -422,5 +425,5 @@ export class InteractionCheck {
 	keep(line) { this.log.push(line); if (this.log.length > CHECK.LOG) this.log.shift(); }
 
 	/** The session ends (js/xr.js handleEnd): the hands forgotten, the session's log with them (what was broken stays, for the page and the tests). */
-	end() { this.presence.timers = {}; this.presence.was = {}; this.log = []; this.hands = []; this.changes = []; this.was = new Set(); this.card = null; this.cover = null; this._doubled = null; this.t = 0; for (const l of this.labels) l.set(''); }
+	end() { this.presence.timers = {}; this.presence.was = {}; this.presence.vis = {}; this.log = []; this.hands = []; this.changes = []; this.was = new Set(); this.card = null; this.cover = null; this._doubled = null; this.t = 0; for (const l of this.labels) l.set(''); }
 }

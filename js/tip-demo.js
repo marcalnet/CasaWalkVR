@@ -60,7 +60,7 @@ const BLUE = new THREE.Color(0x4d8dff), ORANGE = new THREE.Color(COLOURS.primary
 
 export class TipDemo {
 	/** xr: the XRExperience. */
-	constructor(xr) {
+	constructor(xr, parent = null) {
 		this.xr = xr;
 		this.group = new THREE.Group();
 		this.group.name = 'tip-demo';
@@ -90,7 +90,7 @@ export class TipDemo {
 		this.disc.name = 'tip-demo-disc';
 		this.group.add(this.ring, this.ripple, this.door, this.arcLine, this.disc);
 		for (const o of [this.ring, this.ripple, this.door, this.arcLine, this.disc]) { o.raycast = () => {}; o.renderOrder = DEMO.ORDER; }
-		xr.scene.add(this.group);
+		(parent ?? xr.scene).add(this.group); // (the pause's world container: only in the scene during the pause, js/pause.js)
 		xr.hideFromPhotos('pause', this.group);
 		this._a = new THREE.Vector3(); this._b = new THREE.Vector3(); this._c = new THREE.Vector3();
 	}

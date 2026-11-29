@@ -96,6 +96,9 @@ test('presence: under the open card the tools are seen and inert; a held tool, t
 	assert.ok(st.held.live && st.card.live && st.close.live, 'held, card, Close: live');
 	assert.ok(!st.doors.live && st.doors.seen, 'the doors going (their 0.15 s fade), inert from the first frame (F14)');
 	assert.ok(!st.model.live && !st['room-aim'].on, 'no "stand here" marker under the card (F9)');
+	s.covered = true; run(st, s);
+	assert.ok(!st.card.live && !st.close.live && !st.held.live && !st.model.live && st.card.seen, 'under Meta\'s menu: nothing live, the card still drawn behind it (M; the Tester\'s review)');
+	s.covered = false; run(st, s);
 	s.flight = true; run(st, s);
 	assert.ok(st.card.seen && !st.card.live && !st.close.live && st.card.why === 'in flight', 'the switch\'s flight: the card and Close in flight, inert');
 });

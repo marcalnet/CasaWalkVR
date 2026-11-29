@@ -370,7 +370,7 @@ const leftovers = () => page.evaluate(() => {
 	want('session', x.session === null && x.mode === null);
 	want('grab/tele/fade/drag', !x.modes.dollhouse.grab && !x.modes.walk.tele && !x.modes.walk.fade && !x.pendingRecentre);
 	want('menu', x.menu === null && Object.values(x.menus).every((p) => !p.mesh.visible && !p.open));
-	want('layers', !x.layerFx && !(x.veil.amount('layer') > 0) && !x.pause.arrival.mesh.visible);
+	want('layers', !x.layerFx && !(x.veil.amount('layer') > 0) && !x.arrival.mesh.visible);
 	want('hands note', !x.ui.handsNote.mesh.visible);
 	want('photo', !x.photoPending && !x.ui.photoFx && !x.veil.mesh.visible && !x.fan.camera.prints.length);
 	want('arc', !x.modes.walk.arc.dots.visible && !x.modes.walk.arc.ring.visible);
@@ -1536,7 +1536,7 @@ check('trigger on model enters 1:1 (through the dive)', s.mode === 'walk' && s.a
 const tunnel = await page.evaluate(() => { const x = window.__casawalk.xr; delete x.pause.runTunnel; return window.__tunnelSeen; });
 check('walking in: the tunnel zoom, subtle (x1.4, dimmed to half at most, black from 1.25 s; build 120, M2)', tunnel.shown && Math.abs(tunnel.scale - 1.4) < 0.01 && tunnel.dim > 0.45 && tunnel.dim <= 0.5 && tunnel.black >= 1.24 && tunnel.black <= 1.36, JSON.stringify(tunnel)); // (seen on the first frame past 1.25 s: headless frames can be 0.1 s apart)
 {
-	const arr = await page.evaluate(() => { const x = window.__casawalk.xr; return { shown: x.pause.arrival.mesh.visible, text: x.pause.arrival.text, curtain: x.veil.amount('layer') > 0 }; });
+	const arr = await page.evaluate(() => { const x = window.__casawalk.xr; return { shown: x.arrival.mesh.visible, text: x.arrival.text, curtain: x.veil.amount('layer') > 0 }; });
 	check('arriving inside: the room\'s name floats in front of you, the view uncovered', arr.shown && arr.text.length > 0 && !arr.curtain, JSON.stringify(arr));
 	await settled(); // (then the tools arrive, D11)
 }
@@ -2189,8 +2189,8 @@ check('back from walking: eyes at 1.89 m again, gallery shown, lasers on', Math.
 	await aim('right', [0.12, 1.3, -0.15], sk.rig); await frames(20); // (the laser resting on Skip: its 0.15 s)
 	await page.evaluate(() => window.__pulse('right'));
 	await settled(); await frames(4);
-	const after = await page.evaluate(() => { const x = window.__casawalk.xr; return { fx: !!x.layerFx, dark: x.veil.amount('layer'), learnt: x.pause.record.tips.learnt.has('teleport:controllers'), seen: x.pause.record.tips.seen.has('teleport:controllers'), target: x.pause.target.visible }; });
-	check('the laser and trigger on Skip skip it (seen, not learnt); the room fades in, the first-target ring ahead (build 326, D2)', !after.fx && after.dark === 0 && !after.learnt && after.seen && after.target, JSON.stringify(after));
+	const after = await page.evaluate(() => { const x = window.__casawalk.xr; return { fx: !!x.layerFx, dark: x.veil.amount('layer'), learnt: x.pause.record.tips.learnt.has('teleport:controllers'), seen: x.pause.record.tips.seen.has('teleport:controllers'), attached: x.pause.attached, ring: !!x.scene.getObjectByName('first-target') }; });
+	check('the laser and trigger on Skip skip it (seen, not learnt); the room fades in, the pause\'s content out of the scene, and no first-target ring (build 326, D2; the presence design\'s P2, Q4)', !after.fx && after.dark === 0 && !after.learnt && after.seen && !after.attached && !after.ring, JSON.stringify(after));
 	// Build 326's D1 (the user's option 1): the tip not done is over with its pause: nothing of it comes into the lit room (no card,
 	// no demonstration hand, no arc), and there is no Skip key over the main hand.
 	await frames(6);
