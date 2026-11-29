@@ -8,7 +8,7 @@
 //   controller: who owns each of its buttons this frame (the per-frame claims:
 //   "ui", "tool", "fan"..., "—" for no one). Over the main hand, a second
 //   line: its keys (js/wrist-menu.js): over the hand or waiting at the edge,
-//   making room and why, held by a tip within reach (the architecture
+//   held by a tip within reach (the architecture
 //   re-score's debugging aids, 27 Nov 2026).
 // Never shown to users: nothing in the menus or settings turns it on.
 
@@ -52,8 +52,7 @@ export function controllerReadoutText(xr, c) {
 /** The main hand's keys (js/wrist-menu.js), for the line over that hand. */
 export function keysReadoutText(keys) {
 	if (!keys.group.visible) return '';
-	const why = keys.yielded ? 'a live key behind' : null; // (yielded: what they really do, ?off=keysyield included)
-	return `keys · ${keys.mode === 'edge' ? 'waiting at the edge' : 'over the hand'}${keys.settled ? '' : ', gliding'} · ${why ? `making room: ${why}` : 'full size'}${keys.reach ? ' · held: a tip within reach' : ''}`;
+	return `keys · ${keys.mode === 'edge' ? 'waiting at the edge' : 'over the hand'}${keys.settled ? '' : ', gliding'}${keys.reach ? ' · held: a tip within reach' : ''}`; // (they never make room: K2, presence.md §9.3)
 }
 
 export class HandReadout {

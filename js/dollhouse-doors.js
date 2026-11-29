@@ -290,39 +290,29 @@ export const doorsPart = {
 	},
 
 	/**
-	 * The doors' and levels' edges (world): the centre covers them, up to ZONES.KEYS_MAX (js/zones.js scaleCentre).
-	 * walkIn: Walk in →'s only (the main hand's side counts no more: build 326's B9 addendum). Reused lists, each frame.
+	 * What the scale model hands the one areas model as obstacles (presence.md §10.5; P9): Walk in →'s edges, the levels stack's
+	 * and its title's corners while shown, the scale plate's corners, as world points. The model and its plinth are not
+	 * obstacles (§10.5). A reused list, each frame.
 	 */
-	keyPoints({ walkIn = false } = {}) {
-		const l = walkIn ? (this._walkPts ??= { out: [], pool: [] }) : (this._keyPts ??= { out: [], pool: [] });
+	obstaclePoints() {
+		const l = this._obst ??= { out: [], pool: [] };
 		l.out.length = 0;
-		for (const k of this.doors.list) {
-			if (!k.group.visible || (walkIn && k.slot !== 'in')) continue;
-			for (const sx of [-1, 1]) l.out.push(k.group.localToWorld((l.pool[l.out.length] ??= new THREE.Vector3()).set(sx * k.w / 2, 0, 0)));
-		}
-		return l.out;
-	},
-
-	/**
-	 * The levels stack's and its title's corners (world), while the stack is shown: the main hand's keys waiting at the
-	 * edge stay above it (js/zones.js aboveStack; build 326's B9 addendum). Empty without a stack. A reused list.
-	 */
-	stackPoints() {
-		const l = this._stackPts ??= { out: [], pool: [] };
-		l.out.length = 0;
-		let o = this.doorGroup;
-		while (o) { if (!o.visible) return l.out; o = o.parent; }
 		const at = (obj, x, y) => l.out.push(obj.localToWorld((l.pool[l.out.length] ??= new THREE.Vector3()).set(x, y, 0)));
-		for (let i = 0; i < this.levelCount; i++) {
-			const k = this.doors.keys.get(`level${i}`);
-			if (!k?.group.visible) continue;
-			for (const sx of [-1, 1]) for (const sy of [-1, 1]) at(k.group, sx * k.w / 2, sy * k.h / 2);
+		const drawn = (o) => { if (!o?.parent) return false; for (; o; o = o.parent) if (!o.visible) return false; return true; };
+		for (const k of this.doors.list) if (k.group.visible && k.slot === 'in') for (const sx of [-1, 1]) at(k.group, sx * k.w / 2, 0);
+		if (drawn(this.doorGroup)) {
+			let any = false;
+			for (let i = 0; i < this.levelCount; i++) {
+				const k = this.doors.keys.get(`level${i}`);
+				if (!k?.group.visible) continue;
+				any = true;
+				for (const sx of [-1, 1]) for (const sy of [-1, 1]) at(k.group, sx * k.w / 2, sy * k.h / 2);
+			}
+			const t = this.levelTitle.mesh, g = t.geometry.parameters;
+			if (any && t.visible) for (const sx of [-1, 1]) for (const sy of [-1, 1]) at(t, sx * g.width / 2, sy * g.height / 2);
 		}
-		const t = this.levelTitle.mesh;
-		if (l.out.length && t.visible) {
-			const g = t.geometry.parameters;
-			for (const sx of [-1, 1]) for (const sy of [-1, 1]) at(t, sx * g.width / 2, sy * g.height / 2);
-		}
+		const plate = this.xr.plate?.mesh;
+		if (drawn(plate)) { const g = plate.geometry.parameters; for (const sx of [-1, 1]) for (const sy of [-1, 1]) at(plate, sx * g.width / 2, sy * g.height / 2); }
 		return l.out;
 	},
 };

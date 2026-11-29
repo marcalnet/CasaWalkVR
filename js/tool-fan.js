@@ -48,7 +48,7 @@ import { StreetCamera } from './street-camera.js';
 import { ease } from './tween.js';
 import { Label, LABEL_H } from './panel.js';
 import { RAMP, pxFor } from './type-ramp.js';
-import { TOOLS, TOOLS_ARRIVE, TOOLS_POP, edgeSpot, keepFromEyes, dampTowards, covers } from './zones.js'; // (SIGHT: the hysteresis and the 0.4 s clear; covers: a round thing over a key, as seen)
+import { TOOLS, TOOLS_ARRIVE, TOOLS_POP, AREAS, restPlace, drawnReach, keepFromEyes, dampTowards, covers } from './zones.js'; // (covers: a round thing over a key, as seen: I18's check)
 import { HOLD, magnetStep, toolPose, Stillness } from './hold.js';
 import { DEV } from './dev.js';
 import { TOOL_OUTLINE } from './theme.js';
@@ -79,8 +79,6 @@ const REACH = 0.05; // a controller's tip this close to a tool touches it
 const REACH_HAND = 0.07; // a bare fingertip: tracking is looser, and the tools are small (the marker is 9 cm)
 const PALM_REACH = 0.09; // a closing bare hand: its palm this close to a tool still takes it (the fingers curl away from the tool as the hand closes)
 const MEMORY = 0.6; // seconds a touched tool stays the one a closing hand takes
-const OUT = 0; // the fan's middle (the camera, build 247's B4) sits straight over the fan hand (build 215's B1; before, 8 cm outward put the tool on the inner side over the hand, out of the other hand's easy reach)
-const KEYS_CLEAR = 0.1; // no tool nearer the main hand's keys than this (m): the fan moves outward (build 215's B1: never over the orb, now its keys, C8)
 const FRONT = 0.005; // a tool held by a controller: its back this far in front of the laser's start (the controller's front face)
 const OUTLINE_W = 0.0025; // the empty place's outline: 2.5 mm (TOOL_OUTLINE, 40%)
 const FADE = 0.2; // seconds: the fan appears and goes (tracking found or lost)
@@ -105,7 +103,6 @@ export class ToolFan {
 		this.fanBusy = false;
 		this.target = null; // the slot a closing bare hand would take: the touched one, one touched a moment ago, or the one at the palm
 		this.mem = null; // { slot, t }: the last slot a bare fingertip touched
-		this._outward = new THREE.Vector3(); // across the view, away from the middle, on the fan hand's side
 		const make = (name, tool) => {
 			const object = tool.object, slot = { name, object, home: new THREE.Group(), pose: new THREE.Group(), held: false };
 			slot.pose.rotation.y = VIEW[name] ?? 0; // (the pose is the group's, so the tool's own rotation stays free)
@@ -190,18 +187,10 @@ export class ToolFan {
 		if (fan && xr.session && xr.headLive) { // (not before the session's own head: js/xr.js takeHead)
 			this.lost = 0;
 			input.wristOf(fan).getWorldPosition(wrist);
-			// Home: above the fan hand and to its outer side (across the view).
-			const outward = this._outward;
-			outward.copy(xr.viewAxes().right).multiplyScalar(xr.toolFan === 'right' ? 1 : -1);
-			anchor.copy(wrist).addScaledVector(outward, OUT);
+			// Home: straight above the fan hand, the camera (the fan's middle) over it (build 247's B4). The keys wait on the other
+			// side, over 100° away (presence.md §10), so nothing shifts the fan clear of them any more.
+			anchor.copy(wrist);
 			anchor.y += ABOVE;
-			const pre = (this._pre ??= new THREE.Vector3()).copy(anchor);
-			this.clearOfKeys(anchor, outward);
-			// (Clear of the main hand's keys: that shift changes at once when they hide or show again, as the card closes; over a
-			// bare hand a change past TOOLS.JUMP glides as a jump does, S12 and I21.)
-			const shift = (this._shift ??= new THREE.Vector3()).subVectors(anchor, pre);
-			this.shiftJumped = !!this._shiftLast && shift.distanceTo(this._shiftLast) > TOOLS.JUMP;
-			(this._shiftLast ??= new THREE.Vector3()).copy(shift);
 			this.aim(fan, take, anchor, wrist, head, dt);
 			if (this.flight) this.fly(this.flight);
 		} else this.lost = (this.lost ?? 0) + dt;
@@ -458,8 +447,8 @@ export class ToolFan {
 	}
 
 	/**
-	 * Where the tools go this frame (js/zones.js): home over the fan hand while
-	 * it is in its own area, else waiting at the edge of the centre; the glide
+	 * Where the tools go this frame (js/zones.js restPlace, presence.md §10): home over the fan hand while that leaves the
+	 * whole fan outside the centre, else waiting at the centre's edge, the fan's inner edge on it; the glide
 	 * between on the critically damped spring; within reach of the other hand,
 	 * only the fan hand moves them (no glide starts, waiting they stay put):
 	 * the reach lock, which holds only while that hand isn't busy elsewhere
@@ -468,16 +457,22 @@ export class ToolFan {
 	 * holding a tool still holds the lock: it is bringing it back or swapping.
 	 */
 	aim(fan, take, anchor, wrist, head, dt) {
-		const xr = this.xr, areas = xr.areas, side = xr.toolFan === 'right' ? -1 : 1; // (+1: the fan's area is the left)
-		const area = areas?.hands[xr.input.controllers.indexOf(fan)] ?? null;
-		const own = side > 0 ? 'left' : 'right';
+		const xr = this.xr, areas = xr.areas, side = xr.toolFan === 'right' ? -1 : 1; // (+1: the fan's side is the left)
 		// Within reach: the other hand's tip near the nearest tool (hysteresis).
 		let near = Infinity;
 		if (take?.touch.tracked) for (const s of this.slots) if (!s.held) near = Math.min(near, s.home.getWorldPosition(this._rp ??= new THREE.Vector3()).distanceTo(take.touch.tip));
 		this.reach = near < (this.reach ? TOOLS.REACH_CLEAR : TOOLS.REACH);
-		this.lock = this.reach && this.mainFree(take); // (the reach lock: I5's one exception)
-		const home = !areas?.centre || area === null || area === own;
-		if (!this.lock) this.mode = home ? 'home' : 'edge';
+		this.lock = this.reach && this.mainFree(take) && (this.lock || this.rested); // (the reach lock: I5's one exception. As the keys' K1, it begins only once they rest where they were going, never mid-glide: after a switch cut short they were caught in front of Walk in →, P9)
+		// Ride or wait (one rule with the keys, both places): the fan's place over its hand, its inner edge as drawn.
+		let r = null;
+		if (areas?.centre) {
+			const q = this._restIn ??= { hand: {} }; // (reused: nothing allocated per frame)
+			q.side = side; q.centre = areas.centre; q.eyes = head; q.inner = this.reachToCentre(side);
+			q.hand.wrist = wrist; q.hand.at = anchor; q.hand.fresh = areas.hands[xr.input.controllers.indexOf(fan)] != null;
+			q.was = this.mode === 'home' ? 'ride' : this.mode === 'edge' ? 'wait' : null;
+			r = restPlace(q, this._rest ??= { at: new THREE.Vector3() });
+		}
+		if (!this.lock) this.mode = !r || r.mode === 'ride' ? 'home' : 'edge';
 		this.mode ??= 'home';
 		this.pos ??= anchor.clone(); this.vel ??= new THREE.Vector3();
 		// The rig moved since last frame (a teleport, a snap turn, the lift): the place they are at, and their glide, move with it at
@@ -493,7 +488,7 @@ export class ToolFan {
 		const target = this._tt ??= new THREE.Vector3();
 		if (this.mode === 'home') target.copy(anchor);
 		else if (this.lock) target.copy(this.pos); // (waiting, with a hand reaching for them: they stay put)
-		else edgeSpot(head, areas.centre, side, wrist, target);
+		else target.copy(r.at);
 		keepFromEyes(target, head); // (never at the face: pushed out, never hidden)
 		if (this.mode !== this.was) this.gliding = true;
 		this.was = this.mode;
@@ -502,7 +497,7 @@ export class ToolFan {
 		// a turn or the lift (which move the rig, not the hand) still carry them at once. (Bare hands only: the Quest reports a
 		// controller where it is, and a controller held still and moved by hand never jumps.)
 		const here = xr.rig.worldToLocal((this._al ??= new THREE.Vector3()).copy(wrist));
-		if (this.mode === 'home' && fan.isHand && ((this._alast && here.distanceTo(this._alast) > TOOLS.JUMP) || this.shiftJumped)) this.gliding = true;
+		if (this.mode === 'home' && fan.isHand && this._alast && here.distanceTo(this._alast) > TOOLS.JUMP) this.gliding = true;
 		(this._alast ??= new THREE.Vector3()).copy(here);
 		if (this.gliding || this.mode === 'edge') {
 			dampTowards(this.pos, this.vel, target, dt);
@@ -524,19 +519,14 @@ export class ToolFan {
 		return !xr.handViews?.[take.index]?.near && !pointsAtInterface(take); // (a laser on a key or the card: the rulebook's one answer)
 	}
 
-	/** Moves a fan middle outward (along `outward`) until no tool rests within KEYS_CLEAR of the main hand's keys. */
-	clearOfKeys(at, outward) {
-		const keys = this.xr.ui?.wrist;
-		if (!keys?.group.visible || this.xr.tools?.held) return at; // (a tool held: the keys' hand is bringing it home; the dock never runs from it)
-		const spots = Object.values(keys.keys).map((k) => k.group.getWorldPosition(new THREE.Vector3()));
-		const right = this.xr.viewAxes().right, t = this._ot ??= new THREE.Vector3();
-		for (let round = 0; round < 3; round++) {
-			let worst = 0;
-			for (let i = -1; i <= 1; i++) for (const o of spots) worst = Math.max(worst, KEYS_CLEAR - t.copy(at).addScaledVector(right, i * SPACING).distanceTo(o));
-			if (worst <= 0) break;
-			at.addScaledVector(outward, worst + 0.005);
-		}
-		return at;
+	/**
+	 * The fan's reach towards the centre from its middle (m), as drawn at full size (js/zones.js drawnReach): measured once per
+	 * side the first time every tool rests in it, popped in, still and unselected; AREAS.REACH.tools until then.
+	 */
+	reachToCentre(side) {
+		const m = this._reach ??= {};
+		if (m[side] === undefined && this.group.visible && this.alpha >= 1 && !this.selected && !this.flight && this.slots.every((s) => !s.held && !s.popAt && !s.spin.angle)) m[side] = drawnReach(this.group, side) ?? undefined;
+		return m[side] ?? AREAS.REACH.tools;
 	}
 
 	/** True while the fan floats over the right hand (Main hand: Left): its order mirrors, the marker still on its outer side. */

@@ -347,7 +347,9 @@ export function pointsAtInterface(c) { return POINTED.has(ownerOf(c, 'trigger'))
 //              fixed (placed in the world, not carried by a hand), group
 //              (the key group it belongs to: 'doors', or null) }],
 //     pressed: [the key groups under a press this frame (I11's exception)],
-//     fan: { shown, area, mainSide },
+//     fan: { shown, resting, carried (the reach lock), inside (° its inner
+//              edge reaches inside the centre; ≤ 0: outside) },
+//     keys: { shown, resting, carried (K1's hold), inside } (the main hand's),
 //     card: { moved (m since last frame), free (no switch or recentre) },
 //     covered: { drawn: [what of ours is drawn while covered] } | null,
 //     keyCover: { what (the tool and the key), for (s) }: a resting tool at
@@ -362,7 +364,7 @@ export function pointsAtInterface(c) { return POINTED.has(ownerOf(c, 'trigger'))
 // interface layer, js/photo.js); its test is the photo checks.
 // ---------------------------------------------------------------------------
 
-export const INV = { DRAWN_GRACE: 0.3, FACE: 0.30, FACE_SLACK: 0.002, ABOVE: 10, BELOW: -60, BAND_SLACK: 1, CARD_STILL: 0.002, COVER: 0.4, FAN_SPEED: 2, FAN_SLACK: 0.002 }; // (s a lost hand may fade out; the face shell, m; the bands and their measuring slack, °; how far the card may drift, m; how long a full-size resting tool may cover a live door or level key, s; how fast the tools may glide (m/s) and the measuring slack (m), I21)
+export const INV = { DRAWN_GRACE: 0.3, FACE: 0.30, FACE_SLACK: 0.002, ABOVE: 10, BELOW: -60, BAND_SLACK: 1, CARD_STILL: 0.002, COVER: 0.4, FAN_SPEED: 2, FAN_SLACK: 0.002, CENTRE_SLACK: 0.5 }; // (CENTRE_SLACK: °, I5; s a lost hand may fade out; the face shell, m; the bands and their measuring slack, °; how far the card may drift, m; how long a full-size resting tool may cover a live door or level key, s; how fast the tools may glide (m/s) and the measuring slack (m), I21)
 
 export const INVARIANTS = {
 	/** I1: a drawn hand is a fresh hand (no hand model, laser or aim ray from a hand that is absent or arriving, past a short fade). */
@@ -374,11 +376,16 @@ export const INVARIANTS = {
 	/** I4: each hand holds at most one thing, in exactly one state (the watch's "at once"). */
 	I4: (s) => { const h = s.hands.find((h) => h.atOnce); return h ? `${h.side} ${h.atOnce}` : null; },
 	/**
-	 * I5: the resting tools never rest in the main hand's area (resting: arrived where they go, not flying, not in the main-hand
-	 * switch, not left 1 s where the tool hand was lost), except while the reach lock holds (carried: the main hand Free and within
-	 * reach, over the tool hand or still where they waited; the Designer, 28 Nov).
+	 * I5 (presence.md §10.8, one line for both groups and both places): nothing rests in the centre. A resting group's inner
+	 * edge (as drawn: the tools with their tags, the keys' faces) is on or outside the centre's edge on its own side, within
+	 * CENTRE_SLACK. Resting: arrived where it goes, not flying, not in the main-hand switch or a move, not left where its hand was lost;
+	 * not while it holds still for a hand (carried: the tools' reach lock, the keys' K1).
 	 */
-	I5: (s) => (s.fan?.shown && s.fan.resting && !s.fan.carried && s.phase !== 'switch' && s.fan.area && s.fan.area === s.fan.mainSide ? `the tools rest in the ${s.fan.area} area` : null),
+	I5: (s) => {
+		if (s.phase !== 'normal' && s.phase !== 'card') return null; // (not in the main-hand switch, whose main side changes at the press; nor in a move, the pause or under Meta's menu, where the groups wait unmoved, inert, while the place changes)
+		for (const [g, what] of [[s.fan, 'the tools'], [s.keys, 'the main hand\'s keys']]) if (g?.shown && g.resting && !g.carried && g.inside > INV.CENTRE_SLACK) return `${what} rest ${g.inside.toFixed(1)}° inside the centre`;
+		return null;
+	},
 	/** I9: nothing begins that the phase forbids (§12.2: in a move or under Meta's menu, nothing; with the card open, only the card; in the pause, only its practice). */
 	I9: (s) => { const h = s.hands.find((h) => h.began); return h ? `${h.side} ${h.began} began during ${s.phase}` : null; },
 	/**

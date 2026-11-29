@@ -40,8 +40,7 @@
 import * as THREE from 'three';
 import { WRIST } from './theme.js';
 import { KeyPad, LASER_REST } from './keys.js';
-import { SIGHT, YIELD, covers, TOOLS, edgeSpot, keepFromEyes, dampTowards, aboveStack } from './zones.js';
-import { isOff } from './dev.js';
+import { TOOLS, AREAS, restPlace, drawnReach, keepFromEyes, dampTowards } from './zones.js';
 import { REPORT_HOLD } from './dev.js';
 
 export const BACK_HOLD = 1; // ← Back, round, is held this long (s), a ring filling; B and Y too (build 215's C8 and C9)
@@ -57,7 +56,6 @@ export const KEYS = {
 	ABOVE: 0.15, // over the hand (m), as the tools (js/tool-fan.js ABOVE)
 	APART: WRIST.key + 0.012, // Settings beside ← Back, to the outer side (m)
 	REST: 0.6, // their strength at rest; full while a tip is within reach
-	YIELD, // making room (js/zones.js: the resting tools make room the same way, C7d)
 	LOST_HOLD: 1, LOST_FADE: 0.2, // tracking lost: they stay, then fade (s)
 	TAKE: { hand: 0.07, controller: 0.05 },
 	TYPE: { readAt: 0.45, label: [1.4, 1.8], fit: 0.8 }, // the words: Kalam, 1.4° at least, up to 1.8° where the word fits 80% of the key (build 215's C5: 11-14 mm capitals at 0.45 m) // a tip this near a tool in the fan is on it (the fan's take distance)
@@ -91,7 +89,7 @@ export class WristMenu {
 		this.alpha = 0; // shown 0..1 (tracking found or lost)
 		this.lost = 0;
 		this.reach = false; // the other tip within reach of a key
-		this.sightYield = false; this.sightClear = 0; this.yieldK = 0; this.yieldTo = 0; this.settled = false;
+		this.settled = false;
 		this.keysHot = false;
 		this.backProgress = 0; // B or Y held (xr-ui.js), 0..1
 		xr.scene.add(this.group);
@@ -112,9 +110,6 @@ export class WristMenu {
 
 	/** The input entry the keys float over (a tracked bare hand or a controller in use), or null. */
 	get wearer() { return this.holder; }
-
-	/** True while they make room (over a live key). */
-	get yielded() { return !isOff('keysyield') && this.sightYield; } // (?off=keysyield: never, js/dev.js)
 
 	/** The keys' content for this layer. */
 	redraw() {
@@ -163,23 +158,23 @@ export class WristMenu {
 		// (Build 345's D1, the user's: while any tool is held they are gone, B and Y with them: they fade out over 0.2 s, inert from
 		// the take's first frame, and come back over 0.2 s once it is put back, live from half of it.)
 		const held = !!xr.tools?.held;
+		// (P9, presence.md §9.3: while the Settings card is open they are gone too, fading over 0.2 s, inert from its first frame;
+		// it opens where they wait. B or Y short still closes the card: js/xr-ui.js buttons.)
+		const card = !!xr.boardOpen;
 		const pop = xr.fan?.popOf?.() ?? 1; // (D11a: they pop in with the first tool, opacity 1)
 		if (pop < 1 && !arriving && shown) this.alpha = 1;
 		this.pop = pop;
-		this.alpha = !shown ? 0 : (this.away || arriving || held) ? Math.max(0, this.alpha - dt / 0.2) : pop < 1 ? 1 : this.lost > KEYS.LOST_HOLD ? 1 - (this.lost - KEYS.LOST_HOLD) / KEYS.LOST_FADE : Math.min(1, this.alpha + dt / (this.wasAway ? 0.3 : 0.2));
+		this.alpha = !shown ? 0 : (this.away || arriving || held || card) ? Math.max(0, this.alpha - dt / 0.2) : pop < 1 ? 1 : this.lost > KEYS.LOST_HOLD ? 1 - (this.lost - KEYS.LOST_HOLD) / KEYS.LOST_FADE : Math.min(1, this.alpha + dt / (this.wasAway ? 0.3 : 0.2));
 		if (this.away) this.wasAway = true; else if (this.alpha >= 1) this.wasAway = false;
 		if (!shown && this.lost > KEYS.LOST_HOLD + KEYS.LOST_FADE) this.holder = null;
 		this.group.visible = this.alpha > 0.01;
 		if (!this.group.visible) { this.pad.update(dt, { active: false }); this.keysHot = false; return { action: null }; }
 		this.group.position.copy(this.pos);
 		this.group.lookAt(head);
-		// The look: making room over a live key; full strength while a tip is within reach.
-		this.sightYield = this.sightYieldNow(head, dt);
-		this.yieldTo = this.reach ? 0 : this.yielded ? 1 : 0; // (a tip within reach: full size, never shrinking from under a finger, E2)
-		this.yieldK += (this.yieldTo - this.yieldK) * (1 - Math.exp(-dt / YIELD.ease));
-		const y = this.yieldK, strength = (this.reach ? 1 : KEYS.REST) * (1 - (1 - KEYS.YIELD.opacity) * y) * this.alpha;
-		for (const k of Object.values(this.keys)) {
-			k.group.scale.setScalar(Math.max(1e-3, (1 - (1 - KEYS.YIELD.scale) * y) * (this.pop ?? 1))); // (each about its own middle: Settings stays beside ← Back; popping in with the tools, D11a)
+		// The look: full strength while a tip is within reach. They never make room (K2, presence.md §9.3): full size always.
+		const strength = (this.reach ? 1 : KEYS.REST) * this.alpha;
+		for (const k of (this.keyList ??= Object.values(this.keys))) {
+			k.group.scale.setScalar(Math.max(1e-3, this.pop ?? 1)); // (each about its own middle: Settings stays beside ← Back; popping in with the tools, D11a)
 			k.face.material.opacity = strength;
 			if (!k.base.material.transparent) { k.base.material.transparent = true; k.base.material.depthWrite = false; }
 			k.base.material.opacity = strength;
@@ -198,9 +193,18 @@ export class WristMenu {
 	 */
 	aim(holder, anchor, head, dt) {
 		const xr = this.xr, areas = xr.areas, side = this.side === 'right' ? -1 : 1; // (zones' side: +1 the left)
-		const area = areas?.hands[xr.input.controllers.indexOf(holder)] ?? null;
-		const home = !areas?.centre || area === null || area === this.side;
-		if (!this.reach) this.mode = home ? 'home' : 'edge';
+		// Ride or wait (one rule with the tools, both places: js/zones.js restPlace, presence.md §10): over the hand while that
+		// leaves both keys outside the centre, else waiting at the centre's edge, ← Back's inner edge on it.
+		let r = null;
+		if (areas?.centre) {
+			const q = this._restIn ??= { hand: {} }; // (reused: nothing allocated per frame)
+			q.side = side; q.centre = areas.centre; q.eyes = head; q.inner = this.reachToCentre(side);
+			q.hand.wrist = (this._hp ??= new THREE.Vector3()).copy(anchor); q.hand.wrist.y -= KEYS.ABOVE; // (the hand's point under the anchor)
+			q.hand.at = anchor; q.hand.fresh = areas.hands[xr.input.controllers.indexOf(holder)] != null;
+			q.was = this.mode === 'home' ? 'ride' : this.mode === 'edge' ? 'wait' : null;
+			r = restPlace(q, this._rest ??= { at: new THREE.Vector3() });
+		}
+		if (!this.reach) this.mode = !r || r.mode === 'ride' ? 'home' : 'edge';
 		this.mode ??= 'home';
 		const first = !this.pos; // (their first frame this session: placed where they go, never gliding up from the bare anchor)
 		this.pos ??= anchor.clone(); this.vel ??= new THREE.Vector3();
@@ -215,29 +219,15 @@ export class WristMenu {
 		}
 		(this._rigWas ??= new THREE.Matrix4()).copy(rigNow);
 		const target = this._head.copy(anchor);
-		// Over the hand at the plinth: never over the levels stack either (the Designer's ruling before A2: at rest, pose R, ← Back
-		// sat on level 0 and the keys shrank). The lift glides on its own spring; the keys still follow the hand at once.
-		const lift = this._lift ??= new THREE.Vector3(), liftVel = this._liftVel ??= new THREE.Vector3();
-		if (this.mode === 'home' && xr.mode === 'dollhouse') {
-			const want = aboveStack(head, (this._lt ??= new THREE.Vector3()).copy(anchor), this.box(), xr.modes.dollhouse.stackPoints()).sub(anchor);
-			// (Arriving (the keys not shown last frame) or unseen under the dark veil, the lift is set at once: the keys appear already
-			// clear of the stack, never shrinking then rising (the Tester's review; as the doors catch up under the veil). Else it glides.)
-			if (!this.group.visible || xr.veil?.opaque?.()) { lift.copy(want); liftVel.set(0, 0, 0); } else dampTowards(lift, liftVel, want, dt);
-			target.add(lift);
-		} else { lift.set(0, 0, 0); liftVel.set(0, 0, 0); }
+		// (No lift over the levels stack any more: the stack is inside the centre and the keys never rest in it, §10.)
 		if (this.mode === 'edge') {
 			if (this.reach) target.copy(this.pos);
-			else {
-				edgeSpot(head, areas.centre, side, anchor, target);
-				// At the plinth, never over the levels stack (build 326's B9 addendum): raised along the view till their lowest point
-				// is 3° over its top, as seen; the spring below glides it. (Over the hand, they make room by their own rule.)
-				if (xr.mode === 'dollhouse') aboveStack(head, target, this.box(), xr.modes.dollhouse.stackPoints());
-			}
+			else target.copy(r.at);
 		}
 		if (this.reach && !first) target.copy(this.pos); // (a finger coming to press: pinned where they are, their own hand too, E2)
 		keepFromEyes(target, head);
 		if (this.reachEnded) { this.gliding = true; this.reachEnded = false; } // (the finger gone: back over their hand on the spring, never a snap)
-		if (first) { this.pos.copy(target); this.was = this.mode; } // (arriving: already where they go, lifted clear of the levels stack; the Tester's review)
+		if (first) { this.pos.copy(target); this.was = this.mode; } // (arriving: already where they go; the Tester's review)
 		if (this.mode !== this.was) this.gliding = true;
 		this.was = this.mode;
 		// S12, as the tools (js/tool-fan.js aim): at home, a bare hand's place jumping in one frame (in the rig) glides, never snaps.
@@ -299,33 +289,21 @@ export class WristMenu {
 		if (was && !this.reach) this.reachEnded = true;
 	}
 
-	/** The keys' extent about their place, as seen (m): ← Back in the middle, Settings to the outer side; at full size. */
-	box() {
-		const b = this._box ??= { left: 0, right: 0, below: WRIST.key / 2 }, half = WRIST.key / 2, outer = KEYS.APART + half;
-		b.left = this.side === 'right' ? half : outer; b.right = this.side === 'right' ? outer : half;
-		return b;
-	}
-
 	/**
-	 * The keys between the eyes and a live key (the orb's old rule, the
-	 * next-build asks 5.8): they make room at once, and come back once clear
-	 * for SIGHT.CLEAR_FOR. A live key behind them always wins.
+	 * The keys' reach towards the centre from their middle (m), as drawn at full size (js/zones.js drawnReach): measured once per
+	 * side the first time they show fully popped in; AREAS.REACH.keys until then.
 	 */
-	sightYieldNow(eye, dt) {
-		const xr = this.xr, live = xr.liveKeys?.() ?? [], r = WRIST.key / 2;
-		const mine = Object.values(this.keys).map((k) => k.group.getWorldPosition(new THREE.Vector3()));
-		const covering = live.some((k) => mine.some((p) => covers(eye, p, r, k.p, k.r, this.sightYield)));
-		if (covering) { this.sightClear = 0; return true; }
-		if (!this.sightYield) return false;
-		this.sightClear += dt;
-		return this.sightClear < SIGHT.CLEAR_FOR;
+	reachToCentre(side) {
+		const m = this._reachM ??= {};
+		if (m[side] === undefined && this.group.visible && this.alpha >= 1 && (this.pop ?? 1) >= 1) m[side] = drawnReach(this.group, side) ?? undefined;
+		return m[side] ?? AREAS.REACH.keys;
 	}
 
 	/**
 	 * The keys take any interaction (D11, the user's rule "hidden means no interaction, shortcuts included"): shown, the tools
 	 * arrived, popped in past 0.8 (D11a). B / Y's hold of ← Back asks this too (js/xr-ui.js buttons).
 	 */
-	get live() { return this.group.visible && !this.xr.fan?.keysWaiting && !this.xr.tools?.held && !this.away && this.alpha >= 0.5 && (this.pop ?? 1) >= 0.8; } // (inert from the first frame they go: a tool taken (D1), the main-hand switch's fade over the old hand (F5); live coming back from half their fade (F14))
+	get live() { return this.group.visible && !this.xr.fan?.keysWaiting && !this.xr.tools?.held && !this.xr.boardOpen && !this.away && this.alpha >= 0.5 && (this.pop ?? 1) >= 0.8; } // (inert from the first frame they go: a tool taken (D1), the Settings card opened (P9), the main-hand switch's fade over the old hand (F5); live coming back from half their fade (F14))
 
 	/** D11 (the user's extension): hidden at once while a move's dark is full (their update waits in a move), never seen fading out in the lit place after it. */
 	hideNow() { this.alpha = 0; this.group.visible = false; this.keysHot = false; }
@@ -341,7 +319,7 @@ export class WristMenu {
 		this.pad.reset();
 		this.holder = null;
 		this.alpha = 0; this.lost = 0; this.reach = this.reachEnded = false; this.holdAge = 0; this.holdSpent = this.wasApproaching = false; this.tipPast = null; this.backProgress = 0; this.away = this.wasAway = false;
-		this.pos = this.vel = null; this.mode = this.was = null; this.gliding = false; this.settled = false; this.yieldTo = 0; this.yieldK = 0; this._alast = null; this._rigWas = null; this._lift?.set(0, 0, 0); this._liftVel?.set(0, 0, 0);
+		this.pos = this.vel = null; this.mode = this.was = null; this.gliding = false; this.settled = false; this._alast = null; this._rigWas = null;
 		for (const k of Object.values(this.keys)) k.group.scale.setScalar(1);
 		this.group.visible = false;
 	}

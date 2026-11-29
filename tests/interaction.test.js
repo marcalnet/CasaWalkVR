@@ -83,14 +83,14 @@ test('every invariant (§14): a snapshot that keeps it, and one that breaks it',
 	const hand = (o = {}) => ({ side: 'R', state: 'free', drawnFor: 0, atOnce: null, selectBreak: null, began: null, unblocked: [], ...o });
 	const good = { phase: 'normal', hands: [hand(), hand({ side: 'L' })], tools: [{ name: 'meter', slot: true, hand: false }, { name: 'camera', slot: false, hand: true }],
 		placed: [{ what: 'the card', d: 0.55, deg: -20, held: false, fixed: true }, { what: 'the hand\'s keys', d: 0.45, deg: -70, held: false, fixed: false }],
-		fan: { shown: true, area: 'left', mainSide: 'right' }, card: { moved: 0, free: true }, covered: null, keyCover: { what: 'the camera over the level1 key', for: 0.2 }, doubled: { side: 'left', for: 0.1 } };
+		fan: { shown: true, resting: true, inside: 0.4 }, keys: { shown: true, resting: true, inside: -3 }, card: { moved: 0, free: true }, covered: null, keyCover: { what: 'the camera over the level1 key', for: 0.2 }, doubled: { side: 'left', for: 0.1 } };
 	assert.deepEqual(breaches(good), [], 'the good snapshot keeps them all (keys carried low by the hand are where the hand put them; a tool over a key for a moment, making room; a hand fading out as its controller arrives)');
 	const bad = {
 		I1: { hands: [hand({ state: 'arriving', drawnFor: 0.5 })] },
 		I2: { placed: [{ what: 'the card', d: 0.2, deg: 0, held: false, fixed: true }] },
 		I3: { tools: [{ name: 'meter', slot: true, hand: true }] },
 		I4: { hands: [hand({ atOnce: 'holding and grabbing at once' })] },
-		I5: { fan: { shown: true, resting: true, area: 'right', mainSide: 'right' } },
+		I5: { fan: { shown: true, resting: true, inside: 2 } },
 		I9: { phase: 'moving', hands: [hand({ state: 'aiming', began: 'aiming' })] },
 		I11: { placed: [{ what: 'the card', d: 0.6, deg: 25, held: false, fixed: true }] },
 		I12: { card: { moved: 0.05, free: true } },
@@ -105,9 +105,11 @@ test('every invariant (§14): a snapshot that keeps it, and one that breaks it',
 	assert.deepEqual(Object.keys(bad).sort(), Object.keys(INVARIANTS).sort(), 'a breaking snapshot for every invariant');
 	for (const [id, change] of Object.entries(bad)) assert.deepEqual(breaches({ ...good, ...change }).map((b) => b.id), [id], `${id} breaks alone`);
 	assert.deepEqual(breaches({ ...good, card: { moved: 0.05, free: false } }), [], 'I12: the card follows a switch or a recentre');
-	assert.deepEqual(breaches({ ...good, fan: { shown: true, resting: false, area: 'right', mainSide: 'right' } }), [], 'I5: tools on their way (gliding or flying) are not resting');
-	assert.deepEqual(breaches({ ...good, phase: 'switch', fan: { shown: true, resting: true, area: 'right', mainSide: 'right' } }), [], 'I5: in the main-hand switch the main side changes at the press, the tools fly after it');
-	assert.deepEqual(breaches({ ...good, fan: { shown: true, resting: true, carried: true, area: 'right', mainSide: 'right' } }), [], 'I5: over the tool hand, held out to the reaching main hand (the reach lock)');
+	assert.deepEqual(breaches({ ...good, fan: { shown: true, resting: false, inside: 20 } }), [], 'I5: tools on their way (gliding or flying) are not resting');
+	assert.deepEqual(breaches({ ...good, phase: 'switch', fan: { shown: true, resting: true, inside: 20 } }), [], 'I5: in the main-hand switch the main side changes at the press, the tools fly after it');
+	assert.deepEqual(breaches({ ...good, fan: { shown: true, resting: true, carried: true, inside: 20 } }), [], 'I5: held still for the reaching main hand (the reach lock)');
+	assert.deepEqual(breaches({ ...good, keys: { shown: true, resting: true, carried: true, inside: 20 } }), [], 'I5: the keys held still for a finger coming to press (K1)');
+	assert.deepEqual(breaches({ ...good, keys: { shown: true, resting: true, inside: 1 } }).map((b) => b.id ?? b), ['I5'], 'I5: the main hand\'s keys resting 1° inside the centre (one line for both groups: presence.md §10.8)');
 	assert.deepEqual(breaches({ ...good, hands: [hand({ state: 'absent', drawnFor: 0.2 })] }), [], 'I1: a lost hand may fade out');
 	assert.deepEqual(breaches({ ...good, hands: [hand({ posedAt: 0.16 })] }), [], 'I20: a hand posed 16 cm from the eyes, out of the face shell');
 	assert.deepEqual(breaches({ ...good, fanStep: { step: 0.04, allowed: 0.052 } }), [], 'I21: the tools carried 4 cm by their hand in a frame');

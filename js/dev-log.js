@@ -6,8 +6,7 @@
 //     passed on as before);
 //   - every change of who owns a controller's button (its per-frame claims:
 //     "R trigger: — → ui"), of a hand's area ("L area: left → centre") and of
-//     the main hand's keys ("keys: over the hand → waiting at the edge",
-//     "keys making room: — → a live key behind").
+//     the main hand's keys ("keys: over the hand → waiting at the edge").
 // Each line starts with the seconds since Enter VR. Never in photos, never
 // shown to users. The snapshot and its comparison are pure (Node-testable).
 
@@ -30,7 +29,6 @@ export function ownership(xr) {
 	const k = xr.ui?.wrist;
 	if (k) {
 		out.keys = !k.group.visible ? null : k.mode === 'edge' ? 'waiting at the edge' : 'over the hand';
-		out['keys making room'] = k.yielded ? 'a live key behind' : null; // (yielded: what they really do, ?off=keysyield included)
 		out['keys held'] = k.reach ? 'a tip within reach' : null;
 	}
 	return out;

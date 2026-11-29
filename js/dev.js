@@ -34,7 +34,6 @@
 //             "does it still happen without the other?" (OFF below):
 //             tools     the tool fan and the held tools
 //             portal    the wall portal
-//             keysyield the main hand's keys never make room
 //             tips      the pause's tips (moves are plain fades)
 //             beam      the meter's beam and dot (it still measures) (build 345's E1: which part of
 //             screen    the meter's screen redrawn: it stays as first drawn   the meter in use makes
@@ -49,7 +48,7 @@
 export const REPORT_HOLD = 1;
 
 /** What ?off= can switch off (an unknown word is ignored). */
-export const OFF = ['tools', 'portal', 'keysyield', 'tips', 'jump', 'beam', 'screen', 'fade'];
+export const OFF = ['tools', 'portal', 'tips', 'jump', 'beam', 'screen', 'fade']; // (keysyield went with the keys' make-room: K2, P9)
 
 /** The switches in a page address's search part ('?hands&stats', ...). off: a Set of OFF's words. */
 export function devFlags(search = '') {

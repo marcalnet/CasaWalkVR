@@ -68,7 +68,7 @@ export const PRESENCE = [
 	{ id: 'held', layer: 'yours', kind: 'live', fadeIn: 0.3, fadeOut: 0.15,
 		rule: (s) => !s.held ? 'none held' : !lit(s) ? 'hidden in a move' : s.heldGone ? 'its hand gone' : true },
 	{ id: 'keys', layer: 'place', kind: 'live', fadeIn: POP, pop: true, fadeOut: 0.2,
-		rule: (s) => offPlace(s) ?? (s.keysArriving ? 'arriving' : s.held ? 'a tool held (D1)' : s.mainGone ? 'their hand gone' : s.away ? 'the switch' : true),
+		rule: (s) => offPlace(s) ?? (s.keysArriving ? 'arriving' : s.held ? 'a tool held (D1)' : s.card ? 'the card open (P9)' : s.mainGone ? 'their hand gone' : s.away ? 'the switch' : true),
 		inert: (s) => !lit(s) ? 'a move' : false },
 	{ id: 'card', layer: 'place', kind: 'live', fadeIn: 0, fadeOut: 0, rule: (s) => s.card ? true : 'closed', inert: (s) => s.flight ? 'in flight' : false },
 	{ id: 'close', layer: 'place', kind: 'live', fadeIn: 0, fadeOut: 0, rule: (s) => s.card ? true : 'closed', inert: (s) => s.flight ? 'in flight' : false },

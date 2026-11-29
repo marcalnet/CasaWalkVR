@@ -55,7 +55,7 @@ import { Portals } from './portal.js';
 import { Pause } from './pause.js';
 import { SessionStore } from './session-store.js';
 import { aimOwner, handGuard, OWNER } from './hand-owner.js';
-import { scaleCentre, walkCentre, followBody, areaOf, bodyAreaOf, sideOf, yawTo, SIGHT, TOOLS } from './zones.js';
+import { followBody, areaOf, yawTo, SIGHT, TOOLS, AREAS, aheadOf, centreOf } from './zones.js';
 import { takePhoto, photoName, saveFile, INTERFACE_LAYER } from './photo.js';
 import { readSetting, forgetRetired } from './settings.js';
 import { buildShowroom, buildStage, fitPlinth, placePlate, buildWalkSky, recolourSphere, PLINTH_HEIGHT } from './xr-scene.js';
@@ -114,6 +114,7 @@ export class XRExperience {
 		this.frameDt = 1 / 72;
 		this.body = null; // inside: the body's direction ({ yaw, following }), following the head slowly (js/zones.js)
 		this.areas = null; // { centre, hands }: updateAreas()
+		this.centreHalf = DEV.centre !== null ? THREE.MathUtils.degToRad(DEV.centre) : AREAS.VIEW; // the centre's half-width (presence.md §10; ?centre=<°> to try: js/dev.js)
 		this.maxStorey = null; // dollhouse: highest storey shown (null = all)
 		this.pendingRecentre = false;
 		this.photoPending = false;
@@ -494,12 +495,11 @@ export class XRExperience {
 	// -----------------------------------------------------------------------
 
 	/**
-	 * The areas (js/zones.js), once a frame: the centre (at the scale model the
-	 * model, the plinth and its keys as seen; inside, ±20° about the body's
-	 * direction, which follows the head slowly) and which area each hand is in,
-	 * by its wrist (or grip): at the scale model by its angle from the eyes,
-	 * inside by its distance from the body's centre line (build 215's C7).
-	 * this.areas = { centre, hands: [area per input entry] }.
+	 * The areas (js/zones.js; presence.md §10, one model for both places), once a frame: the centre, VIEW (50°, ?centre=) each
+	 * side of ahead, widened past the place's obstacles (at the scale model: Walk in →, the levels stack, the plate) to 55° at
+	 * most; ahead is the plinth's middle at the scale model and the body's direction inside (it follows the head slowly, held
+	 * while a hand is at the tools or the keys: D7). Each hand's area by the angle from the eyes to its wrist (or grip), 5° of
+	 * hysteresis; a wrist almost under the eyes keeps its area. this.areas = { centre, hands: [area per input entry] }.
 	 */
 	/** The tools' side for the areas (js/zones.js): +1 the left, -1 the right (Main hand: Left). */
 	fanSide() { return this.toolFan === 'right' ? -1 : 1; }
@@ -510,17 +510,17 @@ export class XRExperience {
 		let centre = null;
 		if (this.mode === 'dollhouse' && this.model) {
 			const plinth = this.stage.localToWorld((this._pc ??= new THREE.Vector3()).set(0, this.plinthH, -this.plinthDistance));
-			const d = this.modes.dollhouse;
-			centre = scaleCentre(head, plinth, d.clearPoints(), d.keyPoints(), this.fanSide(), d.keyPoints({ walkIn: true }), d.stackPoints()); // (the main hand's side: Walk in → only, and short of the levels stack: build 326's B9 addendum)
+			centre = centreOf(aheadOf(head, plinth), head, this.modes.dollhouse.obstaclePoints(), this.centreHalf);
 		} else if (this.mode === 'walk') {
 			this.body = followBody(this.body, this.viewYaw(), dt, !!(this.fan?.lock || this.ui?.wrist?.reach)); // (D7: held while a tip or a laser is at the tools or the keys)
-			centre = walkCentre(this.body.yaw, this.fanSide());
+			centre = centreOf(aheadOf(head, null, this.body.yaw), head, [], this.centreHalf);
 		}
 		const w = this._aw ??= new THREE.Vector3();
 		const hands = this.input.controllers.map((c, i) => {
 			if (!centre || !(c.isHand ? c.touch.tracked : c.isController && !c.resting)) return null;
 			const p = this.input.wristOf(c).getWorldPosition(w);
-			return this.mode === 'walk' ? bodyAreaOf(sideOf(head, this.body.yaw, p), prev[i], this.fanSide()) : areaOf(yawTo(head, p), centre, prev[i]);
+			if (Math.hypot(p.x - head.x, p.z - head.z) < AREAS.UNDER) return prev[i] ?? 'centre'; // (under the eyes: no steady angle)
+			return areaOf(yawTo(head, p), centre, prev[i]);
 		});
 		this.areas = { centre, hands };
 	}

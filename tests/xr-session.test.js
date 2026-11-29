@@ -268,19 +268,20 @@ test('Meta\'s menu over a fingertip resting on ← Back (the Tester\'s finding o
 	assert.ok(n / 72 > 0.5, `back from the menu, still resting: it did not finish the 0.2 s left (pressed after ${(n / 72).toFixed(2)} s)`);
 });
 
-test('the main hand\'s keys float over it (build 215, C8): 15 cm up, ← Back on its axis, Settings to its outer side, facing the eyes; in the centre they wait at the right edge; a reaching left tip never moves them; one touch on Settings opens the wing; the left hand\'s keys mirror', async () => {
-	const { x, frame, hands } = await setup();
+test('the main hand\'s keys float over it (build 215, C8): 15 cm up, ← Back on its axis, Settings to its outer side, facing the eyes; in the centre they wait at the right edge; a reaching left tip never moves them; one touch on Settings opens the wing, and they are gone while it is open (P9); B closes it; the left hand\'s keys mirror', async () => {
+	const { x, frame, hands, press } = await setup();
 	const w = x.ui.wrist;
 	x.model.storeys = 1; x.modes.dollhouse.buildLevels(); // (no levels stack: over it the keys rise clear of it, the ruling before A2, tested on its own)
 	hands.left.grip.visible = hands.right.grip.visible = true;
 	hands.left.grip.position.set(-0.45, 0.9, 0.05);
-	hands.right.grip.position.set(0.4, 1.1, -0.3); // (out to the right: in its own area)
+	hands.right.grip.position.set(0.5, 1.1, -0.15); // (well out to the right, 73°: the keys ride it outside the centre, presence.md §10)
 	for (let i = 0; i < 40; i++) frame();
 	const grip = hands.right.grip.getWorldPosition(new THREE.Vector3()), right = x.viewAxes().right;
 	const back = w.keys.back.group.getWorldPosition(new THREE.Vector3()), set = w.keys.settings.group.getWorldPosition(new THREE.Vector3());
 	assert.ok(w.wearer === hands.right && w.group.visible, 'over the right controller');
 	assert.ok(Math.abs(back.y - grip.y - 0.15) < 0.01 && Math.hypot(back.x - grip.x, back.z - grip.z) < 0.01, `← Back 15 cm straight over the grip (${(back.y - grip.y).toFixed(3)} up)`);
-	assert.ok(set.clone().sub(back).dot(right) > 0.03, `Settings to the outer side (your right; 8.2 cm, seen from the side): ${set.clone().sub(back).dot(right).toFixed(3)}`);
+	const seenRight = back.clone().sub(x.headWorld()).cross(new THREE.Vector3(0, 1, 0)).normalize(); // (your right as you look at them, 73° out)
+	assert.ok(set.clone().sub(back).dot(seenRight) > 0.07, `Settings to the outer side (your right as seen; 8.2 cm): ${set.clone().sub(back).dot(seenRight).toFixed(3)}`);
 	const toEye = x.headWorld().sub(w.group.getWorldPosition(new THREE.Vector3())).normalize(), face = new THREE.Vector3(0, 0, 1).transformDirection(w.group.matrixWorld);
 	assert.ok(face.dot(toEye) > 0.99, 'facing the eyes');
 	// The right hand over the model (the centre): they glide to the right edge and wait there.
@@ -288,7 +289,7 @@ test('the main hand\'s keys float over it (build 215, C8): 15 cm up, ← Back on
 	for (let i = 0; i < 72; i++) frame();
 	assert.equal(w.mode, 'edge', 'waiting at the edge');
 	// A reaching left tip (within 25 cm of a key): they stay put while the right hand moves.
-	hands.right.grip.position.set(0.4, 1.1, -0.3); for (let i = 0; i < 72; i++) frame();
+	hands.right.grip.position.set(0.5, 1.1, -0.15); for (let i = 0; i < 72; i++) frame();
 	const still = w.group.position.clone();
 	for (const k of [0.3, 0.25, 0.2, 0.15]) { hands.left.grip.position.copy(x.rig.worldToLocal(w.keys.back.group.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(-k, 0, 0.05)))); frame(); } // (coming: the keys hold still for a hand that comes, the Designer's K1)
 	assert.ok(w.reach, 'the left tip within reach');
@@ -298,10 +299,12 @@ test('the main hand\'s keys float over it (build 215, C8): 15 cm up, ← Back on
 	tap();
 	assert.ok(x.ui.menu, 'one touch on Settings opens the wing');
 	assert.ok(w.group.position.distanceTo(still) < 0.02, 'the reaching hand never moved them');
-	hands.left.grip.position.set(-0.45, 0.9, 0.05); for (let i = 0; i < 10; i++) frame();
-	w.pad.lastClick = []; // (two clicks within TOUCH.PANEL_GAP of real time count once: here they come within milliseconds)
-	tap();
-	assert.ok(!x.ui.menu, 'and closes it');
+	hands.left.grip.position.set(-0.45, 0.9, 0.05); for (let i = 0; i < 18; i++) frame();
+	assert.ok(!w.live && !w.group.visible, `with the wing open the keys are gone, faded in 0.2 s and inert at once (P9, presence.md §9.3; alpha ${w.alpha.toFixed(2)})`);
+	press('right', 'b'); frame(); press('right', 'b', false); frame();
+	assert.ok(!x.ui.menu, 'B closes it');
+	for (let i = 0; i < 18; i++) frame();
+	assert.ok(w.live && w.group.visible, 'the keys back');
 	// Inside: ← Back's caption says where it goes.
 	x.ui.closeAll(); x.menuAction('in'); for (let i = 0; i < 240 && x.layerFx; i++) frame(); frame();
 	assert.equal(w.keys.back.spec.caption, 'Scale model', 'inside, ← Back goes to the scale model');
@@ -316,10 +319,11 @@ test('the main hand\'s keys float over it (build 215, C8): 15 cm up, ← Back on
 	x.ui.closeAll(); x.menuAction('back'); for (let i = 0; i < 240 && x.layerFx; i++) frame(); frame();
 	// Main hand: Left: the keys over the left hand, Settings to its outer side (your left).
 	x.menuAction({ id: 'mainHand', value: 'left' });
-	hands.left.grip.position.set(-0.4, 1.1, -0.3); hands.right.grip.position.set(0.45, 0.9, 0.05);
+	hands.left.grip.position.set(-0.5, 1.1, -0.15); hands.right.grip.position.set(0.45, 0.9, 0.05);
 	for (let i = 0; i < 60; i++) frame();
 	const b2 = w.keys.back.group.getWorldPosition(new THREE.Vector3()), s2 = w.keys.settings.group.getWorldPosition(new THREE.Vector3());
-	assert.ok(w.wearer === hands.left && s2.clone().sub(b2).dot(right) < -0.015, `mirrored: over the left hand, Settings on your left (${w.wearer?.handedness}, ${s2.clone().sub(b2).dot(right).toFixed(3)}, side ${w.side})`);
+	const seenRight2 = b2.clone().sub(x.headWorld()).cross(new THREE.Vector3(0, 1, 0)).normalize();
+	assert.ok(w.wearer === hands.left && s2.clone().sub(b2).dot(seenRight2) < -0.07, `mirrored: over the left hand, Settings on your left (${w.wearer?.handedness}, ${s2.clone().sub(b2).dot(seenRight2).toFixed(3)}, side ${w.side})`);
 	x.menuAction({ id: 'mainHand', value: 'right' });
 });
 
@@ -444,17 +448,17 @@ test('S12 (build 326\'s B1): the tools resting over a bare hand never snap when 
 	const fan = x.fan, L = hands.left, R = hands.right, V = THREE.Vector3;
 	L.grip.visible = R.grip.visible = true;
 	R.grip.position.set(0.45, 0.9, 0.05);
-	L.grip.position.set(-0.45, 1.2, -0.3);
+	L.grip.position.set(-0.5, 1.2, -0.05); // (out to the left, 84°: the tools ride it outside the centre, presence.md §10)
 	for (let i = 0; i < 60; i++) frame();
 	const at = () => x.rig.worldToLocal(fan.group.getWorldPosition(new V()));
 	// A controller: it is reported where it is, so the tools follow it at once (a 25 cm move here: the test's own jump).
-	let b = at(); L.grip.position.set(-0.45, 1.25, -0.05); frame();
+	let b = at(); L.grip.position.set(-0.5, 1.25, 0.2); frame();
 	assert.ok(!fan.gliding && at().distanceTo(b) > 0.2, `over a controller: carried at once (${(at().distanceTo(b) * 100).toFixed(0)} cm)`);
-	L.grip.position.set(-0.45, 1.2, -0.3); for (let i = 0; i < 30; i++) frame();
+	L.grip.position.set(-0.5, 1.2, -0.05); for (let i = 0; i < 30; i++) frame();
 	// The left hand becomes a bare hand (tracked; its wrist where the test puts it).
 	const own = x.input.updateTouch;
 	x.input.updateTouch = function (c) { if (c === L) { c.touch.tracked = true; c.touch.tip.copy(c.wrist.position); return; } return own.call(this, c); };
-	L.isHand = true; L.isController = false; L.wrist.position.set(-0.45, 1.2, -0.3);
+	L.isHand = true; L.isController = false; L.wrist.position.set(-0.5, 1.2, -0.05);
 	for (let i = 0; i < 60; i++) frame();
 	assert.equal(fan.mode, 'home', 'resting over the bare left hand');
 	const jumpTo = (p) => {
@@ -463,7 +467,7 @@ test('S12 (build 326\'s B1): the tools resting over a bare hand never snap when 
 		for (let i = 0; i < 72; i++) { frame(); const now = at(); most = Math.max(most, now.distanceTo(last)); last = now; }
 		return most;
 	};
-	const most = jumpTo(new V(-0.45, 1.25, -0.05)); // (25 cm nearer in one frame: still the left area)
+	const most = jumpTo(new V(-0.5, 1.25, 0.2)); // (25 cm back in one frame: still well to the left)
 	assert.equal(fan.mode, 'home');
 	assert.ok(most <= TOOLS.JUMP + 1e-6, `glided: at most ${(most * 100).toFixed(1)} cm in a frame`);
 	assert.ok(fan.rested && !fan.gliding, 'arrived over the hand within a second');
@@ -472,7 +476,7 @@ test('S12 (build 326\'s B1): the tools resting over a bare hand never snap when 
 	for (let k = 1; k <= 5; k++) { L.wrist.position.x -= 0.04; frame(); lag = Math.max(lag, fan.gliding ? 1 : 0); }
 	assert.equal(lag, 0, 'a real move under 5 cm a frame: carried rigidly');
 	// Inside, the rig moved (a teleport): the tools go with it at once.
-	go('in'); L.wrist.position.set(-0.3, 1.1, -0.3); for (let i = 0; i < 72; i++) frame();
+	go('in'); L.wrist.position.set(-0.5, 1.1, 0.0); for (let i = 0; i < 72; i++) frame();
 	assert.equal(fan.mode, 'home', 'inside: over the left hand');
 	const before = at();
 	x.rig.position.x += 2; x.rig.position.z -= 1; x.rig.updateMatrixWorld(true); frame();
@@ -564,7 +568,7 @@ test('build 326\'s D11, the Tester\'s finding: with the fan hand absent when the
 	const { x, frame, hands, settle } = await setup();
 	const fan = x.fan, w = x.ui.wrist;
 	hands.left.grip.visible = hands.right.grip.visible = true;
-	hands.left.grip.position.set(-0.1, 1.3, -0.45); hands.right.grip.position.set(0.3, 0.8, 0);
+	hands.left.grip.position.set(-0.5, 1.2, -0.05); hands.right.grip.position.set(0.3, 0.8, 0); // (the fan hand out to the left: the tools ride it, presence.md §10)
 	for (let i = 0; i < 20; i++) frame();
 	assert.ok(fan.alpha === 1 && !fan.arriving, 'before any move: shown');
 	const played = []; const ownPlay = x.sound.play.bind(x.sound); x.sound.play = (n, g, pan) => { played.push([n, pan]); return ownPlay(n, g, pan); };
@@ -608,7 +612,7 @@ test('build 326\'s D11, the user\'s extension: a tool held through a move is hid
 	const fan = x.fan;
 	hands.left.grip.visible = hands.right.grip.visible = true;
 	hands.left.grip.position.set(-0.1, 1.3, -0.45); hands.right.grip.position.set(0.3, 0.8, 0);
-	for (let i = 0; i < 20; i++) frame();
+	for (let i = 0; i < 72; i++) frame(); // (at rest at the centre's edge)
 	const at = fan.slots.find((s) => s.name === 'meter').home.getWorldPosition(new THREE.Vector3());
 	hands.right.grip.position.copy(x.rig.worldToLocal(at.clone().add(new THREE.Vector3(0, 0.01, 0.045)))); hands.right.grip.rotation.set(0, 0, 0); hands.right.ray.position.copy(hands.right.grip.position);
 	frame(); frame(); press('right', 'grip'); frame(); press('right', 'grip', false); frame();
@@ -631,122 +635,60 @@ test('build 326\'s D11, the user\'s extension: a tool held through a move is hid
 	if (h.mode === 'use') { press('right', 'trigger'); frame(); assert.ok(h.pressed, 'then the trigger works'); press('right', 'trigger', false); frame(); }
 });
 
-test('build 326\'s B9 addendum, the zero check: homes of 1, 3, 6 and 8 levels, both main hands: the main hand swept between the centre and its area, its keys waiting at the edge are never seen over a level key or the Levels title; over the hand, covering one, they make room within 0.15 s; a hand at a level never flips between areas', async () => {
+test('P9, the one areas model at the plinth (presence.md §10.8, D3\'s zero checks): homes of 1, 3, 6 and 8 levels, both main hands, the main hand swept from the middle out to its side at four heights: the keys never within 3° of a level key or the Levels title as seen, always full size (K2), never resting inside the centre; the tools waiting never inside it either; a hand at a level never flips between areas', async () => {
 	const { x, frame, hands } = await setup();
-	const { covers, SIGHT } = await import('../js/zones.js');
+	const { innerYaw, angleDiff } = await import('../js/zones.js');
 	const { WRIST } = await import('../js/theme.js');
-	const d = x.modes.dollhouse, w = x.ui.wrist, V = THREE.Vector3;
+	const d = x.modes.dollhouse, w = x.ui.wrist, fanG = x.fan, V = THREE.Vector3, deg = THREE.MathUtils.radToDeg;
 	const names = x.model.storeyNames, storeys = x.model.storeys;
 	hands.left.grip.visible = hands.right.grip.visible = true;
-	const over = [], slow = [], flips = [], areasAtLevels = new Set();
-	let edgeSamples = 0, raised = 0, homeCovers = 0;
+	const bad = [], flips = [], areasAtLevels = new Set();
+	let samples = 0, waiting = 0;
+	const seen = (pts) => { const e = x.headWorld(), yaws = pts.map((p) => Math.atan2(-(p.x - e.x), -(p.z - e.z))), downs = pts.map((p) => Math.atan2(e.y - p.y, Math.hypot(p.x - e.x, p.z - e.z)));
+		return { y0: Math.min(...yaws), y1: Math.max(...yaws), d0: Math.min(...downs), d1: Math.max(...downs) }; };
+	const stack = () => { // (each level key's and the title's rectangle as seen)
+		const out = [], rect = (o, w2, h2) => seen([[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([a, b]) => o.localToWorld(new V(a * w2, b * h2, 0))));
+		for (let i = 0; i < d.levelCount; i++) { const k = d.doors.keys.get(`level${i}`); if (k?.group.visible) out.push(rect(k.group, k.w / 2, k.h / 2)); }
+		const t = d.levelTitle.mesh; if (out.length && t.visible) out.push(rect(t, t.geometry.parameters.width / 2, t.geometry.parameters.height / 2));
+		return out; };
+	const near3 = () => { const m = THREE.MathUtils.degToRad(3 - 0.5), items = stack(); // (3° clear (CLEAR), less I5's 0.5° of measuring slack: the keys' square tilts to face the eyes)
+		const mine = Object.values(w.keys).filter((k) => k.group.visible && k !== w.keys.report).map((k) => { k.group.updateWorldMatrix(true, false); const h = WRIST.key / 2;
+			return seen([[-h, -h], [h, -h], [-h, h], [h, h]].map(([a, b]) => k.group.localToWorld(new V(a / k.group.scale.x, b / k.group.scale.y, 0)))); });
+		return items.some((it) => mine.some((k) => k.y0 < it.y1 + m && k.y1 > it.y0 - m && k.d0 < it.d1 + m && k.d1 > it.d0 - m)); };
+	const inside = (group, reach, side) => { const c = x.areas.centre, edge = side > 0 ? c.left : c.right; return -deg(side * angleDiff(edge, innerYaw(x.headWorld(), group.getWorldPosition(new V()), reach, side))); };
 	for (const main of ['right', 'left']) {
 		if (x.mainHand !== main) { x.menuAction({ id: 'mainHand', value: main }); for (let n = 0; n < 72 * 6 && x.handSwitch.busy; n++) frame(); x.ui.closeMenu(); for (let i = 0; i < 30; i++) frame(); }
 		const sx = main === 'right' ? 1 : -1, fan = main === 'right' ? hands.left : hands.right, mine = main === 'right' ? hands.right : hands.left;
-		fan.grip.position.set(-sx * 0.45, 0.9, 0.05);
+		fan.grip.position.set(-sx * 0.25, 1.0, -0.2); // (the tool hand resting ready, in the centre: the tools wait at the edge)
 		for (const n of [1, 3, 6, 8]) {
 			x.model.storeys = n; x.model.storeyNames = Array.from({ length: n }, (_, i) => `Level ${i}`); d.buildLevels(); for (let i = 0; i < 10; i++) frame();
-			const stackKeys = () => x.yieldKeys().filter((k) => String(k.slot).startsWith('level') || k.slot === 'Levels title');
-			assert.equal(stackKeys().length, n >= 2 ? n + 1 : 0, `${n} levels: the stack and its title (${main} main hand)`);
-			const eye = () => x.headWorld();
-			// (Over the hand they make room for a live level key, their own rule (liveKeys: the keys, not the title; xr.js).)
-			const covering = (was = false) => { const e = eye(), mineK = Object.values(w.keys).filter((k) => k.group.visible).map((k) => k.group.getWorldPosition(new V()));
-				return stackKeys().filter((k) => k.slot !== 'Levels title' && mineK.some((p) => covers(e, p, WRIST.key / 2, k.p, k.r, was))).map((k) => k.slot); };
-			// Seen over, for the edge (the addendum's rectangles, as seen): each key's square and each level key's and the title's
-			// rectangle as yaw and angle below the eyes; overlapping boxes, at full size (making room never makes it clear).
-			const seenBox = (pts) => { const e = eye(), yaws = pts.map((p) => Math.atan2(-(p.x - e.x), -(p.z - e.z))), downs = pts.map((p) => Math.atan2(e.y - p.y, Math.hypot(p.x - e.x, p.z - e.z)));
-				return { y0: Math.min(...yaws), y1: Math.max(...yaws), d0: Math.min(...downs), d1: Math.max(...downs), near: Math.min(...pts.map((p) => p.distanceTo(e))) }; };
-			const seenOver = () => {
-				const sp = d.stackPoints(), items = [];
-				for (let i = 0; i < sp.length; i += 4) items.push(seenBox(sp.slice(i, i + 4)));
-				const mineB = Object.values(w.keys).filter((k) => k.group.visible && k !== w.keys.report).map((k) => { k.group.updateWorldMatrix(true, false); const h = WRIST.key / 2;
-					return seenBox([[-h, -h], [h, -h], [-h, h], [h, h]].map(([a, b]) => k.group.localToWorld(new V(a / k.group.scale.x, b / k.group.scale.y, 0)))); });
-				return items.filter((it) => mineB.some((m) => m.near < it.near && m.y0 < it.y1 && m.y1 > it.y0 && m.d0 < it.d1 && m.d1 > it.d0)).length; };
 			for (const y of [0.85, 1.0, 1.15, 1.3]) for (const out of [0, 0.1, 0.2, 0.3, 0.38, 0.45, 0.55]) {
 				mine.grip.position.set(sx * out, y, -0.4);
 				for (let i = 0; i < 72; i++) frame(); // (a second: the glide settles)
 				if (!w.group.visible || w.alpha < 0.5) continue;
-				if (w.mode === 'edge') {
-					edgeSamples++;
-					const c = seenOver();
-					if (c) over.push(`${main} main, ${n} levels, hand ${out} out, ${y} high: at the edge over ${c} of the stack's keys or title`);
-					if (n >= 3 && w.group.position.y > x.rig.localToWorld(mine.grip.position.clone()).y + 0.2) raised++;
-					{ const e = eye(), p = w.group.position, deg = THREE.MathUtils.radToDeg(Math.atan2(e.y - p.y, Math.hypot(p.x - e.x, p.z - e.z))); if (deg < 10 - 0.5) over.push(`${main} main, ${n} levels: waiting ${deg.toFixed(1)}° below the eyes, above the band`); }
-				} else if (covering(true).length) {
-					homeCovers++;
-					// Over the hand, covering a level: room made within 0.15 s of arriving (from a fresh approach).
-					mine.grip.position.set(sx * 0.6, 1.3, -0.2); for (let i = 0; i < 72; i++) frame();
-					mine.grip.position.set(sx * out, y, -0.4); let t = 0, from = null; // (from: the first frame they cover a level key; the glide there doesn't count, S12)
-					for (; t < 1 && !(covering().length && w.yielded); t += 1 / 72) { frame(); if (from === null && covering().length) from = t; }
-					t -= from ?? t;
-					if (covering().length && (!w.yielded || t > 0.15 + 1 / 72)) slow.push(`${main} main, ${n} levels, hand ${out} out, ${y} high: ${w.yielded ? `room made after ${t.toFixed(2)} s` : 'no room made'}`);
-					for (let i = 0; i < 72; i++) frame();
-				}
+				samples++;
+				const at = `${main} main, ${n} levels, hand ${out} out, ${y} high`;
+				if (near3()) { const it = stack(), c = x.areas.centre;
+					bad.push(`${at}: the keys within 3° of the stack (${w.mode}; the stack ${deg(Math.min(...it.map((r) => r.y0))).toFixed(1)}..${deg(Math.max(...it.map((r) => r.y1))).toFixed(1)}°, the edge ${deg(c.right - c.ahead).toFixed(1)}°)`); }
+				if (Object.values(w.keys).some((k) => Math.abs(k.group.scale.x - 1) > 1e-6)) bad.push(`${at}: a key not full size`);
+				if (w.settled && !w.reach && inside(w.group, w.reachToCentre(-sx), -sx) > 0.5) bad.push(`${at}: the keys rest ${inside(w.group, w.reachToCentre(-sx), -sx).toFixed(1)}° inside the centre (${w.mode})`);
+				if (fanG.mode === 'edge' && fanG.rested && !fanG.lock) { waiting++; if (inside(fanG.group, fanG.reachToCentre(sx), sx) > 0.5) bad.push(`${at}: the waiting tools ${inside(fanG.group, fanG.reachToCentre(sx), sx).toFixed(1)}° inside the centre`); }
 			}
-			// A hand at a level key (pressing it, a little unsteady), come from its own area or from the centre: settled, its area
-			// never changes (whichever it is: a wide home's centre reaches the 40° cap, and a hand come from the centre may stay there).
+			// A hand at a level key (pressing it, a little unsteady), come from its own side or from the centre: settled, its area never changes.
 			if (n >= 2) for (const k of [d.doors.keys.get('level0'), d.doors.keys.get(`level${n - 1}`)]) for (const from of [[sx * 0.6, 1.3, -0.2], [0, 1.2, -0.5]]) {
 				mine.grip.position.set(...from); for (let f = 0; f < 72; f++) frame();
 				const at = x.rig.worldToLocal(k.face.getWorldPosition(new V()).add(new V(0, 0, 0.05)));
-				mine.grip.position.copy(at); const i = x.input.controllers.indexOf(mine), seen = new Set();
+				mine.grip.position.copy(at); const i = x.input.controllers.indexOf(mine), seenA = new Set();
 				for (let f = 0; f < 12; f++) frame(); // (arriving)
-				const seq = []; for (let f = 0; f < 72; f++) { mine.grip.position.x = at.x + Math.sin(f / 5) * 0.03; frame(); seen.add(x.areas?.hands[i]); if (seq.at(-1)?.[0] !== x.areas?.hands[i]) seq.push([x.areas?.hands[i], f]); }
-				if (seen.size !== 1) { const c = x.areas.centre, e = x.headWorld(), g = x.input.wristOf(mine).getWorldPosition(new V()), deg = THREE.MathUtils.radToDeg; flips.push(`${main} main, ${n} levels, at ${k.slot} from ${from}: ${JSON.stringify(seq)} (centre ${deg(c.left - c.ahead).toFixed(1)}/${deg(c.right - c.ahead).toFixed(1)}°, the wrist at ${deg(Math.atan2(-(g.x - e.x), -(g.z - e.z)) - c.ahead).toFixed(1)}°)`); }
-				else areasAtLevels.add(`${[...seen][0] === main ? 'own' : [...seen][0]}`);
+				const seq = []; for (let f = 0; f < 72; f++) { mine.grip.position.x = at.x + Math.sin(f / 5) * 0.03; frame(); seenA.add(x.areas?.hands[i]); if (seq.at(-1)?.[0] !== x.areas?.hands[i]) seq.push([x.areas?.hands[i], f]); }
+				if (seenA.size !== 1) flips.push(`${main} main, ${n} levels, at ${k.slot} from ${from}: ${JSON.stringify(seq)}`);
+				else areasAtLevels.add(`${[...seenA][0] === main ? 'own' : [...seenA][0]}`);
 			}
 		}
 	}
-	assert.ok(edgeSamples > 20, `the keys waited at the edge often enough to count (${edgeSamples})`);
-	assert.ok(over.length === 0, `never over the stack while waiting at the edge: ${over.slice(0, 4).join(' | ')}`);
-	assert.ok(raised > 0, 'some waiting place was raised over a tall stack');
-	assert.ok(slow.length === 0, `over the hand they make room in time: ${slow.slice(0, 4).join(' | ')} (${homeCovers} covers met)`);
+	assert.ok(samples > 100 && waiting > 20, `enough samples to count (${samples}, the tools waiting in ${waiting})`);
+	assert.deepEqual(bad.slice(0, 6), []);
 	assert.ok(flips.length === 0, `a hand at a level never flips between areas: ${flips.join(' | ')} (settled: ${[...areasAtLevels]})`);
-	x.model.storeys = storeys; x.model.storeyNames = names; d.buildLevels();
-	if (x.mainHand !== 'right') { x.menuAction({ id: 'mainHand', value: 'right' }); for (let n = 0; n < 72 * 6 && x.handSwitch.busy; n++) frame(); }
-});
-
-test('the ruling before A2 (the Designer): at the plinth the main hand\'s keys over a hand resting ready (pose R) never cover a level key or the title and never shrink, homes of 1, 3, 6 and 8 levels, both main hands; a sideways sweep through the stack\'s column never jumps; never above the waiting band', async () => {
-	const { x, frame, hands } = await setup();
-	const { TOOLS } = await import('../js/zones.js');
-	const { WRIST } = await import('../js/theme.js');
-	const d = x.modes.dollhouse, w = x.ui.wrist, V = THREE.Vector3, deg = THREE.MathUtils.radToDeg;
-	const names = x.model.storeyNames, storeys = x.model.storeys;
-	hands.left.grip.visible = hands.right.grip.visible = true;
-	const bad = [];
-	const seen = (pts) => { const e = x.headWorld(), yaws = pts.map((p) => Math.atan2(-(p.x - e.x), -(p.z - e.z))), downs = pts.map((p) => Math.atan2(e.y - p.y, Math.hypot(p.x - e.x, p.z - e.z)));
-		return { y0: Math.min(...yaws), y1: Math.max(...yaws), d0: Math.min(...downs), d1: Math.max(...downs) }; };
-	const near3 = () => { // (the keys within 3° of a level key or the title, as seen: rectangles at full size)
-		const sp = d.stackPoints(), items = [], m = THREE.MathUtils.degToRad(3);
-		for (let i = 0; i < sp.length; i += 4) items.push(seen(sp.slice(i, i + 4)));
-		const mine = Object.values(w.keys).filter((k) => k.group.visible && k !== w.keys.report).map((k) => { k.group.updateWorldMatrix(true, false); const h = WRIST.key / 2;
-			return seen([[-h, -h], [h, -h], [-h, h], [h, h]].map(([a, b]) => k.group.localToWorld(new V(a / k.group.scale.x, b / k.group.scale.y, 0)))); });
-		return items.some((it) => mine.some((k) => k.y0 < it.y1 + m && k.y1 > it.y0 - m && k.d0 < it.d1 + m && k.d1 > it.d0 - m)); };
-	for (const main of ['right', 'left']) {
-		if (x.mainHand !== main) { x.menuAction({ id: 'mainHand', value: main }); for (let n = 0; n < 72 * 6 && x.handSwitch.busy; n++) frame(); x.ui.closeMenu(); for (let i = 0; i < 30; i++) frame(); }
-		const sx = main === 'right' ? 1 : -1, mine = main === 'right' ? hands.right : hands.left, other = main === 'right' ? hands.left : hands.right;
-		for (const n of [1, 3, 6, 8]) {
-			x.model.storeys = n; x.model.storeyNames = Array.from({ length: n }, (_, i) => `Level ${i}`); d.buildLevels();
-			// Pose R (the emulator's ready pose), mirrored for a left main hand.
-			other.grip.position.set(-sx * 0.25, 1.0, -0.2); mine.grip.position.set(sx * 0.25, 1.1, -0.25);
-			for (let i = 0; i < 144; i++) frame();
-			if (w.mode !== 'home' || w.yieldK >= 0.05 || near3()) bad.push(`${main}, ${n} levels, pose R: ${w.mode}, yieldK ${w.yieldK.toFixed(2)}${near3() ? ', within 3° of the stack' : ''}`);
-			// Arriving (the keys not shown last frame, as after Enter VR or ← Back): the lift is set at once, never risen into view.
-			if (n >= 2) { const was = w._lift.clone(); w._lift.set(0, 0, 0); w.group.visible = false; frame(); if (w._lift.distanceTo(was) > 0.002) bad.push(`${main}, ${n} levels: arriving, the lift glided (${(w._lift.distanceTo(was) * 100).toFixed(1)} cm short)`); }
-			const e = x.headWorld(), p = w.group.position, down = deg(Math.atan2(e.y - p.y, Math.hypot(p.x - e.x, p.z - e.z)));
-			if (down < deg(TOOLS.BELOW_MIN) - 0.5) bad.push(`${main}, ${n} levels: the keys ${down.toFixed(1)}° below the eyes, above the band`);
-			// A sideways sweep through the stack's column at the doors' height, 1 cm a frame: the keys follow the hand, the lift glides.
-			const y = x.rig.worldToLocal(d.doors.keys.get('in').face.getWorldPosition(new V())).y;
-			let last = null, most = 0;
-			for (let k = 0; k <= 50; k++) {
-				mine.grip.position.set(sx * (0.1 + k * 0.01), y, -0.35); frame();
-				const now = w.group.position.clone();
-				if (last && w.mode === 'home' && !w.gliding) most = Math.max(most, now.distanceTo(last) - 0.01);
-				last = now;
-			}
-			if (most > TOOLS.JUMP) bad.push(`${main}, ${n} levels, the sweep: the keys jumped ${(most * 100).toFixed(1)} cm beyond the hand's own move in a frame`);
-		}
-	}
-	assert.deepEqual(bad, []);
 	x.model.storeys = storeys; x.model.storeyNames = names; d.buildLevels();
 	if (x.mainHand !== 'right') { x.menuAction({ id: 'mainHand', value: 'right' }); for (let n = 0; n < 72 * 6 && x.handSwitch.busy; n++) frame(); }
 });
@@ -1210,6 +1152,8 @@ test('the framing guide: while the camera is held, a red frame where the photo\'
 	hands.right.grip.visible = true;
 	frame();
 	assert.ok(!g.group.visible, 'not while the camera rests in the fan');
+	for (let i = 0; i < 72; i++) frame(); // (the tools settle where they wait)
+	hands.right.grip.position.copy(x.rig.worldToLocal(x.fan.dockAt())); hands.right.ray.position.copy(hands.right.grip.position); // (the hand at the tools: in the dock)
 	x.tools.take(cam, hands.right);
 	for (let i = 0; i < 10; i++) frame();
 	assert.ok(!g.group.visible, 'held in the dock (near the others): off, no frame (build-215 asks C10 §5)');
@@ -1833,8 +1777,8 @@ test('the tool fan: floats over the tracked left hand, wherever it is; the right
 	hands.left.grip.visible = hands.right.grip.visible = true; // (tracked)
 	hands.left.grip.position.set(-0.1, 1.3, -0.45);
 	hands.right.grip.position.set(0.3, 0.8, 0);
-	for (let i = 0; i < 20; i++) frame();
-	assert.ok(fan.group.visible && fan.alpha === 1, 'over the left hand');
+	for (let i = 0; i < 72; i++) frame(); // (the left hand in the centre: the tools glide to its edge and rest there; a reach locks them only once at rest)
+	assert.ok(fan.group.visible && fan.alpha === 1 && fan.rested, 'shown, resting at the edge');
 	// The right controller's tip on the meter.
 	const tipTo = (name) => {
 		const s = fan.slots.find((s) => s.name === name);
@@ -2222,13 +2166,13 @@ test('bare hands teleport with either empty hand; while one aims, the other\'s p
 	x.input._gh = null;
 });
 
-test('the areas: the tools home over the left hand in the left area; the hand over the model: they wait at the left edge; within reach of the other hand, they never slide away', async () => {
+test('the areas (presence.md §10): the tools home over the left hand held well out; the hand over the model: they wait at the left edge, their inner edge on it, 0.5-0.6 m away; within reach of the other hand, they never slide away', async () => {
 	const { x, frame, hands } = await setup();
 	const fan = x.fan, deg = THREE.MathUtils.radToDeg;
-	const { yawTo, angleDiff } = await import('../js/zones.js');
+	const { angleDiff, innerYaw } = await import('../js/zones.js');
 	hands.left.grip.visible = hands.right.grip.visible = true;
 	hands.right.grip.position.set(0.4, 0.8, 0.1); // (the right hand at your side)
-	hands.left.grip.position.set(-0.45, 1.2, -0.3); // (out to the left)
+	hands.left.grip.position.set(-0.55, 1.2, -0.05); // (well out to the left, 85°: the whole fan outside the centre)
 	for (let i = 0; i < 30; i++) frame();
 	const L = x.input.controllers.indexOf(hands.left);
 	assert.equal(x.areas.hands[L], 'left', 'the left hand in the left area');
@@ -2240,15 +2184,15 @@ test('the areas: the tools home over the left hand in the left area; the hand ov
 	for (let i = 0; i < 72; i++) frame();
 	assert.equal(x.areas.hands[L], 'centre');
 	assert.equal(fan.mode, 'edge');
-	const head = x.headWorld(), c = x.areas.centre, at = deg(angleDiff(c.left, yawTo(head, fan.group.position)));
-	assert.ok(at > 2 && at < 4, `at the edge, 3° inside the left area (${at.toFixed(1)}°)`);
+	const head = x.headWorld(), c = x.areas.centre, at = deg(angleDiff(c.left, innerYaw(head, fan.group.position, fan.reachToCentre(1), 1)));
+	assert.ok(Math.abs(at) < 0.5, `at the edge, the fan's inner edge on it (${at.toFixed(2)}°; the edge ${deg(c.left - c.ahead).toFixed(1)}°)`);
 	const d = fan.group.position.distanceTo(head);
-	assert.ok(d >= 0.4 - 1e-3 && d <= 0.6 + 1e-3, `0.40-0.60 m away (${d.toFixed(2)})`);
+	assert.ok(d >= 0.5 - 1e-3 && d <= 0.6 + 1e-3, `0.50-0.60 m away (${d.toFixed(2)})`);
 	// The right hand reaches for them: the left hand goes back home meanwhile, but they stay put.
 	const waiting = fan.group.position.clone();
 	hands.right.grip.position.copy(x.rig.worldToLocal(waiting.clone().add(new THREE.Vector3(0.05, 0, 0.12))));
 	frame();
-	hands.left.grip.position.set(-0.45, 1.2, -0.3);
+	hands.left.grip.position.set(-0.55, 1.2, -0.05);
 	for (let i = 0; i < 30; i++) frame();
 	assert.ok(fan.reach && fan.group.position.distanceTo(waiting) < 0.01, 'within reach: they stay where the hand reaches');
 	// Within reach (0.25 m, let go at 0.35 m): the tools are live keys for the hand keys' line of sight, so those never hide the tool
@@ -2268,7 +2212,7 @@ test('a tool touched and held still ticks once, not like an alarm; touched again
 	if (x.soundLevel === 'off') x.menuAction({ id: 'sound', value: true });
 	hands.left.grip.visible = hands.right.grip.visible = true;
 	hands.right.grip.position.set(0.4, 0.8, 0.1);
-	hands.left.grip.position.set(-0.45, 1.2, -0.3);
+	hands.left.grip.position.set(-0.55, 1.2, -0.05);
 	for (let i = 0; i < 40; i++) frame();
 	// The right tip held still 3 cm from where the meter (the middle) rests, under it (the lift goes up, away from the tip).
 	const meter = fan.slots.findIndex((s) => s.name === 'meter');
@@ -2288,19 +2232,19 @@ test('a tool touched and held still ticks once, not like an alarm; touched again
 	x.sound.play = play;
 });
 
-test('the fan over the left hand: the camera straight over it, the marker outside, the meter inside (build 247\'s B4); no tool within 10 cm of the main hand\'s keys (build 215, B1 and C8)', async () => {
+test('the fan over the left hand: the camera straight over it, the marker outside, the meter inside (build 247\'s B4); no tool within 10 cm of the main hand\'s keys, which wait on their own side (presence.md §10)', async () => {
 	const { x, frame, hands } = await setup();
 	const fan = x.fan;
 	hands.left.grip.visible = hands.right.grip.visible = true;
 	hands.right.grip.position.set(0.4, 0.8, 0.1);
-	hands.left.grip.position.set(-0.45, 1.2, -0.3); // (out to the left: in its own area, the tools home over it)
+	hands.left.grip.position.set(-0.55, 1.2, -0.05); // (well out to the left, 85°: the whole fan outside the centre, the tools home over it, presence.md §10)
 	for (let i = 0; i < 60; i++) frame();
-	const wrist = x.input.wristOf(hands.left).getWorldPosition(new THREE.Vector3()), right = x.viewAxes().right;
+	const wrist = x.input.wristOf(hands.left).getWorldPosition(new THREE.Vector3()), right = wrist.clone().sub(x.headWorld()).cross(new THREE.Vector3(0, 1, 0)).normalize(); // (your right as you look at the hand)
 	const at = (name) => fan.restWorld(fan.slots.findIndex((s) => s.name === name));
 	const across = (p) => p.clone().sub(wrist).dot(right); // (+: towards the right hand, as you see it; the fan faces you from the left, so its 11.5 cm read shorter)
 	assert.ok(Math.abs(across(at('camera'))) < 0.01, `the camera over the hand (${across(at('camera')).toFixed(3)} m across)`);
 	assert.ok(across(at('marker')) < -0.05 && across(at('meter')) > 0.05, `the marker on the outer side, the meter on the inner side: marker, camera, meter as seen (${across(at('marker')).toFixed(3)}, ${across(at('meter')).toFixed(3)})`);
-	// The right hand (its keys over it, build 215's C8) brought in beside the left: the fan moves out, every tool 10 cm or more from its keys.
+	// The right hand (its keys) brought across beside the left: its keys wait on their own side (presence.md §10), far from every tool.
 	hands.right.grip.position.set(-0.32, 1.05, -0.3);
 	for (let i = 0; i < 60; i++) frame();
 	const mine = Object.values(x.ui.wrist.keys).map((k) => k.group.getWorldPosition(new THREE.Vector3()));
@@ -2315,9 +2259,9 @@ test('Main hand: Left, the fan over the right hand mirrors: the camera over it, 
 	assert.equal(x.toolFan, 'right');
 	hands.left.grip.visible = hands.right.grip.visible = true;
 	hands.left.grip.position.set(-0.4, 0.8, 0.1);
-	hands.right.grip.position.set(0.45, 1.2, -0.3); // (out to the right: in its own area, the tools home over it)
+	hands.right.grip.position.set(0.55, 1.2, -0.05); // (well out to the right: the tools home over it)
 	for (let i = 0; i < 60; i++) frame();
-	const wrist = x.input.wristOf(hands.right).getWorldPosition(new THREE.Vector3()), right = x.viewAxes().right;
+	const wrist = x.input.wristOf(hands.right).getWorldPosition(new THREE.Vector3()), right = wrist.clone().sub(x.headWorld()).cross(new THREE.Vector3(0, 1, 0)).normalize();
 	const at = (name) => fan.restWorld(fan.slots.findIndex((s) => s.name === name));
 	const across = (p) => p.clone().sub(wrist).dot(right); // (+: your right, the outer side of the right hand)
 	assert.ok(Math.abs(across(at('camera'))) < 0.01, `the camera over the hand (${across(at('camera')).toFixed(3)} m across)`);
@@ -2327,27 +2271,6 @@ test('Main hand: Left, the fan over the right hand mirrors: the camera over it, 
 	x.menuAction({ id: 'mainHand', value: 'right' });
 	for (let i = 0; i < 3; i++) frame();
 	assert.ok(marker.pose.rotation.y > 0, 'back to the right main hand: as before');
-});
-
-test('the main hand\'s keys never hide a live key (the orb\'s rule, build 215, C8): on the line from the eyes to Walk in → they make room (half size, 30%), touches unchanged; clear again, back after 0.4 s', async () => {
-	const { x, frame, hands } = await setup();
-	const w = x.ui.wrist;
-	hands.left.grip.visible = hands.right.grip.visible = true;
-	hands.left.grip.position.set(-0.6, 0.8, 0.2);
-	hands.right.grip.position.set(0.4, 1.1, -0.3);
-	for (let i = 0; i < 20; i++) frame();
-	const door = x.modes.dollhouse.doors.keys.get('in').face.getWorldPosition(new THREE.Vector3()), eye = x.headWorld();
-	const put = (p) => { w.group.position.copy(p); w.group.lookAt(eye); w.group.updateMatrixWorld(true); };
-	put(eye.clone().lerp(door, 0.5));
-	let y = false;
-	for (let i = 0; i < 5; i++) y = w.sightYieldNow(eye, 1 / 72);
-	assert.ok(y, 'on the line to the door: they make room');
-	put(eye.clone().add(new THREE.Vector3(0.5, 0, 0)));
-	w.sightYield = true;
-	for (let i = 0; i < 14; i++) w.sightYield = w.sightYieldNow(eye, 1 / 72);
-	assert.ok(w.sightYield, 'not back at once');
-	for (let i = 0; i < 30; i++) w.sightYield = w.sightYieldNow(eye, 1 / 72);
-	assert.ok(!w.sightYield, 'back after 0.4 s clear');
 });
 
 test('the fan: over the left controller however it is turned', async () => {
@@ -2583,7 +2506,7 @@ test('the waiting tools never park on the levels stack (the UX review\'s S1): Po
 	for (let i = 0; i < 90; i++) frame();
 	const fan = x.fan, head = x.headWorld(), c = x.areas.centre;
 	assert.equal(fan.mode, 'edge');
-	const keys = x.modes.dollhouse.keyPoints(), keysLeft = Math.max(...keys.map((p) => angleDiff(c.ahead, yawTo(head, p))));
+	const keys = x.modes.dollhouse.doors.list.filter((k) => k.group.visible).flatMap((k) => [-1, 1].map((sx) => k.group.localToWorld(new THREE.Vector3(sx * k.w / 2, 0, 0)))), keysLeft = Math.max(...keys.map((p) => angleDiff(c.ahead, yawTo(head, p))));
 	const toolsAt = angleDiff(c.ahead, yawTo(head, fan.group.position));
 	assert.ok(toolsAt > keysLeft + THREE.MathUtils.degToRad(1), `the tools ${THREE.MathUtils.radToDeg(toolsAt).toFixed(1)}° left, the levels' edge ${THREE.MathUtils.radToDeg(keysLeft).toFixed(1)}°`);
 });
@@ -2649,7 +2572,7 @@ test('sticky tools (build 215, C1 and C2), controllers: a take starts in dock mo
 	const { x, press, frame, hands } = await setup();
 	const fan = x.fan, meter = fan.meter, c = hands.right;
 	hands.left.grip.visible = c.grip.visible = true;
-	hands.left.grip.position.set(-0.45, 1.2, -0.3);
+	hands.left.grip.position.set(-0.55, 1.2, -0.05);
 	c.grip.position.set(0.4, 0.8, 0.1); c.ray.position.copy(c.grip.position);
 	for (let i = 0; i < 40; i++) frame();
 	const place = (name) => fan.restWorld(fan.slots.findIndex((s) => s.name === name));
@@ -2685,7 +2608,7 @@ test('sticky tools (build 215, C1 and C2), controllers: a take starts in dock mo
 test('sticky tools, bare hands (build 215, C1 and C2): the pinch is the trigger in use mode only; tracking lost, the tool never drops (it fades after 1 s and comes back)', async () => {
 	const { x, frame, hands } = await setup();
 	const fan = x.fan, cam = fan.camera, c = hands.right;
-	hands.left.grip.visible = true; hands.left.grip.position.set(-0.45, 1.2, -0.3);
+	hands.left.grip.visible = true; hands.left.grip.position.set(-0.55, 1.2, -0.05);
 	for (let i = 0; i < 40; i++) frame();
 	Object.assign(c, { isHand: true, isController: false });
 	c.touch.tracked = true;
@@ -2763,7 +2686,7 @@ test('bringing a tool home with the fan hand\'s tip close by: the magnet takes i
 	const { x, frame, hands } = await setup();
 	const fan = x.fan, meter = fan.meter, c = hands.right;
 	hands.left.grip.visible = c.grip.visible = true;
-	hands.left.grip.position.set(-0.45, 1.2, -0.3);
+	hands.left.grip.position.set(-0.55, 1.2, -0.05);
 	c.ray.position.set(0.3, 1.2, -0.35); c.grip.position.copy(c.ray.position);
 	for (let i = 0; i < 30; i++) frame();
 	x.tools.take(meter, c); frame(); frame();
@@ -2785,7 +2708,7 @@ test('the magnet acts only on a tool a fresh hand placed: a lost controller at i
 	const { x, frame, hands } = await setup();
 	const fan = x.fan, meter = fan.meter, c = hands.right;
 	hands.left.grip.visible = c.grip.visible = true;
-	hands.left.grip.position.set(-0.45, 1.2, -0.3);
+	hands.left.grip.position.set(-0.55, 1.2, -0.05);
 	c.ray.position.set(0.3, 1.2, -0.35); c.grip.position.copy(c.ray.position);
 	for (let i = 0; i < 30; i++) frame();
 	x.tools.take(meter, c); frame(); frame();
@@ -2804,7 +2727,7 @@ test('the fan glides onto an armed tool: no put-back, not even once it rests the
 	const { x, frame, hands } = await setup();
 	const fan = x.fan, meter = fan.meter, c = hands.right, l = hands.left;
 	const V = THREE.Vector3, place = () => fan.restWorld(fan.slots.findIndex((s) => s.name === 'meter')), at = () => meter.object.getWorldPosition(new V());
-	const home = new V(-0.65, 1.0, -0.2), centre = new V(-0.08, 1.3, -0.42); // (home well clear of the edge spot: the held meter in use there)
+	const home = new V(-0.65, 1.0, 0.05), centre = new V(-0.08, 1.3, -0.42); // (home well out to the left, the tools riding it, well clear of the edge spot: the held meter in use there)
 	l.grip.visible = c.grip.visible = true;
 	c.ray.position.set(0.3, 1.2, -0.35); c.grip.position.copy(c.ray.position);
 	l.grip.position.copy(centre); for (let i = 0; i < 120; i++) frame(); // (the left hand in the centre: the tools wait at its left edge)
@@ -2829,7 +2752,7 @@ test('a two-handed put-back: the fan hand rises to meet the armed tool, faster t
 	const fan = x.fan, meter = fan.meter, c = hands.right, l = hands.left;
 	const V = THREE.Vector3, place = () => fan.restWorld(fan.slots.findIndex((s) => s.name === 'meter')), at = () => meter.object.getWorldPosition(new V());
 	l.grip.visible = c.grip.visible = true;
-	l.grip.position.set(-0.45, 1.0, -0.3);
+	l.grip.position.set(-0.55, 1.0, -0.05); // (well out to the left: the tools ride it, presence.md §10)
 	c.ray.position.set(0.3, 1.2, -0.35); c.grip.position.copy(c.ray.position);
 	for (let i = 0; i < 60; i++) frame();
 	x.tools.take(meter, c); frame(); frame();
@@ -2898,7 +2821,7 @@ test('the plinth\'s distance (build 215, C6): its front edge 45 cm from where yo
 	console.log(`# the plinth (C6): ${rows.join('; ')}`);
 });
 
-test('inside, the areas by the body (build 215, C7): a hand by the hip, out at arm\'s length or at the shoulder is on its side; in front of you, the centre; the scale model keeps its view-based areas', async () => {
+test('inside, the areas as at the scale model (presence.md §10: one model): by the angle from the eyes, 50° each side of the body\'s direction; a hand by the hip, out at arm\'s length or at the shoulder is on its side; held in front, the centre; 5° of hysteresis', async () => {
 	const { x, frame, go, hands } = await setup();
 	hands.left.grip.visible = hands.right.grip.visible = true;
 	go('in');
@@ -2909,31 +2832,32 @@ test('inside, the areas by the body (build 215, C7): a hand by the hip, out at a
 		hands.left.grip.position.set(-sx, sy, sz); hands.right.grip.position.set(sx, sy, sz);
 		for (let i = 0; i < 6; i++) frame();
 		seen.push(`${name}: ${x.areas.hands[L]} / ${x.areas.hands[R]}`);
-		assert.deepEqual([x.areas.hands[L], x.areas.hands[R]], ['left', 'right'], `${name} (the eyes' angle to it differs: ${seen.at(-1)})`);
+		assert.deepEqual([x.areas.hands[L], x.areas.hands[R]], ['left', 'right'], `${name} (${seen.at(-1)})`);
 	}
-	// Both hands in front of you, near the middle: the centre; the left one out 13 cm: still the centre (it enters past 15, 25% wider than build 326's 12).
+	// Both hands in front of you: the centre; the left one 45° out: still the centre; 56°: the left area; back to 52°: still left (it enters only at 50°).
+	const at = (deg) => [-0.4 * Math.tan(THREE.MathUtils.degToRad(deg)), 1.25, -0.4];
 	hands.left.grip.position.set(-0.04, 1.25, -0.4); hands.right.grip.position.set(0.04, 1.25, -0.4);
 	for (let i = 0; i < 6; i++) frame();
 	assert.deepEqual([x.areas.hands[L], x.areas.hands[R]], ['centre', 'centre'], 'in front of you');
-	hands.left.grip.position.set(-0.13, 1.25, -0.4); for (let i = 0; i < 6; i++) frame();
-	assert.equal(x.areas.hands[L], 'centre', '13 cm left: not yet');
-	hands.left.grip.position.set(-0.17, 1.25, -0.4); for (let i = 0; i < 6; i++) frame();
-	assert.equal(x.areas.hands[L], 'left', '17 cm left: the left area');
-	hands.left.grip.position.set(-0.12, 1.25, -0.4); for (let i = 0; i < 6; i++) frame();
-	assert.equal(x.areas.hands[L], 'left', 'back to 12 cm: still left (it leaves within 10)');
-	// The scale model: by the angle from the eyes, as before (a hand 12 cm left at 0.4 m is in its centre there).
+	hands.left.grip.position.set(...at(45)); for (let i = 0; i < 6; i++) frame();
+	assert.equal(x.areas.hands[L], 'centre', '45° left: not yet');
+	hands.left.grip.position.set(...at(56)); for (let i = 0; i < 6; i++) frame();
+	assert.equal(x.areas.hands[L], 'left', '56° left: the left area');
+	hands.left.grip.position.set(...at(52)); for (let i = 0; i < 6; i++) frame();
+	assert.equal(x.areas.hands[L], 'left', 'back to 52°: still left (it enters the centre at its edge)');
+	// The scale model: the same rule (a hand 45° left at 0.4 m is in its centre there too).
+	hands.left.grip.position.set(...at(45));
 	go('back');
 	for (let i = 0; i < 10; i++) frame();
 	assert.equal(x.mode, 'dollhouse');
-	assert.equal(x.areas.hands[L], 'centre', 'at the scale model: the view-based centre');
+	assert.equal(x.areas.hands[L], 'centre', 'at the scale model: the same centre');
 });
 
-test('the main hand\'s keys never freeze on the way (the Tester\'s C8 finding): the right controller back on its side, they are over it within 0.5 s, the left one near where they passed; making room, each key shrinks about its own middle, and comes back to full size where it is while a tip is near (build 345\'s E2)', async () => {
+test('the main hand\'s keys never freeze on the way (the Tester\'s C8 finding): the right controller back on its side, they are over it within 0.5 s, the left one near where they passed; they never make room: full size always (K2, P9)', async () => {
 	const { x, frame, hands } = await setup();
 	const keys = x.ui.wrist, V = THREE.Vector3;
-	x.model.storeys = 1; x.modes.dollhouse.buildLevels(); // (no levels stack: over it the keys rise clear of it, the ruling before A2, tested on its own)
 	hands.left.grip.visible = hands.right.grip.visible = true;
-	hands.left.grip.position.set(-0.45, 1.2, -0.3); hands.right.grip.position.set(0.35, 1.2, -0.3);
+	hands.left.grip.position.set(-0.55, 1.2, -0.05); hands.right.grip.position.set(0.5, 1.1, -0.15); // (both well out: tools and keys ride, presence.md §10)
 	for (let i = 0; i < 40; i++) frame();
 	const over = () => keys.pos.distanceTo(keys.anchorOf(hands.right, new V()));
 	assert.ok(keys.mode === 'home' && over() < 0.01, 'over the right hand');
@@ -2942,33 +2866,18 @@ test('the main hand\'s keys never freeze on the way (the Tester\'s C8 finding): 
 	for (let i = 0; i < 12; i++) frame();
 	// Back on its side, and the left controller's tip right where the keys are passing.
 	const passing = keys.pos.clone();
-	hands.right.grip.position.set(0.35, 1.2, -0.3);
+	hands.right.grip.position.set(0.5, 1.1, -0.15);
 	const tipOff = hands.left.touch.tip.clone().sub(hands.left.grip.getWorldPosition(new V()));
 	hands.left.grip.position.copy(x.rig.worldToLocal(passing.clone().sub(tipOff).add(new V(0, -0.05, 0.05))));
 	let n = 0;
 	for (; n < 36 && !(keys.mode === 'home' && over() < 0.03); n++) frame();
 	assert.ok(keys.mode === 'home' && over() < 0.03, `over the right hand again within 0.5 s (${n} frames; ${over().toFixed(3)} m away, mode ${keys.mode}, reach ${keys.reach})`);
-	// Settled, a tip within reach holds them; making room, Settings stays 8.2 cm beside ← Back.
+	// Settled, and wherever they go: full size, never making room (K2: presence.md §9.3).
 	for (let i = 0; i < 30; i++) frame();
-	const apart = () => keys.keys.settings.group.getWorldPosition(new V()).distanceTo(keys.keys.back.group.getWorldPosition(new V()));
-	const before = apart();
-	keys.sightYieldNow = () => true; // (as if over a live key)
-	hands.left.grip.position.set(-0.45, 1.2, -0.3);
-	for (let i = 0; i < 40; i++) frame();
-	assert.ok(keys.yieldK > 0.95 && Math.abs(apart() - before) < 1e-6 && keys.keys.back.group.scale.x < 0.55, `made room: half size, the keys as far apart (${(apart() * 100).toFixed(1)} cm)`);
-	// A tip comes within reach of the keys while they are small: they come back to full size under it, each about its own middle,
-	// never shrinking from under a finger (build 345's E2: ← Back shrank and vanished as the bare hand came to press it).
-	const tip = keys.keys.back.group.getWorldPosition(new V()).add(new V(0, 0, 0.12));
-	hands.left.grip.position.copy(x.rig.worldToLocal(tip.clone().sub(hands.left.touch.tip.clone().sub(hands.left.grip.getWorldPosition(new V())))));
-	const mid = keys.keys.back.group.getWorldPosition(new V());
-	for (let i = 0; i < 36; i++) frame();
-	assert.ok(keys.reach, 'the tip within reach');
-	assert.ok(keys.yieldK < 0.05 && keys.keys.back.group.scale.x > 0.98, `full size under the finger, though the keys are still over a live key (${keys.yieldK.toFixed(2)})`);
-	assert.ok(keys.keys.back.group.getWorldPosition(new V()).distanceTo(mid) < 1e-3 && Math.abs(apart() - before) < 1e-6, '← Back grew where it was, Settings as far beside it');
-	keys.sightYieldNow = () => false;
-	hands.left.grip.position.set(-0.45, 1.2, -0.3);
-	for (let i = 0; i < 40; i++) frame();
-	assert.ok(keys.yieldK < 0.05 && keys.keys.back.group.scale.x > 0.98, `the tip gone: full size again (${JSON.stringify({ k: keys.yieldK, to: keys.yieldTo, reach: keys.reach, s: keys.keys.back.group.scale.x, row: keys.rowYield, sight: keys.sightYield })})`);
+	assert.ok(Object.values(keys.keys).every((k) => k.group.scale.x === 1), 'full size');
+	hands.left.grip.position.set(-0.55, 1.2, -0.05); for (let i = 0; i < 10; i++) frame(); // (the left tip gone from them)
+	hands.right.grip.position.set(0, 1.2, -0.5); for (let i = 0; i < 72; i++) frame(); // (into the centre, in front of Walk in →: they wait at the edge)
+	assert.ok(keys.mode === 'edge' && Object.values(keys.keys).every((k) => k.group.scale.x === 1) && keys.keys.back.face.material.opacity >= 0.59, `waiting at the edge: full size, full strength at rest (${keys.mode}, ${keys.keys.back.group.scale.x}, ${keys.keys.back.face.material.opacity}, reach ${keys.reach})`);
 });
 
 test('a tip\'s time from its words (build 215, C9; 2 s longer, build 247\'s B8): 3.5 s + 0.4 s a word, the room\'s name counted in, never under 6.5 s; a tip not done is over with its pause: nothing comes into the lit place (build 326\'s D1)', async () => {
@@ -3110,9 +3019,11 @@ test('the main-hand switch at the scale model (build 247\'s B10): the card circl
 	assert.ok(panel.mesh.position.distanceTo(landed) < 0.005, 'just where Settings opens on that side (the Tester\'s finding: the house\'s margin kept)');
 	assert.ok(!panel.get('mainHand').dim && panel.rects().some((r) => r.id === 'mainHand'), 'live again when it lands');
 	assert.ok(sounds.includes('drift') && sounds.at(-1) === 'tick', `a soft breath of wind at the start (build 326's D8), a tick on landing (${sounds})`);
-	for (let i = 0; i < 40; i++) frame();
-	assert.ok(x.ui.wrist.side === 'left' && x.ui.wrist.group.visible && x.ui.wrist.alpha > 0.5, 'the keys back, over the new main hand');
+	assert.ok(!x.ui.wrist.group.visible || x.ui.wrist.alpha < 0.05, 'the card still open: the keys gone (P9, presence.md §9.3)');
+	x.ui.closeMenu(); for (let i = 0; i < 40; i++) frame();
+	assert.ok(x.ui.wrist.side === 'left' && x.ui.wrist.group.visible && x.ui.wrist.alpha > 0.5, 'the card closed: the keys back, on the new main hand\'s side');
 	assert.ok(x.fan.mirror === -1, 'the tools over the right hand, mirrored');
+	x.menuAction('settings'); for (let i = 0; i < 5; i++) frame(); // (open again: the switch is made on the card)
 	x.menuAction({ id: 'mainHand', value: 'right' });
 	assert.ok(x.handSwitch.busy, 'a second switch, once landed');
 	x.ui.closeAll(); frame();
@@ -3162,7 +3073,7 @@ test('the tools at rest (build 247\'s C5): the free main hand within 12.5 cm of 
 	const { x, press, frame, hands } = await setup();
 	const fan = x.fan, R = hands.right;
 	hands.left.grip.visible = R.grip.visible = true;
-	hands.left.grip.position.set(-0.45, 1.2, -0.3); // (in its own area: the tools rest over it)
+	hands.left.grip.position.set(-0.55, 1.2, -0.05); // (in its own area: the tools rest over it)
 	R.grip.position.set(0.4, 0.8, 0.1); R.ray.position.copy(R.grip.position);
 	for (let i = 0; i < 60; i++) frame();
 	assert.equal(fan.mode, 'home');
@@ -3262,7 +3173,7 @@ test('the fan\'s claim follows the selection (the Tester\'s finding on C5): the 
 		R.grip.position.add(x.rig.worldToLocal(at.clone()).sub(x.rig.worldToLocal(R.touch.tip.clone())));
 		R.ray.position.copy(R.grip.position);
 	};
-	L.grip.position.set(-0.45, 1.2, -0.3); R.grip.position.set(0.4, 0.8, 0.1); R.ray.position.copy(R.grip.position);
+	L.grip.position.set(-0.55, 1.2, -0.05); R.grip.position.set(0.4, 0.8, 0.1); R.ray.position.copy(R.grip.position);
 	for (let i = 0; i < 60; i++) frame();
 	for (let i = 0; i < 20; i++) { tipAt('camera'); frame(); }
 	assert.equal(fan.selected?.slot.name, 'camera', 'the camera selected');
@@ -3287,7 +3198,7 @@ test('the spin\'s rules (build 247\'s C5, the user\'s): at the scale model and i
 		R.ray.position.copy(R.grip.position);
 	};
 	const hold = (name, off, n) => { for (let i = 0; i < n; i++) { tipAt(name, off); frame(); } };
-	const leftHome = () => { L.grip.position.set(-0.45, 1.2, -0.3); };
+	const leftHome = () => { L.grip.position.set(-0.55, 1.2, -0.05); };
 	const away = () => { R.grip.position.set(0.4, 0.8, 0.1); R.ray.position.copy(R.grip.position); };
 	leftHome(); away();
 	for (let i = 0; i < 60; i++) frame();
@@ -3355,7 +3266,7 @@ test('C5.3 (the user approved, 28 Nov): at the centre\'s edge a grip takes the s
 	const grip = () => { press('right', 'grip'); frame(); press('right', 'grip', false); frame(); };
 	const away = () => { R.grip.position.set(0.4, 0.8, 0.1); R.ray.position.copy(R.grip.position); };
 	const atEdge = () => { L.grip.position.set(0.05, 1.2, -0.4); };
-	const leftHome = () => { L.grip.position.set(-0.45, 1.2, -0.3); };
+	const leftHome = () => { L.grip.position.set(-0.55, 1.2, -0.05); };
 	leftHome(); away();
 	for (let i = 0; i < 60; i++) frame();
 	// At the edge, at rest: the meter selected, silently; a grip at it takes it.
@@ -3404,7 +3315,7 @@ test('I5\'s reach lock (the Designer, 28 Nov): the tool hand held out in the mai
 	const fan = x.fan, L = hands.left, R = hands.right;
 	L.grip.visible = R.grip.visible = true;
 	const right = (p) => { R.grip.rotation.set(0, 0, 0); R.grip.position.copy(p); R.ray.position.copy(p); };
-	L.grip.position.set(-0.45, 1.2, -0.3); right(new THREE.Vector3(-0.6, 0.8, 0.2));
+	L.grip.position.set(-0.55, 1.2, -0.05); right(new THREE.Vector3(-0.6, 0.8, 0.2));
 	for (let i = 0; i < 60; i++) frame();
 	const i5 = () => x.rules.breaches.filter((b) => b.id === 'I5').length;
 	// The main hand reaches for the tools over the left hand, then the left hand comes across into the right area.
@@ -3426,7 +3337,7 @@ test('I5\'s reach lock (the Designer, 28 Nov): the tool hand held out in the mai
 	const areaNow = () => x.rules.areaAt(fan.group.getWorldPosition(new THREE.Vector3()), x.headWorld());
 	assert.notEqual(areaNow(), 'right', 'not in the main hand\'s area');
 	// Held out again, then the hand turns to the Settings card while still within reach: it isn't reaching, the lock lets go.
-	L.grip.position.set(-0.45, 1.2, -0.3);
+	L.grip.position.set(-0.55, 1.2, -0.05);
 	for (let i = 0; i < 60; i++) frame();
 	for (let i = 0; i < 10; i++) { near(); frame(); }
 	for (let k = 1; k <= 30; k++) { L.grip.position.set(-0.45 + k * 0.033, 1.2, -0.3 + k * 0.002); near(); frame(); }
@@ -3438,9 +3349,9 @@ test('I5\'s reach lock (the Designer, 28 Nov): the tool hand held out in the mai
 	for (let i = 0; i < 120; i++) { right(at); frame(); }
 	assert.ok(fan.mode === 'edge' && fan.rested && areaNow() !== 'right', `the tools at the centre's edge (${fan.mode}, ${areaNow()})`);
 	x.ui.closeMenu();
-	right(new THREE.Vector3(-0.6, 0.8, 0.2)); L.grip.position.set(-0.45, 1.2, -0.3);
+	right(new THREE.Vector3(-0.6, 0.8, 0.2)); L.grip.position.set(-0.55, 1.2, -0.05);
 	for (let i = 0; i < 60; i++) frame();
-	assert.equal(i5(), 0, 'I5 never broke at the scale model');
+	assert.equal(i5(), 0, `I5 never broke at the scale model: ${x.rules.breaches.filter((b) => b.id === 'I5').map((b) => `${b.t.toFixed(2)} ${b.why}`).join(' | ')}`);
 	// Inside: the tools wait at the centre's edge, the main hand reaches, the head turns left: they stay under the hand, and
 	// "ahead" holds while the hand is within reach (build 345's D7: the body never follows while a tip is at the tools).
 	go('in');
@@ -3453,7 +3364,7 @@ test('I5\'s reach lock (the Designer, 28 Nov): the tool hand held out in the mai
 	for (let i = 0; i < 90; i++) { right(hand); frame(); }
 	assert.ok(fan.lock && fan.group.getWorldPosition(new THREE.Vector3()).distanceTo(held) < 0.01, `under the reaching hand they stay put (lock ${fan.lock})`);
 	assert.ok(Math.abs(x.body.yaw - bodyWas) < 1e-9, `D7: the body held while the hand is within reach (${x.body.yaw})`);
-	assert.equal(i5(), 0, 'I5: allowed while the lock holds');
+	assert.equal(i5(), 0, `I5: allowed while the lock holds: ${x.rules.breaches.filter((b) => b.id === 'I5').map((b) => `${b.t.toFixed(2)} ${b.why}`).join(' | ')}`);
 	right(new THREE.Vector3(-0.6, 0.8, 0.2));
 	for (let i = 0; i < 120; i++) frame();
 	assert.ok(!fan.lock && fan.mode === 'edge' && fan.rested && areaNow() !== 'right', `the reach over: back to the centre's edge (${fan.mode}, ${areaNow()})`);
@@ -3465,7 +3376,7 @@ test('selecting before pointing (the Designer, 28 Nov): while a controller\'s ti
 	const { x, press, frame, hands } = await setup();
 	const d = x.modes.dollhouse, fan = x.fan, L = hands.left, R = hands.right;
 	L.grip.visible = R.grip.visible = true;
-	L.grip.position.set(-0.45, 1.2, -0.3);
+	L.grip.position.set(-0.55, 1.2, -0.05);
 	const slot = (name) => fan.slots.find((s) => s.name === name);
 	const door = d.doors.keys.get('in');
 	// The tip at the tool (grip), the laser from there through Walk in → (ray), as a controller held at the tools may point.
@@ -3505,7 +3416,7 @@ test('the open card owns both hands (§12.2, step 7(d), the Designer\'s ruling):
 	const { x, press, frame, hands } = await setup();
 	const d = x.modes.dollhouse, R = hands.right;
 	hands.left.grip.visible = R.grip.visible = true;
-	hands.left.grip.position.set(-0.45, 1.2, -0.3);
+	hands.left.grip.position.set(-0.55, 1.2, -0.05);
 	R.grip.position.set(0.1, 1.0, -0.6); R.ray.position.copy(R.grip.position);
 	for (let i = 0; i < 20; i++) frame();
 	x.ui.openMenu(); for (let i = 0; i < 5; i++) frame();
@@ -3533,41 +3444,35 @@ test('debugging aids (the architecture re-score, 27 Nov): ?log notes who owns a 
 		console.warn = console.error = () => {}; // (the log passes them on: kept quiet here)
 		x.devLog = new DevLog(x);
 		hands.left.grip.visible = hands.right.grip.visible = true;
-		hands.right.grip.position.set(0.35, 1.2, -0.3); hands.left.grip.position.set(-0.45, 1.2, -0.3);
+		hands.right.grip.position.set(0.5, 1.1, -0.15); hands.left.grip.position.set(-0.55, 1.2, -0.05);
 		for (let i = 0; i < 10; i++) frame();
 		x.tools.take(x.fan.meter, hands.right);
-		x.ui.wrist.sightYieldNow = () => true; // (a live key behind the keys: they make room)
 		for (let i = 0; i < 3; i++) frame();
 		console.warn('a test warning');
 		const text = x.devLog.lines.join('\n');
-		assert.ok(/R trigger: — → tool/.test(text) && /keys making room: — → a live key behind/.test(text), `the claims and the keys as they changed:\n${text}`);
+		assert.ok(/R trigger: — → tool/.test(text) && /keys: — → (over the hand|waiting at the edge)/.test(text), `the claims and the keys as they changed:\n${text}`);
 		assert.ok(/warning: a test warning$/.test(x.devLog.lines.at(-1)) && x.devLog.lines.length <= 8 && x.devLog.mesh.visible, 'a warning, the last 8 lines, the card shown');
 		assert.ok('R area' in ownership(x), 'the areas watched');
 		// ?hands: a controller's owners; the keys' line.
 		assert.match(controllerReadoutText(x, hands.right), /^R · trigger tool · grip tool · A tool · B — · stick —$/);
-		assert.match(keysReadoutText(x.ui.wrist), /^keys · (over the hand|waiting at the edge).* · making room: a live key behind/);
+		x.ui.wrist.group.visible = true; // (gone with the meter held, D1: the line as it reads when shown)
+		assert.match(keysReadoutText(x.ui.wrist), /^keys · (over the hand|waiting at the edge)/);
 		x.handleEnd();
 		assert.ok(!x.devLog.mesh.visible && x.devLog.lines.length === 0, 'the session ends: the card hidden, the log emptied');
 	} finally { console.warn = own.warn; console.error = own.error; }
 	// ?off=: one feature off.
 	const { x: y, frame: f, hands: h } = await setup();
 	h.left.grip.visible = h.right.grip.visible = true;
-	h.right.grip.position.set(0.35, 1.2, -0.3); h.left.grip.position.set(-0.45, 1.2, -0.3);
+	h.right.grip.position.set(0.5, 1.1, -0.15); h.left.grip.position.set(-0.55, 1.2, -0.05);
 	try {
 		DEV.off.add('tools');
 		for (let i = 0; i < 20; i++) f();
 		assert.ok(!y.fan.group.visible && y.input.controllers.every((c) => c.claim.grip === null), '?off=tools: no fan, nothing claims a grip for it');
-		DEV.off.delete('tools'); DEV.off.add('keysyield');
-		y.ui.wrist.sightYieldNow = () => true;
-		for (let i = 0; i < 60; i++) f(); // (0.8 s: the keys over the right hand sit in front of Walk in → since C7b, so they were making room; they settle back over 0.15 s steps)
-		assert.ok(!y.ui.wrist.yielded && y.ui.wrist.yieldK < 0.05, '?off=keysyield: the keys never make room');
-		y.ui.wrist.group.visible = true;
-		assert.match(keysReadoutText(y.ui.wrist), / · full size/, '?off=keysyield: the ?hands card says what the keys do: full size');
-		assert.equal(ownership(y)['keys making room'], null, '?off=keysyield: and so does ?log');
+		DEV.off.delete('tools');
 		const bare = Object.create(null); console.warn = console.error = () => {}; const dl = new DevLog(y);
 		assert.doesNotThrow(() => console.error(bare), 'a prototype-less object: the wrapper never throws');
 		console.warn = own.warn; console.error = own.error; void dl;
-		DEV.off.delete('keysyield'); DEV.off.add('tips');
+		DEV.off.add('tips');
 		assert.equal(new Pause(y).tipsOn, false, '?off=tips: no tips');
 		DEV.off.delete('tips'); DEV.off.add('portal');
 		let ran = false; const was = y.portals.update; y.portals.update = () => { ran = true; };
@@ -3697,7 +3602,7 @@ test('the rulebook watches (docs/INTERACTION_RULES.md §17, step 2): ordinary us
 	const { x, frame, press, hands, settle } = await setup();
 	x.rules = new InteractionCheck(x);
 	frame();
-	hands.left.grip.position.set(-0.45, 1.2, -0.3); hands.right.grip.position.set(0.35, 1.2, -0.3); // (moved since they arrived: proved, §12.1)
+	hands.left.grip.position.set(-0.55, 1.2, -0.05); hands.right.grip.position.set(0.5, 1.1, -0.15); // (moved since they arrived: proved, §12.1)
 	for (let i = 0; i < 10; i++) frame();
 	assert.deepEqual(x.rules.hands.map((h) => h.state), ['free', 'free'], 'two controllers, moved since they arrived: free');
 	// Grab the model with the right grip, let go.
@@ -3749,7 +3654,7 @@ test('the rulebook\'s invariants (§17, step 3): under Meta\'s menu nothing of o
 	const { x, frame, hands } = await setup();
 	x.rules = new InteractionCheck(x);
 	frame();
-	hands.left.grip.position.set(-0.45, 1.2, -0.3); hands.right.grip.position.set(0.35, 1.2, -0.3);
+	hands.left.grip.position.set(-0.55, 1.2, -0.05); hands.right.grip.position.set(0.5, 1.1, -0.15);
 	for (let i = 0; i < 10; i++) frame();
 	x.setHidden(true);
 	for (let i = 0; i < 5; i++) frame();
@@ -3772,7 +3677,7 @@ test('S11, one hand, one input shown: a frame time that steps back (the page\'s 
 	const { x, frame, hands } = await setup();
 	x.rules = new InteractionCheck(x);
 	frame();
-	hands.left.grip.position.set(-0.45, 1.2, -0.3); hands.right.grip.position.set(0.35, 1.2, -0.3);
+	hands.left.grip.position.set(-0.55, 1.2, -0.05); hands.right.grip.position.set(0.5, 1.1, -0.15);
 	for (let i = 0; i < 5; i++) frame();
 	// The clock steps back 0.6 s (the emulator's shifted session clock after its steady stick walk; once 2 runs in 4).
 	x.frame(-0.6);
@@ -3826,7 +3731,7 @@ test('a press held through a loss (S5, I14): the app reads it as let go until re
 		x.rules = new InteractionCheck(x);
 		if (broken) x.input.block = () => {}; // (the fuzz's XR_FUZZ_BREAK=block)
 		frame();
-		hands.left.grip.position.set(-0.45, 1.2, -0.3); hands.right.grip.position.set(0.35, 1.2, -0.3);
+		hands.left.grip.position.set(-0.55, 1.2, -0.05); hands.right.grip.position.set(0.5, 1.1, -0.15);
 		for (let i = 0; i < 10; i++) frame();
 		const R = hands.right, pad = R.source.gamepad;
 		pad.buttons[0].pressed = true; frame(); // (the trigger down, then tracking lost with it held)
@@ -4055,7 +3960,7 @@ test('build 345\'s E2, the Designer\'s K1 (bounded): a tip coming to the keys, o
 	const { x, frame, hands } = await setup();
 	const w = x.ui.wrist, L = hands.left, R = hands.right, V = THREE.Vector3;
 	L.grip.visible = R.grip.visible = true;
-	const rest = () => { R.grip.position.set(0.25, 1.1, -0.25); L.grip.position.set(-0.25, 1.1, -0.25); for (let i = 0; i < 90; i++) frame(); };
+	const rest = () => { R.grip.position.set(0.5, 1.1, -0.15); L.grip.position.set(-0.25, 1.1, -0.25); for (let i = 0; i < 90; i++) frame(); }; // (the right hand well out: the keys ride it, presence.md §10)
 	rest();
 	const back = () => w.keys.back.group.getWorldPosition(new V()), k = w.keys.back.group;
 	const tipAt = (dz) => { k.updateMatrixWorld(true); const at = k.localToWorld(new V(0, 0, dz)); return x.rig.worldToLocal(at.sub(L.touch.tip.clone().sub(L.grip.getWorldPosition(new V())))); }; // (the grip where its tip is dz before ← Back's face)
@@ -4068,7 +3973,7 @@ test('build 345\'s E2, the Designer\'s K1 (bounded): a tip coming to the keys, o
 	let most = 0;
 	for (let i = 0; i < 36; i++) { frame(); most = Math.max(most, back().distanceTo(b0)); }
 	assert.ok(most < 0.002, `its own hand jumping moves it not at all (${(most * 100).toFixed(2)} cm)`);
-	assert.ok(w.yieldK < 0.01 && w.alpha === 1 && w.live, 'full size, full strength, live');
+	assert.ok(w.keys.back.group.scale.x === 1 && w.alpha === 1 && w.live, 'full size, full strength, live');
 	// The right hand lost for 1.2 s (past the 1 s lost hold): still there and live under the finger.
 	const src = R.source; R.source = null;
 	for (let i = 0; i < 86; i++) frame();

@@ -327,39 +327,6 @@ export class Dollhouse {
 		xr.centerer.updateMatrixWorld(true);
 		return out.copy(xr.model.bounds).applyMatrix4(xr.centerer.matrixWorld);
 	}
-
-	/**
-	 * The points the centre area keeps clear, as seen (js/zones.js): the
-	 * model's box corners and the plinth's top corners (the keys: keyPoints()).
-	 * World space.
-	 */
-	clearPoints() {
-		const xr = this.xr, pts = [], b = this.modelBox(this._cb ??= new THREE.Box3());
-		for (const x of [b.min.x, b.max.x]) for (const y of [b.min.y, b.max.y]) for (const z of [b.min.z, b.max.z]) pts.push(new THREE.Vector3(x, y, z));
-		const { W, D } = xr.plinthSize ?? { W: 0, D: 0 };
-		for (const sx of [-1, 1]) for (const sz of [-1, 1]) pts.push(xr.stage.localToWorld(new THREE.Vector3(sx * W / 2, xr.plinthH, -xr.plinthDistance + sz * D / 2)));
-		return pts;
-	}
-
-	/**
-	 * What the scale model hands the one areas model as obstacles (presence.md §10.5; P9): Walk in →, the levels stack
-	 * and its title, the scale plate, as world points. The model and its plinth are not obstacles (§10.5). A reused list.
-	 */
-	obstaclePoints() {
-		const l = this._obst ??= { out: [], pool: [0, 1, 2, 3].map(() => new THREE.Vector3()) };
-		l.out.length = 0;
-		for (const p of this.keyPoints({ walkIn: true })) l.out.push(p);
-		for (const p of this.stackPoints()) l.out.push(p);
-		const plate = this.xr.plate?.mesh;
-		let shown = !!plate?.parent;
-		for (let o = plate; shown && o; o = o.parent) if (!o.visible) shown = false;
-		if (shown) {
-			const g = plate.geometry.parameters;
-			let i = 0;
-			for (const sx of [-1, 1]) for (const sy of [-1, 1]) l.out.push(plate.localToWorld(l.pool[i++].set(sx * g.width / 2, sy * g.height / 2, 0)));
-		}
-		return l.out;
-	}
 }
 
 // The jobs in their own files (imported above), as methods of the Dollhouse.

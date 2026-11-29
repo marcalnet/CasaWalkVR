@@ -298,8 +298,8 @@ const settled = async () => {
  * any move between layers. (They always show: build 215's C8.)
  */
 const pressWrist = async (slot) => {
-	// (Wait for the keys to be still: over the levels stack they rise on a spring as the hand moves, the Designer's ruling before A2.)
-	await page.waitForFunction(() => { const w = window.__casawalk.xr.ui.wrist; return !w.gliding && (w._liftVel?.length() ?? 0) < 0.005; }, null, { timeout: 5000, polling: 'raf' }).catch(() => {});
+	// (Wait for the keys to be still: settled where they go, over the hand or at the centre's edge.)
+	await page.waitForFunction(() => { const w = window.__casawalk.xr.ui.wrist; return w.settled && (w.vel?.length() ?? 0) < 0.01; }, null, { timeout: 5000, polling: 'raf' }).catch(() => {});
 	const at = await keyPoint(slot), from = await toLocal(await keyFront(slot));
 	await aim('left', from, await toLocal(at)); await frames(5);
 	if (slot === 'back') { // (← Back is held 1 s: the trigger stays down until the move begins)
@@ -588,15 +588,13 @@ let s = await state();
 check('enters the VR dollhouse', s.presenting && s.mode === 'dollhouse' && s.showroom, JSON.stringify({ mode: s.mode, session: s.session }));
 check('dollhouse: eyes where a 2 m person\'s would be (1.89 m)', Math.abs(s.head[1] - 1.89) < 0.005 && Math.abs(s.rig[1] - 0.29) < 0.005, `eyes ${s.head[1].toFixed(3)} m, raised ${s.rig[1].toFixed(3)} m`);
 check('the main hand\'s keys float over the right controller (the tool fan takes the left; build 215, C8)', s.keys === 'right', JSON.stringify({ keys: s.keys }));
-{ // The right hand resting ready (pose R) hides nothing live: its keys stay full size (build 247's C7c: beside the hand, Walk in → kept them shrunk).
+{ // The right hand resting ready (pose R): its keys full size, always (K2, P9: they never make room), on arrival and settled.
 	await frames(10);
-	// Twice: 10 frames after Enter VR (on arrival the keys appear already clear of the levels stack, never shrinking then rising: the lift is
-	// set at once while they were not shown; the Tester's review), and settled.
-	const read = () => page.evaluate(() => { const w = window.__casawalk.xr.ui.wrist; return { yielded: w.yielded, yieldK: +w.yieldK.toFixed(3), shown: w.group.visible, lift: +(w._lift?.length() ?? 0).toFixed(3) }; });
+	const read = () => page.evaluate(() => { const w = window.__casawalk.xr.ui.wrist; return { shown: w.group.visible, scale: Math.min(...Object.values(w.keys).map((k) => k.group.scale.x)), mode: w.mode }; });
 	const k0 = await read();
 	await frames(30);
 	const k = await read();
-	check('the main hand\'s keys at full size with the right hand resting ready, on arrival and settled (pose R; build 247\'s C7c; the ruling before A2)', k0.shown && !k0.yielded && k0.yieldK < 0.05 && k.shown && !k.yielded && k.yieldK < 0.05, JSON.stringify({ k0, k }));
+	check('the main hand\'s keys at full size with the right hand resting ready, on arrival and settled (pose R; K2: they never make room)', k0.shown && k0.scale === 1 && k.shown && k.scale === 1, JSON.stringify({ k0, k }));
 }
 {
 	// No two large surfaces at the same height: the model's floor is clear of the plinth top. (The plate standing on the plinth is not its top.)
@@ -612,20 +610,25 @@ const keysSeen = () => page.evaluate(() => {
 	const at = (slot) => w.keys[slot].group.getWorldPosition(new V()), grip = w.holder ? (w.holder.isHand ? x.input.joint(w.holder, 'wrist') : w.holder.grip.getWorldPosition(new V())) : null;
 	const seen = (p) => p.clone().applyMatrix4(x.camera.matrixWorldInverse);
 	const face = new V(0, 0, 1).transformDirection(w.group.matrixWorld), toEye = x.camera.getWorldPosition(new V()).sub(w.group.getWorldPosition(new V())).normalize();
-	return { shown: w.group.visible, holder: w.holder?.handedness ?? null, above: grip ? +(at('back').y - (w._lift?.y ?? 0) - grip.y).toFixed(3) : null, lift: +(w._lift?.length() ?? 0).toFixed(3), // (over the hand without the lift clear of the levels stack: the Designer's ruling before A2)
-		outer: +(seen(at('settings')).x - seen(at('back')).x).toFixed(3), facing: +(Math.acos(Math.min(1, face.dot(toEye))) * 180 / Math.PI).toFixed(1),
+	const right = at('back').sub(x.camera.getWorldPosition(new V())).cross(new V(0, 1, 0)).normalize(); // (your right as you look at them)
+	return { shown: w.group.visible, holder: w.holder?.handedness ?? null, above: grip ? +(at('back').y - grip.y).toFixed(3) : null,
+		outer: +at('settings').sub(at('back')).dot(right).toFixed(3), facing: +(Math.acos(Math.min(1, face.dot(toEye))) * 180 / Math.PI).toFixed(1),
 		ids: ['back', 'settings'].map((k) => w.keys[k].spec?.id ?? null), mode: w.mode };
 });
 {
 	await fingerprint('doll-entry');
-	// The right controller raised into view: its keys float 15 cm over it, ← Back over its axis, Settings to its outer side.
-	await aim('right', [0.3, 1.2, -0.35], [0.4, 1.1, -1.2]); await frames(10);
+	// The right controller held well out (73°: presence.md §10, outside the centre): its keys float 15 cm over it, ← Back over its axis,
+	// Settings to its outer side.
+	await aim('right', [0.5, 1.2, -0.15], [0.9, 1.1, -0.9]); await frames(40);
 	const ks = await keysSeen();
 	check('the main hand\'s keys float over the right controller, as seen: ← Back, then Settings to its outer side, facing the eyes (build 215, C8)', ks.shown && ks.holder === 'right' && Math.abs(ks.above - 0.15) < 0.02 && ks.outer > 0.03 && ks.facing < 3
 		&& JSON.stringify(ks.ids) === JSON.stringify(['back', 'settings']), JSON.stringify(ks));
 	await shot('hand-keys');
 	{ // The report capture (docs/INTERACTION_RULES.md §16.3b, §17 step 4b; development): both thumbsticks held 1 s keep one report of this
 		// moment, with all four parts; its picture shows what a photo leaves out (the controller and the main hand's keys, here).
+		// (The head turned 60° to the right, towards the keys and the controller held out there: since P9 they rest outside the 50°
+		// centre, out of the view ahead.)
+		await page.evaluate(() => { const a = -Math.PI / 3; window.__device.quaternion.set(0, Math.sin(a / 2), 0, Math.cos(a / 2)); }); await frames(10);
 		await button('left', 'thumbstick', 1); await button('right', 'thumbstick', 1);
 		await page.waitForFunction(() => (window.__casawalk.xr.reporter?.reports.length ?? 0) >= 1, null, { timeout: 15000, polling: 'raf' }).catch(() => {});
 		await button('left', 'thumbstick', 0); await button('right', 'thumbstick', 0); await frames(3);
@@ -655,6 +658,7 @@ const keysSeen = () => page.evaluate(() => {
 		check('the report capture (§16.3b, step 4b): both thumbsticks held 1 s keep one report with its picture, input, rules and log',
 			!!rep && rep.reports === 1 && rep.parts.picture > 10000 && rep.parts.type === 'image/png' && rep.parts.input > 10 && rep.parts.rules === 2 && rep.parts.log > 0 && rep.size[0] > 100 && rep.size[1] > 100, JSON.stringify(rep));
 		check('the report\'s picture shows what a photo leaves out: the main hand\'s keys and the controller', !!rep && rep.back > 0.3 && rep.controller > 0.3, JSON.stringify({ back: rep?.back, controller: rep?.controller }));
+		await lookAhead(); await frames(10);
 	}
 	await restRight(); await restLeft(); await frames(3);
 }
@@ -1808,8 +1812,8 @@ check(`right stick snap-turns ${s.snap}°`, Math.abs(turned - s.snap) < 0.5 && M
 		&& plate.back === 'Scale model' && plate.round && plate.hold === 1, JSON.stringify({ ids: cs.ids, plate }));
 	await shot('walk-hand-keys');
 }
-// Build 215's C7: inside, a hand's area is by the body, in metres: by the hip, out at arm's length, at the shoulder, each on its side;
-// 14 cm left of the middle, held ahead, is already the left (by the angle from the eyes it was the centre).
+// P9 (presence.md §10): inside, a hand's area is by the angle from the eyes, as at the scale model (50° each side of the body's
+// direction): by the hip, out at arm's length, at the shoulder, each on its side; 14 cm out, held ahead, is the centre.
 {
 	const saved = await page.evaluate(() => { const d = window.__device; return ['left', 'right'].map((h) => [d.controllers[h].position.toArray?.() ?? [d.controllers[h].position.x, d.controllers[h].position.y, d.controllers[h].position.z], [d.controllers[h].quaternion.x, d.controllers[h].quaternion.y, d.controllers[h].quaternion.z, d.controllers[h].quaternion.w]]); });
 	// (Placed by the body: its direction (world) and the eyes, offsets x to the right, y from the floor under the eyes, z backwards; into the rig's space.)
@@ -1822,7 +1826,7 @@ check(`right stick snap-turns ${s.snap}°`, Math.abs(turned - s.snap) < 0.5 && M
 		await place([-sx, sy, sz], [sx, sy, sz]); await frames(8);
 		got[name] = (await areas()).join('/');
 	}
-	check('inside, the areas by the body (build 215, C7): by the hip, at arm\'s length, at the shoulder and 14 cm out ahead, each hand on its own side', Object.values(got).every((v) => v === 'left/right'), JSON.stringify(got));
+	check('inside, the areas as at the scale model (P9): by the hip, at arm\'s length, at the shoulder, each hand on its own side; 14 cm out ahead, the centre', got.hip === 'left/right' && got.arm === 'left/right' && got.shoulder === 'left/right' && got.ahead14 === 'centre/centre', JSON.stringify(got));
 	await page.evaluate((saved) => { const d = window.__device; ['left', 'right'].forEach((h, i) => { d.controllers[h].position.set(...saved[i][0]); d.controllers[h].quaternion.set(...saved[i][1]); }); }, saved);
 	await frames(8);
 }
@@ -2514,7 +2518,7 @@ await page.waitForFunction(() => !window.__casawalk.xr.ui.photoFx, null, { timeo
 await frames(3);
 const pfx = await page.evaluate(() => { const x = window.__casawalk.xr; return { flash: x.veil.amount('flash') > 0, note: !!x.ui.photoNote, fx: x.ui.photoFx }; });
 check('Photo: no menu, laser, controller, hand keys, arc, marker, flash or note in it; all back after',
-	ph.during?.length === 0 && ph.before.join() === 'menu,markers,keys,hands' && ph.after.join() === 'menu,markers,keys,hands', JSON.stringify(ph));
+	ph.during?.length === 0 && ph.before.join() === 'menu,markers,hands' && ph.after.join() === 'menu,markers,hands', JSON.stringify(ph)); // (the hand keys gone while the card is open: P9, presence.md §9.3; their absence from photos: the report's picture check)
 await click('right', 'b-button');
 check('Photo: the flash and the note go again', !pfx.flash && !pfx.note && pfx.fx === null, JSON.stringify(pfx));
 await restLeft();
@@ -2687,8 +2691,8 @@ await enterVR.click(); await waitXR(); await frames(10);
 	check('stale input S9: the card closed mid-switch: the switch ends at once, nothing stranded (the tools home, the keys back, the cell live)', !cut.busy && !cut.flight && !cut.away && cut.main === 'right' && !cut.dim, JSON.stringify(cut));
 	await page.evaluate(() => { const d = window.__device; d.controllers.left.position.set(-0.08, 1.35, -0.42); d.controllers.left.quaternion.set(Math.sin(0.35), 0, 0, Math.cos(0.35)); }); await restRight(); await frames(10);
 
-	// Bare hands for S10, S2 and S8: the tools over the left hand.
-	await page.evaluate(() => { const d = window.__device; d.primaryInputMode = 'hand'; d.hands.left.position.set(-0.45, 1.2, -0.3); d.hands.left.quaternion.set(Math.sin(0.35), 0, 0, Math.cos(0.35)); d.hands.right.position.set(0.5, 0.9, 0.1); d.hands.right.quaternion.set(0, 0, 0, 1); }); // (the right hand away at first: tools waiting by it would stay put)
+	// Bare hands for S10, S2 and S8: the tools over the left hand, held well out (85°: outside the centre, presence.md §10).
+	await page.evaluate(() => { const d = window.__device; d.primaryInputMode = 'hand'; d.hands.left.position.set(-0.55, 1.2, -0.05); d.hands.left.quaternion.set(Math.sin(0.35), 0, 0, Math.cos(0.35)); d.hands.right.position.set(0.5, 0.9, 0.1); d.hands.right.quaternion.set(0, 0, 0, 1); }); // (the right hand away at first: tools waiting by it would stay put)
 	const atHome = await until(() => { const f = window.__casawalk.xr.fan; return f.alpha > 0.5 && f.mode === 'home' && !f.gliding && f.hands().take?.isHand; }, null, 15000); // (the left hand in its own area: the tools at home over it, where a tool can be selected)
 	// S10: the right fingertip within 12.5 cm of the camera's place selects it (it turns); the hand frozen there: nothing selected.
 	for (let i = 0; i < 3; i++) {
@@ -2846,12 +2850,6 @@ fs.writeFileSync(path.join(out, `xr-fingerprint-${DEVICE}.json`), JSON.stringify
 		const pr = await page.evaluate(() => { const p = window.__casawalk.xr.rules?.presence; return p ? { counts: p.counts, acted: p.acted, lines: p.lines } : null; });
 		fs.writeFileSync(path.join(out, `xr-presence-${DEVICE}.json`), JSON.stringify(pr, null, 1));
 		console.log(`PRESENCE (P1, watching only): ${pr ? `${pr.acted} actions reported; ${JSON.stringify(pr.counts)}` : 'no watch'}`);
-	}
-	{ // P9's watch, step 1 (presence.md §10): the one areas model beside today's two, for the tools and the keys. Written out
-		// to read (xr-areas-<device>.json), not yet a check: the differences are what the switch-over will change.
-		const ar = await page.evaluate(() => { const a = window.__casawalk.xr.rules?.areaWatch; return a ? { frames: a.frames, counts: a.counts, wait: Object.fromEntries(Object.entries(a.wait).map(([k, v]) => [k, { n: v.n, mean: +(v.sum / Math.max(1, v.n)).toFixed(2), max: +v.max.toFixed(2) }])), inCentre: a.inCentre, i5: a.i5, inner: a.inner, lines: a.lines } : null; });
-		fs.writeFileSync(path.join(out, `xr-areas-${DEVICE}.json`), JSON.stringify(ar, null, 1));
-		console.log(`AREAS (P9 step 1, watching only): ${ar ? `frames ${JSON.stringify(ar.frames)}; ride/wait differs ${JSON.stringify(ar.counts)}; waiting bearings ${JSON.stringify(ar.wait)}; today inside the new centre ${JSON.stringify(ar.inCentre)}; one model's own I5 ${JSON.stringify(ar.i5)}; inner reach ${JSON.stringify(ar.inner)}` : 'no watch'}`);
 	}
 	{ // S11, time running backwards: a frame time stepped back is held at 0, and only where the clocks meet (Enter VR).
 		const clock = await page.evaluate(() => window.__casawalk.xr.clock);
