@@ -2789,7 +2789,7 @@ test('the main-hand switch at the scale model (build 247\'s B10): the card circl
 	x.ui.placeWing(panel, x.ui.wingSide(), x.camera.matrix);
 	assert.ok(panel.mesh.position.distanceTo(landed) < 0.005, 'just where Settings opens on that side (the Tester\'s finding: the house\'s margin kept)');
 	assert.ok(!panel.get('mainHand').dim && panel.rects().some((r) => r.id === 'mainHand'), 'live again when it lands');
-	assert.ok(sounds.includes('whoosh') && sounds.at(-1) === 'tick', `a whoosh at the start, a tick on landing (${sounds})`);
+	assert.ok(sounds.includes('drift') && sounds.at(-1) === 'tick', `a soft breath of wind at the start (build 326's D8), a tick on landing (${sounds})`);
 	for (let i = 0; i < 40; i++) frame();
 	assert.ok(x.ui.wrist.side === 'left' && x.ui.wrist.group.visible && x.ui.wrist.alpha > 0.5, 'the keys back, over the new main hand');
 	assert.ok(x.fan.mirror === -1, 'the tools over the right hand, mirrored');

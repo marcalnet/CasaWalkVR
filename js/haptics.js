@@ -1,6 +1,7 @@
 // Controller vibration (SPEC.md phase 17, "Feel"): one meaning, one feel,
 // everywhere ("consistent in every detail"). A light tick when touching a
-// tool, a firm click when taking or returning it or placing a measuring
+// tool, a strong squeeze when taking a tool and a soft falling pair when
+// putting it back (build 326's D10), a firm click for keys and a measuring
 // point, the shutter's double knock, and a faint buzz while the marker draws.
 //
 // WebXR exposes the Touch controllers' motors as
@@ -11,6 +12,8 @@
 export const PATTERNS = {
 	tick: [{ at: 0, strength: 0.15, ms: 12 }],
 	click: [{ at: 0, strength: 0.5, ms: 25 }],
+	take: [{ at: 0, strength: 0.85, ms: 60 }, { at: 0.05, strength: 0.35, ms: 45 }], // taking a tool (build 326's D10): the strongest, one weighty squeeze (the second pulse starts inside the first, so it fades, never knocks twice)
+	putBack: [{ at: 0, strength: 0.35, ms: 20 }, { at: 0.05, strength: 0.2, ms: 20 }], // putting it back yourself (a grip away from the fan, or the magnet): a soft falling pair; never when the app puts it back
 	shutter: [{ at: 0, strength: 0.6, ms: 18 }, { at: 0.06, strength: 0.35, ms: 25 }],
 	close: [{ at: 0, strength: 0.3, ms: 15 }], // the wings closed by a pull at empty space (build 120, M1): softer than a click
 	deny: [{ at: 0, strength: 0.12, ms: 10 }, { at: 0.06, strength: 0.12, ms: 10 }], // a disabled key, an invalid teleport

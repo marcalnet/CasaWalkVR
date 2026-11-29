@@ -270,7 +270,8 @@ export class ToolFan {
 				this.taken.all++; if (!t.still || (!t.swap && t.name !== t.selected)) this.taken.wrong++; // (C5.3's zero check: a take of a tool not selected, or while they move)
 				xr.tools.take(aim.tool, take);
 			} else if (grab && held?.c === take && take.isController && (may || !on)) { // (a grip on a tool that may not be taken is spent: it puts nothing back either)
-				// A squeeze away from the fan puts the held tool back.
+				// A squeeze away from the fan puts the held tool back (a soft falling pair: you did it, build 326's D10).
+				xr.haptics.play(take, 'putBack');
 				xr.tools.putBack();
 			}
 		}
@@ -287,7 +288,7 @@ export class ToolFan {
 				const m = magnetStep(held.magnet ??= { armed: false }, held.mode, tool.distanceTo(place), { rests: !!this.rested && !this.flight, still: track.path.still() }); // (only the person brings it home: js/hold.js)
 				this.slots[i].outline.visible = OUTLINE_SHOWN && m.outline;
 				this.slots[i].ghostOn = m.outline;
-				if (m.fire) { xr.tools.putBack(); if (xr.soundLevel !== 'off') xr.sound.play('tick', 0.6); }
+				if (m.fire) { if (held.c.isController) xr.haptics.play(held.c, 'putBack'); xr.tools.putBack(); if (xr.soundLevel !== 'off') xr.sound.play('tick', 0.6); } // (you brought it home: build 326's D10)
 			}
 		} else if (this._mag) this._mag.slot = -1; // (no tool placed: the next one starts afresh)
 		for (const s of this.slots) s.ghostA = ghostStep(s, dt); // (where it goes, from the take: 20%, 35% once the magnet arms; at once gone with its tool back in place or swapped)
@@ -607,7 +608,7 @@ export class ToolFan {
 		if (quiet) return;
 		const s0 = slot.object.userData.fanScale;
 		slot.spring = xr.tweens.start({ duration: 0.3, ease: ease.spring, step: (k) => o.scale.setScalar(s0 + (1 - s0) * k), done: () => { slot.spring = null; } });
-		this.feel(c, 'grab', 'click');
+		this.feel(c, 'grab', 'take'); // (build 326's D10: the take its own strong squeeze; a swap plays only this)
 	}
 
 	/** The group a bare hand holds its tool in (in the rig; the ToolSystem places it each frame from the joints). */

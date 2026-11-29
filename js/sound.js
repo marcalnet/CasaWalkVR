@@ -23,7 +23,7 @@ export const RECIPES = {
 	// A light tick: touching a tool, a menu-like click.
 	tick: { layers: [{ tone: 'triangle', hz: 1800, env: [[0, 0], [0.002, 0.3], [0.025, 0]] }] },
 	// The laser meter's beep.
-	beep: { layers: [{ tone: 'sine', hz: 2900, env: [[0, 0], [0.005, 0.32], [0.07, 0.32], [0.09, 0]] }] },
+	beep: { layers: [{ tone: 'sine', hz: 2900, env: [[0, 0], [0.005, 0.22], [0.07, 0.22], [0.09, 0]] }] }, // (0.32 until build 326's D8: "slightly quieter")
 	// A mechanical shutter: a sharp click with a little body, then the second curtain.
 	shutter: { layers: [
 		{ noise: true, band: 2500, q: 1.2, env: [[0, 0], [0.001, 0.45], [0.02, 0]] },
@@ -42,6 +42,12 @@ export const RECIPES = {
 	] },
 	// Air moving past: a tool flying back.
 	whoosh: { layers: [{ noise: true, band: [400, 1800], q: 0.8, env: [[0, 0], [0.12, 0.35], [0.3, 0]] }] },
+	// The main-hand switch (build 326's D8: the whoosh was harsh): a slow, soft breath of wind, a low airy body with a faint high
+	// air over it, about 8 dB under the whoosh, no sharp start.
+	drift: { layers: [
+		{ noise: true, band: [300, 650], q: 0.5, env: [[0, 0], [0.7, 0.13], [1.1, 0.10], [1.8, 0]] },
+		{ at: 0.15, noise: true, band: [1400, 1900], q: 0.6, env: [[0, 0], [0.6, 0.035], [1.0, 0.025], [1.6, 0]] },
+	] },
 	// Milestone C0 (SPEC.md, "C0. Hands and touch"): touch keys, the menus, moving.
 	// A key clicks: a short dry click with a little body.
 	press: { layers: [

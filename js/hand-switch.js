@@ -137,7 +137,7 @@ export class HandSwitch {
 		if (T < 0) return;
 		if (!r.started) {
 			r.started = true;
-			xr.ui.feel(null, 'whoosh', null, 1, xr.ui.wingPan());
+			xr.ui.feel(null, 'drift', null, 1, xr.ui.wingPan()); // (a soft breath of wind: build 326's D8)
 		}
 		if (!r.keysSide && T >= SWITCH.KEYS_OUT) { r.keysSide = true; xr.ui.wrist.setSide(); } // (faded out: over the new main hand from now, still hidden)
 		// The tools: from where they were, through the point ahead of the chest, to the new hand (followed live by the fan).

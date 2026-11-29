@@ -88,7 +88,12 @@ test('tweens run on the frame clock, are capped short, and end once', () => {
 });
 
 test('vibration patterns are short and gentle, one per meaning', () => {
-	assert.deepEqual(Object.keys(PATTERNS).sort(), ['click', 'close', 'deny', 'report', 'shutter', 'tick']); // (report: development, js/report.js)
+	assert.deepEqual(Object.keys(PATTERNS).sort(), ['click', 'close', 'deny', 'putBack', 'report', 'shutter', 'take', 'tick']); // (report: development, js/report.js; take, putBack: build 326's D10)
+	// Build 326's D10: the take is the strongest pattern and one squeeze (its second pulse starts inside the first); putting back, a soft falling pair.
+	const peak = (n) => Math.max(...PATTERNS[n].map((p) => p.strength));
+	assert.ok(Object.keys(PATTERNS).every((n) => n === 'take' || peak(n) < peak('take')), 'the take: the strongest');
+	assert.ok(PATTERNS.take[1].at * 1000 < PATTERNS.take[0].ms, 'one squeeze: the second pulse starts inside the first');
+	assert.ok(PATTERNS.putBack[1].strength < PATTERNS.putBack[0].strength && peak('putBack') < peak('click'), 'put back: falling, softer than a click');
 	for (const [name, pulses] of Object.entries(PATTERNS)) {
 		for (const p of pulses) {
 			assert.ok(p.strength > 0 && p.strength <= 1 && p.ms > 0 && p.ms <= 60 && p.at >= 0 && p.at < 0.3, name);
@@ -126,10 +131,14 @@ test('Haptics plays patterns on the frame clock, and only on controllers that ca
 });
 
 test('sound recipes: short, never clipping, envelopes that start and end silent', () => {
-	assert.deepEqual(Object.keys(RECIPES).sort(), ['aim', 'beep', 'close', 'deny', 'dive', 'grab', 'open', 'portal', 'press', 'release', 'report', 'settle', 'shutter', 'squeak', 'step', 'surface', 'tick', 'whoosh']);
+	assert.deepEqual(Object.keys(RECIPES).sort(), ['aim', 'beep', 'close', 'deny', 'dive', 'drift', 'grab', 'open', 'portal', 'press', 'release', 'report', 'settle', 'shutter', 'squeak', 'step', 'surface', 'tick', 'whoosh']);
+	// Build 326's D8: the main-hand switch's drift is a soft, long breath (about 8 dB under the whoosh, no sharp start); the meter's beep 0.22.
+	const top = (n) => Math.max(...RECIPES[n].layers.flatMap((l) => l.env.map((e) => e[1])));
+	assert.ok(top('drift') <= 0.13 + 1e-9 && top('drift') < top('whoosh') / 2.5 && RECIPES.drift.layers[0].env[1][0] >= 0.5, 'the drift: quiet, slow to rise');
+	assert.equal(top('beep'), 0.22, 'the beep: slightly quieter (0.32 before)');
 	for (const [name, r] of Object.entries(RECIPES)) {
 		const len = recipeLength(r);
-		const max = name === 'dive' ? 1.7 : FEEDBACK_MAX; // (the dive is as long as the slow growth stepping inside, 1.3 s and the fade)
+		const max = name === 'dive' ? 1.7 : name === 'drift' ? 1.8 : FEEDBACK_MAX; // (the dive is as long as the slow growth stepping inside, 1.3 s and the fade; the drift, the main-hand switch's breath of wind, 1.8 s: build 326's D8)
 		assert.ok(len > 0.01 && len <= max + 0.01, `${name}: ${len} s`);
 		let peaks = 0;
 		for (const l of r.layers) {
