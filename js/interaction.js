@@ -302,11 +302,13 @@ export function isFree(c, b, own = null) { const o = ownerOf(c, b); return o ===
 
 /**
  * Owner `who` takes button b of source c for this frame, if it is free (or
- * already who's). Returns whether it is who's now. An owner not in OWNERS is
+ * already who's) and its element is live (`live`, the presence answer, P4:
+ * refused, it does nothing and is silent). Returns whether it is who's now. An owner not in OWNERS is
  * a bug (a part the gate doesn't know): it throws.
  */
-export function claim(c, b, who) {
+export function claim(c, b, who, live = true) {
 	if (!OWNERS.includes(who)) throw new Error(`the gate: unknown owner "${who}"`);
+	if (!live) return false; // (strict presence, P4: a shortcut or action goes through its owner's element, which must be live: xr.live(id))
 	if (!isFree(c, b, who)) return false;
 	c.claim[b] = who;
 	return true;

@@ -158,7 +158,7 @@ export class ToolFan {
 		// (As of last frame: what a grip or a closed hand would take (the selected tool within reach, C5), or the tip on a tool
 		// while the selection catches up (up to SPIN.switchAfter): never the model too. The Tester's finding on C5.)
 		const at = this.ruleOn ? (this.wouldTake ?? this.hot) : this.target ?? this.hot;
-		if (at && take) claim(take, 'grip', 'fan'); // (the gate, js/interaction.js: rung 5, a resting tool within reach; refused if a held tool has it. A bare hand's grip is its closing fist, §12.3: it takes a tool, never the model too, the tester's finding)
+		if (at && take) claim(take, 'grip', 'fan', this.xr.live('tools')); // (the gate, js/interaction.js: rung 5, a resting tool within reach; refused if a held tool has it. A bare hand's grip is its closing fist, §12.3: it takes a tool, never the model too, the tester's finding)
 		// While a controller's tip selects a tool (as of last frame), its laser stands aside (the Designer, 28 Nov: selecting comes
 		// before pointing): the fan takes its trigger, so no key, card, room or teleport reads it, and the beam isn't drawn
 		// (laserYields). A trigger already held when the selection begins keeps what it pressed until it is let go.

@@ -115,6 +115,7 @@ export class ToolSystem {
 		// measurement in progress ends; as the move ends it is back in the same hand, at once (it never left it).
 		if (this.xr.layerFx) {
 			if (h.pressed) { h.pressed = false; tool.trigger?.(c, 'up'); }
+			h.keyDown = false; // (a second key held into the move: spent, R1)
 			if (tool.object) tool.object.visible = false;
 			h.moveHidden = true;
 			return;
@@ -158,12 +159,12 @@ export class ToolSystem {
 		if (c.lost) { if (h.pressed) { h.pressed = false; tool.trigger?.(c, 'up'); } tool.update?.(dt, c); return; } // (out of sight: a stroke ends, nothing new starts; the stale-input checks, S5)
 		if (use && s.down.trigger && !inert) { h.pressed = true; tool.trigger?.(c, 'down'); this.xr.rules?.acted('held', 'trigger'); }
 		if (h.pressed && s.up.trigger) { h.pressed = false; tool.trigger?.(c, 'up'); }
-		if (s.down[key]) { h.hold = 0; h.fired = false; }
-		if (s[key] && !h.fired) {
+		if (s.down[key] && !inert) { h.hold = 0; h.fired = false; h.keyDown = true; } // (its owner, the held tool, live: P4)
+		if (h.keyDown && s[key] && !h.fired) {
 			h.hold += dt;
 			if (h.hold >= HOLD) { h.fired = true; tool.secondary?.(c, 'hold'); }
 		}
-		if (s.up[key] && !h.fired) tool.secondary?.(c, 'press');
+		if (s.up[key]) { if (h.keyDown && !h.fired) tool.secondary?.(c, 'press'); h.keyDown = false; } // (a key already down as it came back does nothing till let go: I14)
 		tool.update?.(dt, c);
 	}
 

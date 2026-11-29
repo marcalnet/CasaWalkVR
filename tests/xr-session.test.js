@@ -1651,7 +1651,7 @@ test('the wing: on the main hand\'s side, 30° or more off straight ahead', asyn
 test('B with the wing open closes it; A does nothing (build 215, C8: no orb, no arc)', async () => {
 	const { x, frame } = await setup();
 	frame();
-	x.menuAction('settings');
+	x.menuAction('settings'); x.stepPresence(0); // (the card live: presence, as the next frame steps it)
 	assert.ok(x.menu);
 	const wearer = x.ui.wrist.wearer;
 	assert.ok(wearer, 'the keys float over a hand');
@@ -2356,7 +2356,7 @@ test('a press at empty space closes the wing (build 120, M1): a pull at the sky 
 	const head = x.headWorld().clone();
 	const pull = () => { press('right', 'trigger'); frame(); };
 	const letGo = () => { press('right', 'trigger', false); frame(); };
-	x.menuAction('settings');
+	x.menuAction('settings'); x.stepPresence(0); // (the card live: presence, as the next frame steps it)
 	aim = { from: head.clone(), dir: x.modes.dollhouse.modelBox().getCenter(new THREE.Vector3()).sub(head).normalize() };
 	pull();
 	assert.ok(x.menu, 'at the model: nothing closes');
@@ -2369,7 +2369,7 @@ test('a press at empty space closes the wing (build 120, M1): a pull at the sky 
 	letGo(); frame();
 	assert.notEqual(c.claim.trigger, 'card', 'let go: free again');
 	// Bare hands: a quick pinch (gestures' tap) along the hand's aim ray.
-	x.menuAction('settings');
+	x.menuAction('settings'); x.stepPresence(0); // (the card live: presence, as the next frame steps it)
 	const h = x.input.controllers[0], saved = { isHand: h.isHand, gesture: h.gesture, gestures: h.gestures };
 	const tap = (at) => { Object.assign(h, { isHand: true, gesture: { fist: false, shape: { pinchAt: at } }, gestures: [{ type: 'tap' }] }); return x.ui.handTaps(); };
 	assert.equal(tap(head.clone().add(new THREE.Vector3(0.1, -0.9, -0.3))), false, 'below the waist: nothing');
@@ -2377,14 +2377,14 @@ test('a press at empty space closes the wing (build 120, M1): a pull at the sky 
 	assert.equal(tap(head.clone().add(new THREE.Vector3(0, -0.05, -0.3))), true, 'in front, aimed over the model at nothing: closes');
 	assert.ok(!x.menu);
 	// Aimed at the card's Close key (build 326's D4: the one key a pinch at a distance presses): it closes, the hand near the card or not.
-	x.menuAction('settings'); x.scene.updateMatrixWorld(true);
+	x.menuAction('settings'); x.stepPresence(0); // (the card live: presence, as the next frame steps it) x.scene.updateMatrixWorld(true);
 	const { handAimRay } = await import('../js/gestures.js');
 	const axes = x.viewAxes(), key = x.ui.closeKey.face.getWorldPosition(new THREE.Vector3());
 	const { origin } = handAimRay(head, axes.right, head.clone().add(new THREE.Vector3(0.1, -0.3, -0.3)), h.handedness);
 	const pinchAt = origin.clone().addScaledVector(key.clone().sub(origin).normalize(), 0.3);
 	assert.equal(tap(pinchAt), true, 'a quick pinch aimed at the Close key: closes');
 	assert.ok(!x.menu, 'the card closed');
-	x.menuAction('settings'); x.scene.updateMatrixWorld(true);
+	x.menuAction('settings'); x.stepPresence(0); // (the card live: presence, as the next frame steps it) x.scene.updateMatrixWorld(true);
 	const onKey = origin.clone().addScaledVector(key.clone().sub(origin).normalize(), key.distanceTo(origin) + 0.01); // (the pinch 1 cm past the key: within arm's reach, as in the emulator)
 	assert.equal(tap(onKey), true, 'a quick pinch right at the Close key (its ray from the pinch alone would pass behind): closes');
 	assert.ok(!x.menu, 'the card closed');
@@ -4124,4 +4124,33 @@ test('strict presence, P3: every pad and hit test reads presence. Under the open
 	while (!d.doorsLive && n < 40) { frame(); n++; }
 	assert.ok(n * (1 / 72) >= 0.06 && n * (1 / 72) <= 0.12, `live at half their fade (${(n / 72).toFixed(3)} s)`);
 	assert.ok(x.present.doors.p >= 0.5, 'presence p past its live line');
+});
+
+test('strict presence, P4 (F10, the Lead\'s decision): during the main-hand switch\'s flight the place is under the card: B or Y short does not close it, a grip grabs nothing, the card takes no press; once it lands, B closes it. A shortcut goes through its owner at the gate (claim\'s live)', async () => {
+	const { claim } = await import('../js/interaction.js');
+	const c0 = { claim: { trigger: null, grip: null, a: null, b: null, stickPress: null } };
+	assert.equal(claim(c0, 'b', 'hand keys', false), false, 'the gate refuses an owner whose element is not live');
+	assert.equal(c0.claim.b, null, 'and the button stays free');
+	const { x, frame, press, hands } = await setup();
+	const d = x.modes.dollhouse;
+	hands.left.grip.visible = hands.right.grip.visible = true;
+	for (let i = 0; i < 20; i++) frame();
+	x.menuAction('settings'); frame();
+	x.menuAction({ id: 'mainHand', value: 'left' });
+	for (let i = 0; i < 72; i++) frame(); // (1 s into the flight)
+	assert.ok(x.handSwitch.moving && x.boardOpen, '(in flight, the card open)');
+	assert.ok(!x.live('card') && !x.live('close') && !x.live('model') && !x.live('doors'), 'presence: the card, Close, the model and the doors not live in flight');
+	press('right', 'b'); frame(); press('right', 'b', false); frame();
+	press('left', 'b'); frame(); press('left', 'b', false); frame();
+	assert.ok(x.boardOpen, 'B or Y short: the card stays open (Close is in flight)');
+	press('right', 'grip'); frame(); frame();
+	assert.ok(!d.grab, 'a grip in flight grabs nothing');
+	press('right', 'grip', false); frame();
+	for (let n = 0; n < 72 * 6 && x.handSwitch.busy; n++) frame();
+	frame(); // (presence reads the landing on the next frame)
+	assert.ok(!x.handSwitch.moving && x.live('close'), 'landed: Close live');
+	press('right', 'b'); frame(); press('right', 'b', false); frame();
+	assert.ok(!x.boardOpen, 'landed: B closes it');
+	x.menuAction({ id: 'mainHand', value: 'right' });
+	for (let n = 0; n < 72 * 6 && x.handSwitch.busy; n++) frame();
 });

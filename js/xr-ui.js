@@ -320,9 +320,9 @@ export class XRUI {
 	 */
 	claimGrips() {
 		const xr = this.xr;
-		if (xr.handSwitch?.moving || !this.openPanels().length) return; // (the card on its way in the main-hand switch: inert)
+		if (xr.handSwitch?.moving || !this.openPanels().length || !xr.live('card')) return; // (the card on its way in the main-hand switch: inert; presence, P4)
 		for (const c of xr.input.active()) {
-			if (!claim(c, 'grip', 'card') || !c.state.down.grip) continue; // (a held tool's grip stays its own: rung 1)
+			if (!claim(c, 'grip', 'card', xr.live('card')) || !c.state.down.grip) continue; // (a held tool's grip stays its own: rung 1)
 			xr.input.blockButton(c, 'grip');
 			this.closeOnEmpty(c);
 			return;
@@ -343,6 +343,7 @@ export class XRUI {
 	 */
 	handTaps() {
 		const xr = this.xr, raycaster = xr.raycaster;
+		if (this.menu && !xr.live('card')) return false; // (the card in flight: no press closes it, P4)
 		for (const c of xr.input.controllers) {
 			if (!c.isHand || !c.gesture || c.gesture.fist || !xr.emptyHand(c) || !c.gestures.some((e) => e.type === 'tap')) continue; // (a hand holding a tool never closes the wing: harmony rule 2)
 			const s = c.gesture.shape;
@@ -356,7 +357,7 @@ export class XRUI {
 			// near the card, where a pinch at empty space would not.)
 			// (Along the whole aim line, from the shoulder through the pinch: the key is within arm's reach, at its side about as far ahead
 			// as a pinch the gate lets through, so a pinch at it sits almost on it and a ray from the pinch alone passes behind.)
-			if (this.menu && this.closeKey.group.visible) {
+			if (this.menu && this.closeKey.group.visible && xr.live('close')) {
 				raycaster.ray.origin.addScaledVector(dir, -0.4); // (back to about the shoulder)
 				raycaster.far = 1.2; // (within arm's reach of the shoulder: the key is never further, and nothing beyond is caught)
 				const hit = raycaster.intersectObject(this.closeKey.group, true).length > 0;
@@ -536,13 +537,13 @@ export class XRUI {
 	buttons() {
 		const xr = this.xr, dt = xr.frameDt ?? 1 / 72;
 		for (const c of xr.input.active()) {
-			if (c.state.down.b && isFree(c, 'b') && this.anyOpen) { xr.rules?.acted('close', 'B'); this.closeMenu(); return true; }
+			if (c.state.down.b && isFree(c, 'b') && this.anyOpen) { if (!xr.live('close')) continue; xr.rules?.acted('close', 'B'); this.closeMenu(); return true; } // (Close's shortcut: never while the card is in flight, F10; spent, silent)
 			if (c.state.down.b && isFree(c, 'b') && this.wrist.live) { this.backHold = { c, t: 0 }; xr.haptics.play(c, 'tick'); } // (an answer: the hold begun, D4) // (a light tick on the press: the hold has begun; the UX review's S4. Only while ← Back is shown and live: hidden means no interaction, D11)
 		}
 		const h = this.backHold;
 		if (h && (!h.c.state.b || !h.c.source || !this.wrist.live)) this.backHold = null; // (let go early, or ← Back hidden: it drains back)
 		else if (h) {
-			claim(h.c, 'b', 'hand keys'); // (← Back held on B or Y: the main hand's keys, rung 3, at the gate)
+			claim(h.c, 'b', 'hand keys', this.wrist.live); // (← Back held on B or Y: the main hand's keys, rung 3, at the gate)
 			xr.rules?.acted('keys', 'B held'); // (every frame of the hold: strict presence's watch, I-vis)
 			h.t += dt;
 			if (h.t >= BACK_HOLD) {

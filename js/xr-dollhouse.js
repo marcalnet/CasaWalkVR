@@ -263,7 +263,7 @@ export class Dollhouse {
 			}
 
 			// Grip: hold the model (anywhere; no aiming needed).
-			if (modelLive && c.state.down.grip && !this.grab && claim(c, 'grip', 'model')) this.startGrab(c); // (the gate: rung 6, only a grip no one above owns)
+			if (c.state.down.grip && !this.grab && claim(c, 'grip', 'model', modelLive)) this.startGrab(c); // (the gate: rung 6, only a grip no one above owns)
 			if (this.grab?.c === c && c.state.up.grip) this.release();
 		}
 		// Bare hands: hold with a closed hand, step inside with the teleport gesture.

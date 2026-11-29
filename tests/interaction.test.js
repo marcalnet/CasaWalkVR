@@ -243,8 +243,8 @@ test('the gate: the parts moved to it no longer write a source\'s owners themsel
 	assert.ok(!/'ui'/.test(src('keys.js')) && !/'ui'/.test(src('tool-fan.js')), 'no key pad or fan reads the owner \'ui\'');
 	// 7(f): the model's grab (a grip, or a bare hand's closing fist: its grip, §12.3) starts only through the gate, as 'model'.
 	for (const f of ['xr-dollhouse.js', 'dollhouse-aim.js', 'dollhouse-hold.js']) assert.ok(!/\.claim\.grip/.test(src(f)) && !/claimsFist/.test(src(f)), `${f}: the grab reads no grip owner itself`);
-	assert.match(src('xr-dollhouse.js'), /claim\(c, 'grip', 'model'\)\) this\.startGrab\(c\)/, 'a controller\'s grip grabs only if the gate gives it to the model');
-	assert.match(src('dollhouse-aim.js'), /claim\(c, 'grip', 'model'\)\) \{ this\.cancelHandAim\(\); this\.startGrab\(c\)/, 'a closing bare hand grabs only if the gate gives it to the model');
+	assert.match(src('xr-dollhouse.js'), /claim\(c, 'grip', 'model', modelLive\)\) this\.startGrab\(c\)/, 'a controller\'s grip grabs only if the gate gives it to the model');
+	assert.match(src('dollhouse-aim.js'), /claim\(c, 'grip', 'model', !busy\)\) \{ this\.cancelHandAim\(\); this\.startGrab\(c\)/, 'a closing bare hand grabs only if the gate gives it to the model');
 	assert.ok(!/claimsFist|fistTaken/.test(src('tool-fan.js')), 'the fan claims a closing bare hand at the gate, as its grip');
 	// 7(g): the teleport and the room aim ask the gate (rung 7: a trigger no one owns), and only a proved controller points.
 	for (const f of ['xr-dollhouse.js', 'xr-walk.js', 'dollhouse-aim.js']) assert.ok(!/\.claim\.(trigger|grip)/.test(src(f)), `${f}: no owner read past the gate`);
