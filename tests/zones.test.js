@@ -98,6 +98,10 @@ test('inside: the body follows the head slowly (still within ±25°, and for 2 s
 	assert.equal(body.yaw, 0, 'a tip within reach of a key or a tool (hold): the body doesn\'t move, however long');
 	body = followBody(body, r(60), f);
 	assert.equal(body.yaw, 0, '... let go: the 2 s wait starts again');
+	body = followBody({ yaw: 0, following: false, away: 0 }, r(120), f, true);
+	assert.ok(Math.abs(deg(body.yaw) - 30) < 1e-6, `held, with the head turned 120°: still never more than 90° behind (${deg(body.yaw).toFixed(1)}°), so letting go never jumps (the Tester's review)`);
+	const after = followBody(body, r(120), f);
+	assert.ok(Math.abs(deg(after.yaw) - deg(body.yaw)) < 1e-6, '... and the first frame after the hold doesn\'t move it');
 	const c = walkCentre(0);
 	assert.ok(Math.abs(deg(c.left) - 25) < 1e-9 && Math.abs(deg(c.right) + 20) < 1e-9);
 	const m = walkCentre(0, -1);

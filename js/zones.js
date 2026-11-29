@@ -153,8 +153,8 @@ export function followBody(body, head, dt, hold = false) {
 	if (!body) return { yaw: head, following: false, away: 0 };
 	let { yaw, following, away = 0 } = body;
 	let d = angleDiff(yaw, head);
-	if (hold) return { yaw, following: false, away: 0 };
-	away = Math.abs(d) > ZONES.BODY_STILL ? away + dt : 0;
+	if (hold) { following = false; away = 0; } // (held: it doesn't follow, and the wait starts again; the lag limit below still holds, the Tester's review)
+	else away = Math.abs(d) > ZONES.BODY_STILL ? away + dt : 0;
 	if (away >= ZONES.BODY_WAIT) following = true;
 	if (following) {
 		yaw += d * (1 - Math.exp(-dt / ZONES.BODY_TAU));
