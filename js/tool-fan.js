@@ -67,6 +67,10 @@ const VIEW = { camera: Math.PI, meter: Math.PI / 2, marker: Math.PI / 2 - THREE.
 // across axis (its local X; the nib is at its local -Z), about the pen's middle, inside the pose, so the yaw, the mirror and the
 // selection's spin (about the vertical, like a pen on a turntable) all keep working. Held, its pose in the hand is unchanged.
 export const FAN_TILT = { marker: -THREE.MathUtils.degToRad(45) };
+// The marker rests 1.7 cm higher in its place, the meter 7 mm (build 345's D6, the Designer): tilted, the marker's nib hung
+// under its middle and crossed its name tag as it turned while selected; the meter sat 1 mm over its tag, as if resting on it. Raised inside the tool's own rest (with the tilt), so its ghost and
+// its cover disc rise with it; restWorld adds the same, so its touch place and its magnet home do too. Its tag stays.
+export const FAN_RAISE = { marker: 0.017, meter: 0.007 }; // (each tool's lowest drawn point 8 mm or more over its own tag, measured: the marker's tilted nib, the meter's body; the camera clears it as it is)
 // Each tool's name tag: 3 cm tall, 5 cm under it; its word hand-lettered, 1.4° from about 0.5 m (12 mm capitals: build 215's C5, js/type-ramp.js).
 export const TAG = { height: 0.03, below: -0.05, readAt: 0.5 };
 TAG.px = pxFor(RAMP.kalam, 'kalam', TAG.height / LABEL_H, TAG.readAt);
@@ -568,7 +572,8 @@ export class ToolFan {
 	/** Where slot i rests in the fan (world): its place in the arc, without the touched lift or the bob. */
 	restWorld(i, out = new THREE.Vector3()) {
 		this.group.updateWorldMatrix(true, false);
-		return this.group.localToWorld(this.slotAt(i, out));
+		this.slotAt(i, out).y += FAN_RAISE[this.slots[i].name] ?? 0; // (the tool's own rest: D6's raise, in the fan's frame)
+		return this.group.localToWorld(out);
 	}
 
 	/**
@@ -733,18 +738,21 @@ function backOf(o) {
 /**
  * A slot's rest (build 326's D6): its tool's tilt in the fan (FAN_TILT), a
  * turn about its own X axis through the middle of its body (its box at fan
- * scale), so the middle stays where it was. The tool sits at identity in it.
+ * scale), so the middle stays where it was; then its raise (FAN_RAISE, build
+ * 345's D6), up the place's own vertical. The tool sits at identity in it.
  */
 export function tiltRest(s) {
 	const a = FAN_TILT[s.name] ?? 0;
 	s.rest.position.set(0, 0, 0); s.rest.quaternion.identity();
-	if (!a) return;
+	s.disc = null; // (its cover disc measured again)
+	if (!a) { s.rest.position.y = FAN_RAISE[s.name] ?? 0; return; }
 	s.object.parent?.updateWorldMatrix(true, false); // (the rest at identity: its frame is the pose's)
 	s.object.updateMatrix();
 	const c = new THREE.Box3().setFromObject(s.object, true).getCenter(new THREE.Vector3()); // (world)
 	const local = s.object.parent ? s.object.parent.worldToLocal(c.clone()) : c; // (the middle in the rest's own frame)
 	s.rest.quaternion.setFromAxisAngle(new THREE.Vector3(1, 0, 0), a);
 	s.rest.position.copy(local).sub(local.clone().applyQuaternion(s.rest.quaternion)); // (about the middle: p' = c + R(p - c))
+	s.rest.position.y += FAN_RAISE[s.name] ?? 0; // (the pose turns about the vertical only: its y is the place's up)
 }
 
 /**

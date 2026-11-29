@@ -3308,9 +3308,9 @@ test('the spin\'s rules (build 247\'s C5, the user\'s): at the scale model and i
 	leftHome(); away();
 	for (let i = 0; i < 80; i++) frame();
 	// The main hand holding a tool: no spin.
-	x.tools.take(fan.marker, R); frame();
+	x.tools.take(fan.meter, R); frame(); // (the meter: the marker, raised 1.7 cm since build 345's D6, would come within its magnet here and go home)
 	hold('camera', new THREE.Vector3(0, 0.08, 0), 20);
-	assert.ok(!fan.selected && slot('camera').spin.angle === 0, 'the main hand holding a tool: no spin');
+	assert.ok(x.tools.held?.tool === fan.meter && !fan.selected && slot('camera').spin.angle === 0, `the main hand holding a tool: no spin (${x.tools.held?.tool?.name ?? 'none held'})`);
 	x.tools.putBack(); away();
 	for (let i = 0; i < 40; i++) frame();
 	// Settling: deselected just after it starts (almost a whole turn left), back at rest within 2 s, never turning back.
@@ -3884,7 +3884,7 @@ test('build 326\'s D6: the marker rests in the fan with its nib 45° down, its m
 	frame();
 	const fan = x.fan, s = fan.slots.find((k) => k.name === 'marker'), V = THREE.Vector3;
 	assert.ok(Math.abs(FAN_TILT.marker + Math.PI / 4) < 1e-9 && !FAN_TILT.camera && !FAN_TILT.meter);
-	for (const k of fan.slots) if (k.name !== 'marker') assert.ok(k.rest.quaternion.equals(new THREE.Quaternion()) && k.rest.position.lengthSq() === 0, `${k.name}: no tilt`);
+	for (const k of fan.slots) if (k.name !== 'marker') assert.ok(k.rest.quaternion.equals(new THREE.Quaternion()) && k.rest.position.x === 0 && k.rest.position.z === 0, `${k.name}: no tilt (only build 345's D6 raise)`);
 	const nibDir = () => { s.object.updateWorldMatrix(true, false); return new V(0, 0, -1).transformDirection(s.object.matrixWorld).transformDirection(new THREE.Matrix4().copy(fan.group.matrixWorld).invert()); }; // (in the fan's own frame: the fan pitches to face you)
 	const down = () => THREE.MathUtils.radToDeg(Math.asin(-nibDir().y));
 	assert.ok(Math.abs(down() - 45) < 0.5, `the nib 45° down (${down().toFixed(1)}°)`);
@@ -3893,10 +3893,41 @@ test('build 326\'s D6: the marker rests in the fan with its nib 45° down, its m
 	s.spin.angle = 0; fan.place(x.headWorld());
 	// Its middle where it was: the tilt turns about the pen's own middle.
 	const mid = () => { s.object.updateWorldMatrix(true, true); return new THREE.Box3().setFromObject(s.object, true).getCenter(new V()); };
+	const { FAN_RAISE } = await import('../js/tool-fan.js');
 	const tilted = mid(); const q = s.rest.quaternion.clone(), p = s.rest.position.clone();
-	s.rest.quaternion.identity(); s.rest.position.set(0, 0, 0);
+	s.rest.quaternion.identity(); s.rest.position.set(0, FAN_RAISE.marker, 0); // (flat, with build 345's D6 raise: the tilt alone compared)
 	const flat = mid(); s.rest.quaternion.copy(q); s.rest.position.copy(p);
 	assert.ok(tilted.distanceTo(flat) < 0.005, `its middle stays (${(tilted.distanceTo(flat) * 1000).toFixed(1)} mm: the pivot is its box's middle; an axis-aligned box of a turned, uneven pen shifts a little)`);
+});
+
+test('build 345\'s D6: the marker rests 1.7 cm higher, the meter 7 mm (its ghost and its place with it, its tag where it was); turning while selected, at every 10°, no tool\'s drawn shape comes within 8 mm of its own name tag', async () => {
+	const { FAN_RAISE } = await import('../js/tool-fan.js');
+	const { x, frame } = await setup();
+	frame();
+	const fan = x.fan, V = THREE.Vector3;
+	assert.deepEqual(FAN_RAISE, { marker: 0.017, meter: 0.007 });
+	const m = fan.slots.find((k) => k.name === 'marker'), i = fan.slots.indexOf(m);
+	assert.ok(m.ghost.parent === m.rest, 'its ghost rises with it (in its rest)');
+	const place = fan.restWorld(i), flat = fan.group.localToWorld(fan.slotAt(i, new V()));
+	assert.ok(Math.abs(fan.group.worldToLocal(place.clone()).y - fan.group.worldToLocal(flat.clone()).y - 0.017) < 1e-6, 'its touch and magnet place 1.7 cm up the fan');
+	const lowest = (s) => { // (the drawn shape's lowest point in its place's own frame, which faces you)
+		s.home.updateWorldMatrix(true, true);
+		const inv = new THREE.Matrix4().copy(s.home.matrixWorld).invert(), v = new V();
+		let y = Infinity;
+		s.object.traverse((o) => { if (!o.isMesh || !o.geometry?.attributes.position) return; const pos = o.geometry.attributes.position, mw = new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld); for (let k = 0; k < pos.count; k++) y = Math.min(y, v.fromBufferAttribute(pos, k).applyMatrix4(mw).y); });
+		return y;
+	};
+	const bad = [];
+	for (const s of fan.slots) {
+		const tagTop = s.label.mesh.position.y + s.label.mesh.geometry.parameters.height * s.label.mesh.scale.y / 2;
+		for (let deg = 0; deg < 360; deg += 10) {
+			s.spin.angle = THREE.MathUtils.degToRad(deg); fan.place(x.headWorld());
+			const gap = lowest(s) - tagTop;
+			if (gap < 0.008) bad.push(`${s.name} at ${deg}°: ${(gap * 1000).toFixed(1)} mm`);
+		}
+		s.spin.angle = 0; fan.place(x.headWorld());
+	}
+	assert.deepEqual(bad, [], 'each tool clear of its tag by 8 mm at every angle of its turn');
 });
 
 test('build 326\'s D7: a bare hand\'s hint for the tool it holds, in use mode only; full until its first use (4 s at most), then quiet (60%, 1.5 s); none with a controller; never in photos', async () => {
