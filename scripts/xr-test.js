@@ -2847,6 +2847,12 @@ fs.writeFileSync(path.join(out, `xr-fingerprint-${DEVICE}.json`), JSON.stringify
 		fs.writeFileSync(path.join(out, `xr-presence-${DEVICE}.json`), JSON.stringify(pr, null, 1));
 		console.log(`PRESENCE (P1, watching only): ${pr ? `${pr.acted} actions reported; ${JSON.stringify(pr.counts)}` : 'no watch'}`);
 	}
+	{ // P9's watch, step 1 (presence.md §10): the one areas model beside today's two, for the tools and the keys. Written out
+		// to read (xr-areas-<device>.json), not yet a check: the differences are what the switch-over will change.
+		const ar = await page.evaluate(() => { const a = window.__casawalk.xr.rules?.areaWatch; return a ? { frames: a.frames, counts: a.counts, wait: Object.fromEntries(Object.entries(a.wait).map(([k, v]) => [k, { n: v.n, mean: +(v.sum / Math.max(1, v.n)).toFixed(2), max: +v.max.toFixed(2) }])), inCentre: a.inCentre, i5: a.i5, inner: a.inner, lines: a.lines } : null; });
+		fs.writeFileSync(path.join(out, `xr-areas-${DEVICE}.json`), JSON.stringify(ar, null, 1));
+		console.log(`AREAS (P9 step 1, watching only): ${ar ? `frames ${JSON.stringify(ar.frames)}; ride/wait differs ${JSON.stringify(ar.counts)}; waiting bearings ${JSON.stringify(ar.wait)}; today inside the new centre ${JSON.stringify(ar.inCentre)}; one model's own I5 ${JSON.stringify(ar.i5)}; inner reach ${JSON.stringify(ar.inner)}` : 'no watch'}`);
+	}
 	{ // S11, time running backwards: a frame time stepped back is held at 0, and only where the clocks meet (Enter VR).
 		const clock = await page.evaluate(() => window.__casawalk.xr.clock);
 		console.log(`CLOCK: frame times held: ${JSON.stringify(clock)}`);

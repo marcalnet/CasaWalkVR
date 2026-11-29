@@ -290,3 +290,105 @@ export function covers(eye, at, r, key, keyR, was = false) {
 	const sum = Math.asin(Math.min(1, r / dO)) + Math.asin(Math.min(1, keyR / dK)) + (was ? SIGHT.OUT : SIGHT.IN);
 	return _o.angleTo(_k) < sum;
 }
+
+// ---------------------------------------------------------------------------
+// One areas model for both places (presence.md §10, the user's "one rule for
+// the scale model and inside", 29 Nov; step P9). Step 1: computed every frame
+// beside the two models above and watched (js/interaction-check.js
+// watchAreas), not yet used; step 2 switches over and deletes the old ones.
+//
+//   1. The centre is the view ahead: VIEW (50°) each side of ahead. Nothing
+//      rests in it.
+//   2. A group (the three tools with their tags; ← Back and Settings) rides
+//      over its hand if that leaves the whole group outside the centre, else
+//      it waits just outside the centre's edge on its own side, placed by its
+//      inner edge as seen, at its hand's height and distance held to bands.
+//   3. Places add obstacles, never rules: a thing that must stay clear moves
+//      the centre's edge on its side to CLEAR beyond itself, CAP at most.
+//   4. Ahead: the direction to what the place is about (the plinth's middle),
+//      or, with nothing (inside), the body's direction.
+// ---------------------------------------------------------------------------
+
+export const AREAS = {
+	VIEW: deg(50), // the centre's half-width, both sides, both places (the user's number)
+	CLEAR: deg(3), // an obstacle moves the centre's edge to this far beyond itself
+	CAP: deg(55), // ... to this at most
+	HYST: deg(5), // a group starts riding only with its inner edge this far outside the edge (it stops at the edge)
+	BELOW_MIN: deg(10), BELOW_MAX: deg(35), // waiting: between these below eye level (the hand's own, held to the band)
+	WAIT: { tools: { near: 0.55, far: 0.6 }, keys: { near: 0.5, far: 0.6 } }, // waiting: this far from the eyes (the hand's own, held to the band)
+	NO_HAND: { below: deg(25), dist: 0.55 }, // waiting with no hand to read and none known before
+	NEAR_EYES: 0.05, // (m) a point this near the eyes, seen from above, has no steady bearing: it moves no edge
+};
+
+/** Ahead (a yaw): to the place's focus (the plinth's middle) if it has one, else the body's yaw. */
+export const aheadOf = (eyes, focus, body) => (focus ? yawTo(eyes, focus) : body);
+
+/**
+ * The centre { ahead, left, right } (yaws, as areaOf takes it): `view` each side of ahead, or CLEAR beyond the outermost
+ * obstacle point on that side as seen if that is further, never past CAP (but never under `view`). Obstacles: world points.
+ */
+export function centreOf(ahead, eyes, obstacles = [], view = AREAS.VIEW) {
+	let left = view, right = view;
+	for (const p of obstacles) {
+		if (Math.hypot(p.x - eyes.x, p.z - eyes.z) < AREAS.NEAR_EYES) continue;
+		const a = angleDiff(ahead, yawTo(eyes, p)); // (> 0: to the left)
+		const reach = Math.min(AREAS.CAP, Math.abs(a) + AREAS.CLEAR);
+		if (a > 0) left = Math.max(left, reach); else right = Math.max(right, reach);
+	}
+	return { ahead, left: ahead + left, right: ahead - right };
+}
+
+const _ie = new THREE.Vector3();
+/**
+ * The bearing (yaw) of a group's inner edge as seen from the eyes, its middle at `at`, facing the eyes, reaching `inner`
+ * metres towards the centre (side +1: a group on the left, its inner side the viewer's right).
+ */
+export function innerYaw(eyes, at, inner, side) {
+	const fx = at.x - eyes.x, fz = at.z - eyes.z, f = Math.hypot(fx, fz) || 1;
+	// (the viewer's right, horizontal and across the line of sight: forward × up)
+	return yawTo(eyes, _ie.set(at.x - (fz / f) * inner * side, at.y, at.z + (fx / f) * inner * side));
+}
+
+/** A point at yaw, `below` under eye level, `dist` from the eyes. */
+export function spotAt(eyes, yaw, below, dist, out = new THREE.Vector3()) {
+	return out.set(eyes.x - Math.sin(yaw) * Math.cos(below) * dist, eyes.y - Math.sin(below) * dist, eyes.z - Math.cos(yaw) * Math.cos(below) * dist);
+}
+
+/**
+ * Where a group rests this frame (presence.md §10.4). One function for the tools and the keys, in both places. Pure.
+ *   side     +1 the group's side is the left (the tools with the main hand on the right), -1 the right
+ *   centre   centreOf's answer
+ *   eyes     the eyes (world)
+ *   hand     null (no hand to read), or { wrist, at, fresh }: its wrist (world), the group's place over it (world), and
+ *            whether it may carry the group (fresh: tracked, proved)
+ *   inner    the group's reach towards the centre from its middle, as drawn at full size (m)
+ *   band     { near, far }: AREAS.WAIT.tools or .keys
+ *   was      'ride' | 'wait' | null: its answer last frame (the hysteresis)
+ *   last     { below, dist }: the hand's last known height and distance (for no hand), or null
+ * Fills and returns res: { mode: 'ride' | 'wait', at (world), below, dist, inner (the inner edge's yaw) }.
+ */
+export function restPlace({ side, centre, eyes, hand = null, inner, band, was = null, last = null }, res = { at: new THREE.Vector3() }) {
+	const edge = side > 0 ? centre.left : centre.right;
+	const outside = (yaw) => side * angleDiff(edge, yaw); // (> 0: outside the centre, on the group's side)
+	if (hand?.fresh && side * angleDiff(centre.ahead, yawTo(eyes, hand.wrist)) > 0) {
+		const i = innerYaw(eyes, hand.at, inner, side);
+		if (outside(i) >= (was === 'ride' ? 0 : AREAS.HYST)) {
+			res.mode = 'ride'; res.at.copy(hand.at); res.inner = i;
+			res.below = res.dist = null;
+			return res;
+		}
+	}
+	let below, dist;
+	if (hand) {
+		const w = hand.wrist, flat = Math.hypot(w.x - eyes.x, w.z - eyes.z);
+		below = THREE.MathUtils.clamp(Math.atan2(eyes.y - w.y, flat), AREAS.BELOW_MIN, AREAS.BELOW_MAX);
+		dist = THREE.MathUtils.clamp(Math.hypot(w.x - eyes.x, w.y - eyes.y, w.z - eyes.z), band.near, band.far);
+	} else ({ below, dist } = last ?? AREAS.NO_HAND);
+	// The bearing where the inner edge is on the centre's edge (the inner reach as seen depends a little on the bearing:
+	// three rounds bring it within a hundredth of a degree).
+	let yaw = edge;
+	for (let k = 0; k < 3; k++) yaw += angleDiff(innerYaw(eyes, spotAt(eyes, yaw, below, dist, res.at), inner, side), edge);
+	spotAt(eyes, yaw, below, dist, res.at);
+	res.mode = 'wait'; res.below = below; res.dist = dist; res.inner = innerYaw(eyes, res.at, inner, side);
+	return res;
+}

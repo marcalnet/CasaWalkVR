@@ -17,7 +17,7 @@ import * as THREE from 'three';
 import { stepHand, bandOf, shellOf, breaches, pointsAtInterface, isFresh, INV } from './interaction.js';
 import { aimOwner } from './hand-owner.js';
 import { BUTTONS } from './xr-input.js';
-import { areaOf, yawTo, bodyAreaOf, sideOf, TOOLS } from './zones.js';
+import { areaOf, yawTo, bodyAreaOf, sideOf, TOOLS, AREAS, aheadOf, centreOf, restPlace, innerYaw, angleDiff } from './zones.js';
 import { Label } from './panel.js';
 import { PRESENCE } from './presence.js';
 import { PAUSE } from './pause.js';
@@ -30,6 +30,13 @@ import { PAUSE } from './pause.js';
  * code drew and let act at the end of the last frame (kept in this.presence.was): the same moment, to the frame.
  */
 export const PRESENCE_WATCH = { GRACE: 0.35, SYNC: 0.05, FRAMES: 3 };
+
+/**
+ * P9's watch, step 1 (presence.md §10): the one areas model (js/zones.js restPlace) worked out each frame beside today's
+ * two models, for the tools and the keys, and where they differ: ride or wait (an episode: FRAMES frames or more), and
+ * the waiting place's bearing. Changes nothing. BEAR: a waiting bearing differing by more than this (°) is a line too.
+ */
+export const AREAS_WATCH = { FRAMES: 3, BEAR: 2, SLACK: 0.5 };
 
 export const CHECK = { KEEP: 200, LOG: 20000, BEFORE: 2, LABEL_H: 0.022, ABOVE: 0.2, LOST_SLACK: 0.1 }; // (LOST_SLACK: s past the tools' lost-hold and fade, I5) the disagreements kept; the state changes kept with a breach (s); the ?rules label's height and its place over the wrist (m)
 const PAD = { trigger: 0, grip: 1, stickPress: 3, a: 4, b: 5 }; // (the xr-standard gamepad's buttons: js/xr-input.js)
@@ -165,6 +172,7 @@ export class InteractionCheck {
 		this.hands = hands;
 		this.checkInvariants(this.snapshot(phase, head));
 		this.watchPresence();
+		this.watchAreas(head);
 		this.drawLabels(head);
 	}
 
@@ -250,6 +258,89 @@ export class InteractionCheck {
 		const r = this.xr.present?.[id], frame = this.xr.frameNo, key = `${id} ${kind}`, last = this.presence.vis[key];
 		this.presence.vis[key] = frame; // (an action reported every frame, as B or Y held: one finding per run of frames, the Tester's review)
 		if (r && !r.live && last !== frame - 1) this.presenceFinding('I-vis', id, `${kind} while not live (${r.why})`);
+	}
+
+	/**
+	 * P9's watch (step 1): for the tools and the keys, today's answer (over the hand or at the edge, and where) against the
+	 * one areas model's (js/zones.js restPlace), in both places. Kept in this.areaWatch: frames per place, episodes where
+	 * ride and wait differ (by group and place), the waiting bearings' differences, frames where today's resting group
+	 * reaches inside the new centre (the user's D3: "the plinth area free"), and the new answer's own I5 (never inside).
+	 * Not counted: a move between places, the pause, Meta's menu, the main-hand switch, the tools' reach lock and the
+	 * keys' K1 hold (both hold still), arriving, and a group not shown.
+	 */
+	watchAreas(head) {
+		const xr = this.xr, w = this.areaWatch ??= { frames: {}, counts: {}, lines: [], wait: {}, inCentre: {}, i5: {}, inner: {}, timers: {}, was: {}, last: {}, res: {} };
+		if (!xr.headLive || xr.layerFx || xr.hidden || xr.handSwitch?.busy) return;
+		const place = xr.mode === 'dollhouse' && xr.model ? 'model' : xr.mode === 'walk' && xr.body ? 'inside' : null;
+		if (!place) return;
+		const focus = place === 'model' ? xr.stage.localToWorld((this._af ??= new THREE.Vector3()).set(0, xr.plinthH, -xr.plinthDistance)) : null;
+		const ahead = aheadOf(head, focus, xr.body?.yaw);
+		const centre = centreOf(ahead, head, place === 'model' ? xr.modes.dollhouse.obstaclePoints() : []);
+		w.frames[place] = (w.frames[place] ?? 0) + 1;
+		const side = xr.fanSide(), fan = xr.fan, keys = xr.ui?.wrist;
+		if (fan) this.watchGroup(w, 'tools', place, side, centre, head, {
+			g: fan, c: fan.hands().fan, anchor: fan._anchor, target: fan._tt, mode: fan.mode,
+			skip: !fan.group.visible || !fan.pos || fan.lock || fan.flight || fan.arriving || !fan._tt,
+			full: () => fan.alpha >= 1 && !fan.selected && fan.slots.every((s) => !s.held && !s.popAt && !s.spin?.angle),
+		});
+		if (keys) this.watchGroup(w, 'keys', place, -side, centre, head, {
+			g: keys, c: keys.holder, anchor: keys.holder ? keys.anchorOf(keys.holder, this._ak ??= new THREE.Vector3()) : null, target: keys._head, mode: keys.mode,
+			skip: !keys.group.visible || !keys.pos || keys.reach || !!fan?.keysWaiting,
+			full: () => keys.alpha >= 1 && (keys.pop ?? 1) >= 1 && !keys.yieldK,
+		});
+	}
+
+	/** One group's comparison (watchAreas). o: { g (its root's owner), c (its hand), anchor, target (today's), mode (today's), skip, full() }. */
+	watchGroup(w, group, place, side, centre, head, o) {
+		const key = `${group} ${place}`, xr = this.xr, d = THREE.MathUtils.radToDeg;
+		if (o.skip || !o.mode || !o.target) { w.timers[key] = 0; w.was[group] = null; return; }
+		const inner = w.inner[`${group} ${side}`] ??= o.full() ? this.innerReach(o.g.group, side) : null; // (measured once, at full size: the drawn extent towards the centre)
+		if (inner === null) return;
+		const i = o.c ? xr.input.controllers.indexOf(o.c) : -1;
+		const wrist = i >= 0 && !o.c.lost ? xr.input.wristOf(o.c).getWorldPosition(this._aw ??= new THREE.Vector3()) : null;
+		const hand = wrist && o.anchor ? { wrist, at: o.anchor, fresh: xr.areas?.hands?.[i] != null } : null;
+		const res = restPlace({ side, centre, eyes: head, hand, inner, band: AREAS.WAIT[group], was: w.was[group], last: w.last[group] }, w.res[group] ??= { at: new THREE.Vector3() });
+		w.was[group] = res.mode;
+		if (res.below !== null && hand) w.last[group] = { below: res.below, dist: res.dist };
+		const today = o.mode === 'home' ? 'ride' : 'wait', edge = side > 0 ? centre.left : centre.right;
+		const out = (yaw) => d(side * angleDiff(edge, yaw)); // (°, > 0: outside the new centre)
+		// The new answer's own I5 (a self-check: by construction never inside), and today's resting group inside the new centre.
+		if (out(res.inner) < -AREAS_WATCH.SLACK) w.i5[key] = (w.i5[key] ?? 0) + 1;
+		if (out(innerYaw(head, o.target, inner, side)) < -AREAS_WATCH.SLACK) w.inCentre[key] = (w.inCentre[key] ?? 0) + 1;
+		const handDeg = wrist ? d(angleDiff(centre.ahead, yawTo(head, wrist))).toFixed(0) : '-';
+		if (today !== res.mode) {
+			w.timers[key] = (w.timers[key] ?? 0) + 1;
+			if (w.timers[key] === AREAS_WATCH.FRAMES) this.areaLine(w, `${key} ${today}→${res.mode}`, `today ${today}, one model ${res.mode} (hand ${handDeg}°, edge ${d(angleDiff(centre.ahead, edge)).toFixed(0)}°)`);
+		} else w.timers[key] = 0;
+		if (today === 'wait' && res.mode === 'wait') {
+			const s = w.wait[key] ??= { n: 0, sum: 0, max: 0, lines: 0 };
+			const diff = Math.abs(d(angleDiff(yawTo(head, o.target), yawTo(head, res.at))));
+			s.n++; s.sum += diff; s.max = Math.max(s.max, diff);
+			if (diff > AREAS_WATCH.BEAR && s.lines < 5 && (s.lines === 0 || diff >= s.max)) { s.lines++; this.areaLine(w, `${key} bearing`, `waiting ${d(angleDiff(centre.ahead, yawTo(head, o.target))).toFixed(1)}° today, ${d(angleDiff(centre.ahead, yawTo(head, res.at))).toFixed(1)}° one model`); }
+		}
+	}
+
+	/** A group's drawn reach towards the centre from its middle (m), at full size: its local box, the side facing the centre (side +1: the viewer's right, the group's +X, as it faces the eyes). */
+	innerReach(group, side) {
+		group.updateWorldMatrix(true, true);
+		const inv = (this._ai ??= new THREE.Matrix4()).copy(group.matrixWorld).invert(), m = this._am ??= new THREE.Matrix4();
+		const box = (this._ab ??= new THREE.Box3()).makeEmpty(), b = this._ab2 ??= new THREE.Box3();
+		group.traverseVisible((o) => {
+			if (!o.geometry) return;
+			if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
+			box.union(b.copy(o.geometry.boundingBox).applyMatrix4(m.multiplyMatrices(inv, o.matrixWorld)));
+		});
+		if (box.isEmpty()) return null;
+		const scale = group.getWorldScale(this._as ??= new THREE.Vector3()).x;
+		return (side > 0 ? box.max.x : -box.min.x) * scale;
+	}
+
+	/** An areas-watch line (P9): counted by its key, kept, on the log card with ?log or ?rules. */
+	areaLine(w, key, why) {
+		w.counts[key] = (w.counts[key] ?? 0) + 1;
+		w.lines.push(`${this.t.toFixed(2)} s  ${key}: ${why}${globalThis.__step ? `  [${globalThis.__step}]` : ''}`);
+		if (w.lines.length > CHECK.KEEP) w.lines.shift();
+		this.xr.devLog?.add(`areas: ${key}: ${why}`);
 	}
 
 	/** A presence disagreement: counted by check and id, its line kept, and on the log card with ?log or ?rules. */
