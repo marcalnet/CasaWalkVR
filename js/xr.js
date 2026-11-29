@@ -455,22 +455,25 @@ export class XRExperience {
 	 * inside by its distance from the body's centre line (build 215's C7).
 	 * this.areas = { centre, hands: [area per input entry] }.
 	 */
+	/** The tools' side for the areas (js/zones.js): +1 the left, -1 the right (Main hand: Left). */
+	fanSide() { return this.toolFan === 'right' ? -1 : 1; }
+
 	updateAreas(dt) {
 		if (!this.headLive) { this.areas = null; return; } // (no head of this session's yet: no areas, so none is kept for the next frame's hysteresis)
 		const head = this.headWorld(), prev = this.areas?.hands ?? [];
 		let centre = null;
 		if (this.mode === 'dollhouse' && this.model) {
 			const plinth = this.stage.localToWorld((this._pc ??= new THREE.Vector3()).set(0, this.plinthH, -this.plinthDistance));
-			centre = scaleCentre(head, plinth, this.modes.dollhouse.clearPoints(), this.modes.dollhouse.keyPoints());
+			centre = scaleCentre(head, plinth, this.modes.dollhouse.clearPoints(), this.modes.dollhouse.keyPoints(), this.fanSide());
 		} else if (this.mode === 'walk') {
 			this.body = followBody(this.body, this.viewYaw(), dt);
-			centre = walkCentre(this.body.yaw);
+			centre = walkCentre(this.body.yaw, this.fanSide());
 		}
 		const w = this._aw ??= new THREE.Vector3();
 		const hands = this.input.controllers.map((c, i) => {
 			if (!centre || !(c.isHand ? c.touch.tracked : c.isController && !c.resting)) return null;
 			const p = this.input.wristOf(c).getWorldPosition(w);
-			return this.mode === 'walk' ? bodyAreaOf(sideOf(head, this.body.yaw, p), prev[i]) : areaOf(yawTo(head, p), centre, prev[i]);
+			return this.mode === 'walk' ? bodyAreaOf(sideOf(head, this.body.yaw, p), prev[i], this.fanSide()) : areaOf(yawTo(head, p), centre, prev[i]);
 		});
 		this.areas = { centre, hands };
 	}

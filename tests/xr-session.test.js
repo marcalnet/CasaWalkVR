@@ -2507,7 +2507,7 @@ test('the fan glides onto an armed tool: no put-back, not even once it rests the
 	const edge = place();
 	l.grip.position.copy(home); for (let i = 0; i < 120; i++) frame();
 	x.tools.take(meter, c);
-	for (let k = 0; k < 3; k++) { c.ray.position.add(x.rig.worldToLocal(edge.clone().add(new V(0.03, 0, 0))).sub(x.rig.worldToLocal(at()))); c.grip.position.copy(c.ray.position); frame(); }
+	for (let k = 0; k < 3; k++) { c.ray.position.add(x.rig.worldToLocal(edge.clone().add(new V(-0.03, 0, 0))).sub(x.rig.worldToLocal(at()))); c.grip.position.copy(c.ray.position); frame(); } // (just past the edge spot, on the fan's side: the reach lock stops the fan as it nears the holding hand, so its place stops within the magnet's reach of it, centre 25% wider)
 	assert.equal(x.tools.held.mode, 'use', 'held where the edge spot is, in use (armed)');
 	l.grip.position.copy(centre); for (let i = 0; i < 120; i++) frame(); // (the fan glides to the edge, onto the meter, and rests)
 	assert.ok(at().distanceTo(place()) < 0.125, `its place came within reach (${at().distanceTo(place()).toFixed(3)} m)`);
@@ -2605,17 +2605,17 @@ test('inside, the areas by the body (build 215, C7): a hand by the hip, out at a
 		seen.push(`${name}: ${x.areas.hands[L]} / ${x.areas.hands[R]}`);
 		assert.deepEqual([x.areas.hands[L], x.areas.hands[R]], ['left', 'right'], `${name} (the eyes' angle to it differs: ${seen.at(-1)})`);
 	}
-	// Both hands in front of you, near the middle: the centre; the left one back out 10 cm: still the centre (it enters past 12).
+	// Both hands in front of you, near the middle: the centre; the left one out 13 cm: still the centre (it enters past 15, 25% wider than build 326's 12).
 	hands.left.grip.position.set(-0.04, 1.25, -0.4); hands.right.grip.position.set(0.04, 1.25, -0.4);
 	for (let i = 0; i < 6; i++) frame();
 	assert.deepEqual([x.areas.hands[L], x.areas.hands[R]], ['centre', 'centre'], 'in front of you');
-	hands.left.grip.position.set(-0.10, 1.25, -0.4); for (let i = 0; i < 6; i++) frame();
-	assert.equal(x.areas.hands[L], 'centre', '10 cm left: not yet');
-	hands.left.grip.position.set(-0.14, 1.25, -0.4); for (let i = 0; i < 6; i++) frame();
-	assert.equal(x.areas.hands[L], 'left', '14 cm left: the left area');
-	hands.left.grip.position.set(-0.10, 1.25, -0.4); for (let i = 0; i < 6; i++) frame();
-	assert.equal(x.areas.hands[L], 'left', 'back to 10 cm: still left (it leaves within 8)');
-	// The scale model: by the angle from the eyes, as before (a hand 14 cm left at 0.4 m is in its centre there).
+	hands.left.grip.position.set(-0.13, 1.25, -0.4); for (let i = 0; i < 6; i++) frame();
+	assert.equal(x.areas.hands[L], 'centre', '13 cm left: not yet');
+	hands.left.grip.position.set(-0.17, 1.25, -0.4); for (let i = 0; i < 6; i++) frame();
+	assert.equal(x.areas.hands[L], 'left', '17 cm left: the left area');
+	hands.left.grip.position.set(-0.12, 1.25, -0.4); for (let i = 0; i < 6; i++) frame();
+	assert.equal(x.areas.hands[L], 'left', 'back to 12 cm: still left (it leaves within 10)');
+	// The scale model: by the angle from the eyes, as before (a hand 12 cm left at 0.4 m is in its centre there).
 	go('back');
 	for (let i = 0; i < 10; i++) frame();
 	assert.equal(x.mode, 'dollhouse');

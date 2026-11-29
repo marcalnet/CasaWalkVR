@@ -7,14 +7,16 @@ import { ZONES, TOOLS, scaleCentre, walkCentre, followBody, areaOf, bodyAreaOf, 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const deg = THREE.MathUtils.radToDeg;
 
-test('the scale model\'s centre: the span of what must stay clear plus 5°, at least ±20° and at most ±40° about ahead', () => {
+test('the scale model\'s centre: the span of what must stay clear plus 5°, at least 20° and at most 40° about ahead, 25-50° on the tools\' side (25% wider: the user, 29 Nov)', () => {
 	const head = V(0, 1.6, 0), plinth = V(0, 1.24, -1.2);
 	assert.ok(Math.abs(yawTo(head, plinth)) < 1e-9, 'ahead: the plinth\'s centre');
 	const small = scaleCentre(head, plinth, [V(-0.1, 1.3, -1.2), V(0.1, 1.3, -1.2)]);
-	assert.ok(Math.abs(deg(small.left) - 20) < 1e-6 && Math.abs(deg(small.right) + 20) < 1e-6, 'a small model: ±20°');
+	assert.ok(Math.abs(deg(small.left) - 25) < 1e-6 && Math.abs(deg(small.right) + 20) < 1e-6, 'a small model: 25° on the tools\' side, 20° on the main hand\'s');
+	const mirrored = scaleCentre(head, plinth, [V(-0.1, 1.3, -1.2), V(0.1, 1.3, -1.2)], [], -1);
+	assert.ok(Math.abs(deg(mirrored.left) - 20) < 1e-6 && Math.abs(deg(mirrored.right) + 25) < 1e-6, 'Main hand: Left: the tools\' side is the right');
 	const wide = scaleCentre(head, plinth, [V(-0.8, 1.3, -1), V(0.5, 1.3, -1)]);
 	const leftSpan = deg(Math.atan2(0.8, 1)) + 5, rightSpan = deg(Math.atan2(0.5, 1)) + 5;
-	assert.ok(Math.abs(deg(wide.left) - Math.min(40, leftSpan)) < 1e-6 && Math.abs(-deg(wide.right) - Math.min(40, rightSpan)) < 1e-6, `its span plus 5°, at most 40° (${deg(wide.left).toFixed(1)}, ${deg(wide.right).toFixed(1)})`);
+	assert.ok(Math.abs(deg(wide.left) - Math.min(40, leftSpan) * 1.25) < 1e-6 && Math.abs(-deg(wide.right) - Math.min(40, rightSpan)) < 1e-6, `its span plus 5°, at most 50° (tools) and 40° (${deg(wide.left).toFixed(1)}, ${deg(wide.right).toFixed(1)})`);
 	// The keys (the levels stack) count in full, past 40° if need be (the UX review's S1: the levels stack at about 35-46° to the left), never past 47° (build 247's C7b).
 	const keyEdge = V(-0.75 * Math.sin(THREE.MathUtils.degToRad(43)), 1.0, -0.75 * Math.cos(THREE.MathUtils.degToRad(43)));
 	const keyed = scaleCentre(head, plinth, [V(-0.1, 1.3, -1.2), V(0.1, 1.3, -1.2)], [keyEdge, V(0.1, 1.0, -0.6)]);
@@ -23,7 +25,7 @@ test('the scale model\'s centre: the span of what must stay clear plus 5°, at l
 	assert.ok(Math.abs(deg(scaleCentre(head, plinth, [V(-0.1, 1.3, -1.2), V(0.1, 1.3, -1.2)], [nearer]).left) - 45) < 1e-6, 'a key edge at 40°: 45°');
 });
 
-test('inside: the body follows the head slowly (still within ±25°, a 0.8 s pull beyond, never 60° behind); the centre ±20° about it', () => {
+test('inside: the body follows the head slowly (still within ±25°, a 0.8 s pull beyond, never 60° behind); the centre 25° on the tools\' side and 20° on the main hand\'s about it', () => {
 	let body = followBody(null, 0, 1 / 72);
 	assert.equal(body.yaw, 0, 'it starts where the head looks');
 	for (let i = 0; i < 72; i++) body = followBody(body, THREE.MathUtils.degToRad(20), 1 / 72);
@@ -33,17 +35,20 @@ test('inside: the body follows the head slowly (still within ±25°, a 0.8 s pul
 	for (let i = 0; i < 72 * 4; i++) body = followBody(body, THREE.MathUtils.degToRad(90), 1 / 72);
 	assert.ok(Math.abs(deg(angleDiff(body.yaw, THREE.MathUtils.degToRad(90)))) < 1.01 && !body.following, 'turned to face it: the body faces the same way within a few seconds');
 	const c = walkCentre(0);
-	assert.ok(Math.abs(deg(c.left) - 20) < 1e-9 && Math.abs(deg(c.right) + 20) < 1e-9);
+	assert.ok(Math.abs(deg(c.left) - 25) < 1e-9 && Math.abs(deg(c.right) + 20) < 1e-9);
+	const m = walkCentre(0, -1);
+	assert.ok(Math.abs(deg(m.left) - 20) < 1e-9 && Math.abs(deg(m.right) + 25) < 1e-9, 'Main hand: Left: mirrored');
 });
 
 test('which area a hand is in, with 5° of hysteresis (it enters the centre at the edge, leaves 5° outside); height doesn\'t matter', () => {
 	const c = walkCentre(0), r = THREE.MathUtils.degToRad;
-	assert.equal(areaOf(r(30), c), 'left');
-	assert.equal(areaOf(r(-30), c), 'right');
-	assert.equal(areaOf(r(10), c), 'centre');
-	assert.equal(areaOf(r(22), c, 'centre'), 'centre', 'just outside: still the centre');
-	assert.equal(areaOf(r(26), c, 'centre'), 'left', 'more than 5° outside: out');
-	assert.equal(areaOf(r(22), c, 'left'), 'left', 'from outside: enters only at the edge');
+	assert.equal(areaOf(r(35), c), 'left');
+	assert.equal(areaOf(r(-35), c), 'right');
+	assert.equal(areaOf(r(-22), c), 'right', 'the main hand\'s side keeps build 326\'s 20°');
+	assert.equal(areaOf(r(22), c), 'centre', 'build 326\'s left edge (20°) is the centre now');
+	assert.equal(areaOf(r(27), c, 'centre'), 'centre', 'just outside: still the centre');
+	assert.equal(areaOf(r(31), c, 'centre'), 'left', 'more than 5° outside: out');
+	assert.equal(areaOf(r(27), c, 'left'), 'left', 'from outside: enters only at the edge');
 	assert.ok(ZONES.HYST > 0);
 });
 
@@ -51,10 +56,10 @@ test('the waiting tools: at the edge, 3° inside the fan\'s area, 10-35° below 
 	const head = V(0, 1.6, 0), c = walkCentre(0);
 	const p = edgeSpot(head, c, 1, V(0.1, 1.6, -0.2));
 	const yaw = deg(yawTo(head, p)), d = p.distanceTo(head), below = deg(Math.asin((head.y - p.y) / d));
-	assert.ok(Math.abs(yaw - 23) < 1e-6, `the left edge plus 3° (${yaw.toFixed(1)}°)`);
+	assert.ok(Math.abs(yaw - 28) < 1e-6, `the left edge plus 3° (${yaw.toFixed(1)}°)`);
 	assert.ok(Math.abs(d - 0.4) < 1e-9 && Math.abs(below - 10) < 1e-6, `the hand near the face, level: clamped to 0.40 m and 10° below (${d.toFixed(2)} m, ${below.toFixed(1)}°)`);
-	const right = edgeSpot(head, c, -1, V(0, 0.5, -1));
-	assert.ok(Math.abs(deg(yawTo(head, right)) + 23) < 1e-6 && Math.abs(right.distanceTo(head) - 0.6) < 1e-9, 'Main hand: Left: the right edge, 0.60 m at most');
+	const right = edgeSpot(head, walkCentre(0, -1), -1, V(0, 0.5, -1));
+	assert.ok(Math.abs(deg(yawTo(head, right)) + 28) < 1e-6 && Math.abs(right.distanceTo(head) - 0.6) < 1e-9, 'Main hand: Left: the right edge, 0.60 m at most');
 	const near = keepFromEyes(V(0, 1.6, -0.1), head);
 	assert.ok(Math.abs(near.distanceTo(head) - TOOLS.EYES) < 1e-9, 'pushed out to 0.30 m, never hidden');
 	const pos = V(0, 0, 0), vel = V(0, 0, 0), to = V(1, 0, 0);
@@ -78,11 +83,11 @@ test('the orb never hides a live key: covers when nearer and within the radii pl
 	assert.ok(!orbCovers(eye, at, SIGHT.ORB_R, key, 0.17, false) && orbCovers(eye, at, SIGHT.ORB_R, key, 0.17, true), 'between +1° and +3°: it keeps what it was');
 });
 
-test('inside, the areas are by the body, in metres (build 215, C7): more than 12 cm left or right of its centre line, from the base of the neck; a side is left only within 8 cm', () => {
+test('inside, the areas are by the body, in metres (build 215, C7): more than 12 cm left or right of its centre line (15 cm on the tools\' side: 25% wider, the user, 29 Nov), from the base of the neck; a side is left only within 8 cm (10 cm)', () => {
 	assert.deepEqual([ZONES.NECK_DOWN, ZONES.NECK_BACK, ZONES.SIDE, ZONES.SIDE_OUT], [0.15, 0.08, 0.12, 0.08]);
 	const head = V(0, 1.6, 0), r = THREE.MathUtils.degToRad;
 	// By the hip, out to the side at arm's length, at the shoulder, held ahead: one area each side, whatever the angle from the eyes.
-	const spots = { hip: [0.22, 0.95, 0.05], arm: [0.6, 1.35, -0.1], shoulder: [0.2, 1.45, -0.15], ahead: [0.15, 1.2, -0.5] };
+	const spots = { hip: [0.22, 0.95, 0.05], arm: [0.6, 1.35, -0.1], shoulder: [0.2, 1.45, -0.15], ahead: [0.19, 1.2, -0.5] }; // (held ahead: 19 cm aside; 15 cm, a side in build 326, is the centre since it is 25% wider)
 	for (const yaw of [0, r(90), r(-150)]) {
 		const turn = (x, y, z) => V(x * Math.cos(yaw) + z * Math.sin(yaw), y, -x * Math.sin(yaw) + z * Math.cos(yaw)); // (the body turned: its left stays its left)
 		for (const [name, [x, y, z]] of Object.entries(spots)) {
@@ -92,13 +97,15 @@ test('inside, the areas are by the body, in metres (build 215, C7): more than 12
 		assert.equal(bodyAreaOf(sideOf(head, yaw, turn(-0.05, 1.3, -0.4))), 'centre', 'in front of you');
 		assert.equal(bodyAreaOf(sideOf(head, yaw, turn(0.05, 1.3, -0.4))), 'centre');
 	}
-	// The hysteresis: into the left past 12 cm, out of it only within 8 cm; the same on the right.
-	assert.equal(bodyAreaOf(0.10, 'centre'), 'centre');
-	assert.equal(bodyAreaOf(0.13, 'centre'), 'left');
-	assert.equal(bodyAreaOf(0.09, 'left'), 'left', 'within 12 cm but beyond 8: still left');
-	assert.equal(bodyAreaOf(0.07, 'left'), 'centre');
-	assert.equal(bodyAreaOf(-0.09, 'right'), 'right');
+	// The hysteresis: into the left past 15 cm, out of it only within 10 cm; the same on the right.
+	assert.equal(bodyAreaOf(0.13, 'centre'), 'centre', 'a side in build 326, the centre now');
+	assert.equal(bodyAreaOf(0.16, 'centre'), 'left');
+	assert.equal(bodyAreaOf(0.11, 'left'), 'left', 'within 15 cm but beyond 10: still left');
+	assert.equal(bodyAreaOf(0.09, 'left'), 'centre');
+	assert.equal(bodyAreaOf(-0.09, 'right'), 'right', 'the main hand\'s side: build 326\'s 12 and 8 cm');
 	assert.equal(bodyAreaOf(-0.13, null), 'right');
+	assert.equal(bodyAreaOf(-0.13, null, -1), 'centre', 'Main hand: Left: the right is the tools\' side, 15 cm');
+	assert.equal(bodyAreaOf(0.13, null, -1), 'left');
 	// The line starts 8 cm behind the eyes, so a hand right at the eyes' side counts as beside the body.
 	assert.ok(Math.abs(sideOf(head, 0, V(-0.2, 1.6, 0.08)) - 0.2) < 1e-9, 'level with the neck, 20 cm left');
 });

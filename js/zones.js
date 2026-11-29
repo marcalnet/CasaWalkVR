@@ -16,14 +16,15 @@
 // than 60°; a snap turn or teleport turns it at once with the rig).
 // The centre: at the scale model, the span as seen of the model, the plinth
 // and its keys, plus 5° each side, at least ±20° and at most ±40° about
-// ahead; inside, ±20° (where the waiting tools go). At the scale model a hand
+// ahead; inside, ±20° (where the waiting tools go); on the tools' side 25%
+// wider (WIDER, the user's decision after build 326). At the scale model a hand
 // is in an area by the horizontal angle from the eyes to its wrist (or grip),
 // with 5° of hysteresis: it enters the centre at its edge and leaves only 5°
 // outside it (what matters there is not covering the model). Inside, by the
 // body, in metres (build 215's C7): the body's centre line runs forward from
 // the base of the neck (15 cm below and 8 cm behind the eyes); a hand more
-// than 12 cm to its left is in the left area, more than 12 cm to its right in
-// the right, and it leaves a side only once back within 8 cm. By the hip, out
+// than 12 cm to its right is in the right area (the tools' side: 15 cm), and
+// it leaves a side only once back within 8 cm (10 cm). By the hip, out
 // to the side or at the shoulder: the same area. Height doesn't matter.
 //
 // The tools (TOOLS): home over the left hand while it is in the left area;
@@ -39,15 +40,28 @@ import * as THREE from 'three';
 
 const deg = THREE.MathUtils.degToRad;
 
+/**
+ * The centre 25% wider on the tools' side than build 326's (the user, 29 Nov:
+ * "the central area about 25% wider, so the tools stay on the left"): its
+ * least and most half-width at the scale model, its half-width inside, and
+ * inside the body's side distances, on the fan hand's side only (`fanSide`:
+ * +1 the left; the main hand's side keeps its width, so its keys stay over a
+ * hand resting ready). The tools wait at its edge, so they wait further out,
+ * and a hand circling near the edge crosses it less often (build 326's B3:
+ * the tools switching between over the hand and the edge felt like a pull
+ * towards the front).
+ */
+export const WIDER = 1.25;
+
 export const ZONES = {
-	MARGIN: deg(5), MIN: deg(20), MAX: deg(40), // the scale model's centre: its span plus 5°, within ±20-40°
+	MARGIN: deg(5), MIN: deg(20), MAX: deg(40), // the scale model's centre: its span plus 5°, within ±20-40° (x WIDER on the tools' side: 25-50°)
 	KEYS_MAX: deg(47), // ... the levels stack widens it on its side, never past this (build 247's C7b, check 4: past it, the keys' sight yield keeps it in sight)
 	HYST: deg(5), // a hand leaves the centre only this far outside its edge
-	WALK_HALF: deg(20), // inside: the centre is ±20° about the body's direction
+	WALK_HALF: deg(20), // inside: the centre is ±20° about the body's direction (x WIDER on the tools' side: 25°)
 	BODY_STILL: deg(25), BODY_TAU: 0.8, BODY_LAG: deg(60), // the body's direction follows the head's
 	// Inside (build 215's C7): the body's centre line from the base of the neck (this far below and behind the eyes, m);
 	// a hand more than SIDE from it is to that side, and leaves the side only within SIDE_OUT (4 cm of hysteresis).
-	NECK_DOWN: 0.15, NECK_BACK: 0.08, SIDE: 0.12, SIDE_OUT: 0.08,
+	NECK_DOWN: 0.15, NECK_BACK: 0.08, SIDE: 0.12, SIDE_OUT: 0.08, // (x WIDER on the tools' side: 15 cm, leaving within 10 cm)
 };
 
 export const TOOLS = {
@@ -75,7 +89,7 @@ export const yawTo = (from, to) => Math.atan2(-(to.x - from.x), -(to.z - from.z)
  * past KEYS_MAX: the waiting tools never park on a key (the UX review's S1: the
  * levels sit about 35-48° to the side).
  */
-export function scaleCentre(head, plinthCentre, points, keys = []) {
+export function scaleCentre(head, plinthCentre, points, keys = [], fanSide = 1) {
 	const ahead = yawTo(head, plinthCentre);
 	const span = (list) => {
 		let left = 0, right = 0;
@@ -85,15 +99,15 @@ export function scaleCentre(head, plinthCentre, points, keys = []) {
 		}
 		return { left, right: -right };
 	};
-	const clamp = (v) => THREE.MathUtils.clamp(v + ZONES.MARGIN, ZONES.MIN, ZONES.MAX);
+	const clamp = (v, wide) => THREE.MathUtils.clamp(v + ZONES.MARGIN, ZONES.MIN, ZONES.MAX) * (wide ? WIDER : 1);
 	const m = span(points), k = span(keys);
 	const key = (v) => (keys.length ? Math.min(v + ZONES.MARGIN, ZONES.KEYS_MAX) : 0);
-	const left = Math.max(clamp(m.left), key(k.left)), right = Math.max(clamp(m.right), key(k.right));
+	const left = Math.max(clamp(m.left, fanSide > 0), key(k.left)), right = Math.max(clamp(m.right, fanSide < 0), key(k.right));
 	return { ahead, left: ahead + left, right: ahead - right };
 }
 
-/** Inside: the centre ±WALK_HALF about the body's direction. */
-export const walkCentre = (body) => ({ ahead: body, left: body + ZONES.WALK_HALF, right: body - ZONES.WALK_HALF });
+/** Inside: the centre WALK_HALF each side of the body's direction, WIDER on the tools' side (fanSide: +1 the left). */
+export const walkCentre = (body, fanSide = 1) => ({ ahead: body, left: body + ZONES.WALK_HALF * (fanSide > 0 ? WIDER : 1), right: body - ZONES.WALK_HALF * (fanSide < 0 ? WIDER : 1) });
 
 /**
  * The body's direction, following the head's yaw: still while the head is
@@ -140,10 +154,11 @@ export function sideOf(head, yaw, p) {
 	return (p.x - nx) * fz - (p.z - nz) * fx;
 }
 
-/** Inside: the area of a hand `side` metres left of the body's centre line (sideOf); `was` its area last frame. */
-export function bodyAreaOf(side, was = null) {
-	if (side > ZONES.SIDE || (was === 'left' && side > ZONES.SIDE_OUT)) return 'left';
-	if (side < -ZONES.SIDE || (was === 'right' && side < -ZONES.SIDE_OUT)) return 'right';
+/** Inside: the area of a hand `side` metres left of the body's centre line (sideOf); `was` its area last frame; the tools' side (fanSide: +1 the left) WIDER. */
+export function bodyAreaOf(side, was = null, fanSide = 1) {
+	const L = fanSide > 0 ? WIDER : 1, R = fanSide < 0 ? WIDER : 1;
+	if (side > ZONES.SIDE * L || (was === 'left' && side > ZONES.SIDE_OUT * L)) return 'left';
+	if (side < -ZONES.SIDE * R || (was === 'right' && side < -ZONES.SIDE_OUT * R)) return 'right';
 	return 'centre';
 }
 

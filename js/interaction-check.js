@@ -87,7 +87,7 @@ export class InteractionCheck {
 	areaAt(p, head) {
 		const xr = this.xr, centre = xr.areas?.centre;
 		if (!centre) return null;
-		return xr.mode === 'walk' && xr.body ? bodyAreaOf(sideOf(head, xr.body.yaw, p)) : areaOf(yawTo(head, p), centre);
+		return xr.mode === 'walk' && xr.body ? bodyAreaOf(sideOf(head, xr.body.yaw, p), null, xr.fanSide?.() ?? 1) : areaOf(yawTo(head, p), centre);
 	}
 
 	/** The interface things placed round you, for I2 and I11: [{ what, d, deg, held, fixed }]. */

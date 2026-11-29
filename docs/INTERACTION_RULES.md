@@ -61,9 +61,9 @@ How a hand's area is decided:
 
 | | At the scale model | Inside |
 |---|---|---|
-| Measured by | The angle from your eyes to the hand | The distance from your body's centre line (a hand is "left" more than 12 cm to the left) |
-| Hysteresis | Entering the centre at its edge, leaving 5° outside it | Entering a side at 12 cm, leaving it inside 8 cm |
-| The centre's width | The model's span plus 5°, 20–40° each side; the doors and the levels stack widen it on their side, never past 47° (build 247's C7b) | ±20° about the body's direction |
+| Measured by | The angle from your eyes to the hand | The distance from your body's centre line (a hand is "left" more than 15 cm to the left, "right" more than 12 cm to the right) |
+| Hysteresis | Entering the centre at its edge, leaving 5° outside it | Entering the tools' side at 15 cm, leaving it inside 10 cm; the main hand's side at 12 and 8 cm |
+| The centre's width | The model's span plus 5°, 20–40° on the main hand's side, 25–50° on the tools' side; the doors and the levels stack widen it on their side, never past 47° by themselves (build 247's C7b) | 20° on the main hand's side, 25° on the tools' side, about the body's direction. The tools' side 25% wider than build 326's (the user, 29 Nov: the tools stay on the left; the main hand's side unchanged, so its keys stay over a hand resting ready) |
 | Height | Doesn't matter | Doesn't matter |
 
 ### 2.2 Above and below
@@ -549,7 +549,7 @@ All times are seconds; all lengths metres. Most exist today; new ones are marked
 | A controller out of sight | Its position only estimated for 0.25 s | `interaction.js` `LOST`, `lostStep` (step 6) |
 | A controller seen again (Arriving) | Proved real once it moves 0.01 mm, or a button is down or changes, or a stick is pushed; until then drawn, with no laser, and it touches, points, aims and grabs nothing; in a move or the pause, what it pointed at or aimed goes with it | `interaction.js` `PROOF`, `proofStep`, `isFresh` (7(g)) |
 | Area hysteresis (scale model) | 5° | `zones.js` |
-| Area hysteresis (inside) | 12 cm in, 8 cm out | `zones.js` |
+| Area hysteresis (inside) | The tools' side 15 cm in, 10 cm out; the main hand's 12 and 8 cm | `zones.js` (`WIDER`) |
 | Tools' reach | 0.25 in, 0.35 out | `zones.js` |
 | Selection (spin) | Within 12.5 cm; another tool 2 cm nearer for 0.15 s | build 247 C5 |
 | Dock / use | Within 15 cm / beyond 25 cm | `hold.js` |
