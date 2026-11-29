@@ -67,6 +67,9 @@ test('presence: coming in, live from the first frame at the live line (half a fa
 	run(st, s, 30); s.mainGone = false; n = 0;
 	while (!st.keys.live && n < 100) { run(st, s); n++; }
 	assert.ok(Math.abs(n * DT - 0.2 * LIVE_LINE) < 2 * DT, `back without a move (P5): live at half of their 0.2 s fade (${(n * DT).toFixed(3)} s)`);
+	s.mainGone = true; run(st, s, 30); s.mainGone = false; s.keysBack = true; n = 0; // (over the new main hand after the switch: their 0.3 s fade)
+	while (!st.keys.live && n < 100) { run(st, s); n++; }
+	assert.ok(Math.abs(n * DT - 0.3 * LIVE_LINE) < 2 * DT, `after the switch: live at half of their 0.3 s fade (${(n * DT).toFixed(3)} s)`);
 });
 
 test('presence: the place layer is covered by the full veil; the pause layer and yours are not', () => {

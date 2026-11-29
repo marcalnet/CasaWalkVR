@@ -28,6 +28,7 @@
 //   held      a tool in a hand    heldGone  its hand gone past the lost hold (faded)   heldUse  in use mode   heldBare  held by a bare hand
 //   plateAway the scale plate fading out to change sides (the main-hand switch)
 //   keysPop   the main hand's keys waiting to pop in, or popping in, with the tools after a move (D11a)
+//   keysBack  the keys coming back over the new main hand after the switch (their 0.3 s fade)
 
 import { ease } from './tween.js';
 
@@ -69,7 +70,7 @@ export const PRESENCE = [
 		inert: (s) => !lit(s) ? 'a move' : s.card ? 'under the card' : s.flight ? 'in flight' : false },
 	{ id: 'held', layer: 'yours', kind: 'live', fadeIn: 0.3, fadeOut: 0.15,
 		rule: (s) => !s.held ? 'none held' : !lit(s) ? 'hidden in a move' : s.heldGone ? 'its hand gone' : true },
-	{ id: 'keys', layer: 'place', kind: 'live', fadeIn: 0.2, fadeOut: 0.2, pop: (s) => s.keysPop, // (their fades, 0.2 s, live from half (P5: presence alone decides); after a move they pop in with the tools, live at 0.8 of their scale)
+	{ id: 'keys', layer: 'place', kind: 'live', fadeIn: (s) => s.keysBack ? 0.3 : 0.2, fadeOut: 0.2, pop: (s) => s.keysPop, // (0.3 s over the new main hand after the switch) // (their fades, 0.2 s, live from half (P5: presence alone decides); after a move they pop in with the tools, live at 0.8 of their scale)
 		rule: (s) => offPlace(s) ?? (s.keysArriving ? 'arriving' : s.held ? 'a tool held (D1)' : s.card ? 'the card open (P9)' : s.mainGone ? 'their hand gone' : s.away ? 'the switch' : true),
 		inert: (s) => !lit(s) ? 'a move' : false },
 	{ id: 'card', layer: 'place', kind: 'live', fadeIn: 0, fadeOut: 0, rule: (s) => s.card ? true : 'closed', inert: (s) => s.flight ? 'in flight' : false },
@@ -124,7 +125,7 @@ export function newPresence() {
 export function newSnapshot() {
 	return { session: false, covered: false, moving: false, reveal: false, pause: false, veilFull: false, pauseT: 0, tip: false, ending: false,
 		place: null, card: false, flight: false, away: false, toolsArriving: false, keysArriving: false, fanGone: true, mainGone: true,
-		held: false, heldGone: false, heldUse: false, heldBare: false, plateAway: false, keysPop: false };
+		held: false, heldGone: false, heldUse: false, heldBare: false, plateAway: false, keysPop: false, keysBack: false };
 }
 
 /**
@@ -142,7 +143,7 @@ export function stepPresence(st, s, dt) {
 		const inert = on && e.inert ? e.inert(s) : false;
 		if (e.kind === 'surface' || owner) r.p = on ? 1 : 0;
 		else {
-			const fade = on ? (pops ? POP : e.fadeIn) : e.fadeOut;
+			const fade = on ? (pops ? POP : typeof e.fadeIn === 'function' ? e.fadeIn(s) : e.fadeIn) : e.fadeOut;
 			r.p = fade > 0 ? Math.min(1, Math.max(0, r.p + (on ? dt : -dt) / fade)) : on ? 1 : 0;
 		}
 		r.on = on;

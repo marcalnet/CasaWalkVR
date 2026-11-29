@@ -244,6 +244,7 @@ export class XRExperience {
 		s.heldUse = held?.mode === 'use';
 		s.heldBare = !!held?.c?.isHand;
 		s.plateAway = !!this.modes?.dollhouse?.plateAway;
+		s.keysBack = !!wrist?.wasAway;
 		s.keysPop = !!fan?.keysWaiting || (fan?.keysPopAt !== undefined && fan?.keysPopAt !== null);
 		stepPresence(this.present, s, dt);
 		// R1 through presence (P5, presence.md §4.5): an element that stops being live has what it owns cancelled this frame,
@@ -252,7 +253,7 @@ export class XRExperience {
 		const was = this._liveWas ??= {};
 		for (const id in this.present) { const live = this.present[id].live; if (was[id] && !live) this.cancelOwnedBy(id); was[id] = live; }
 		const move = s.moving || s.pause;
-		if (move && !this._moveWas) for (const c of this.input.controllers) for (const b of ['trigger', 'grip', 'a', 'b']) if (c.state?.[b]) this.input.blockButton(c, b);
+		if (move && !this._moveWas) this.input.block(); // (every button, a bare pinch or closed hand too: spent until let go, §2.9)
 		this._moveWas = move;
 	}
 
@@ -270,7 +271,7 @@ export class XRExperience {
 			case 'skip': this.pause?.skipPad?.reset(); break;
 			case 'tools': if (this.fan) { this.fan.selected = null; this.fan.hot = this.fan.target = this.fan.wouldTake = this.fan.mem = null; } break; // (the spin settles; nothing taken)
 			case 'model':
-				if (doll?.grab) doll.release(); // (let go where it is: it floats, then goes home, as under Meta's menu)
+				if (doll?.grab) doll.release(true); // (let go where it is, silently: it floats, then goes home, as under Meta's menu)
 				doll?.cancelHandAim?.();
 				doll?.markers?.forEach((m, i) => { m.visible = false; if (doll.labels?.[i]) doll.labels[i].mesh.visible = false; });
 				break;

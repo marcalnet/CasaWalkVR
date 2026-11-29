@@ -2381,14 +2381,14 @@ test('a press at empty space closes the wing (build 120, M1): a pull at the sky 
 	assert.equal(tap(head.clone().add(new THREE.Vector3(0, -0.05, -0.3))), true, 'in front, aimed over the model at nothing: closes');
 	assert.ok(!x.menu);
 	// Aimed at the card's Close key (build 326's D4: the one key a pinch at a distance presses): it closes, the hand near the card or not.
-	x.menuAction('settings'); x.stepPresence(0); // (the card live: presence, as the next frame steps it) x.scene.updateMatrixWorld(true);
+	x.menuAction('settings'); x.scene.updateMatrixWorld(true); x.stepPresence(0); // (the card live: presence, as the next frame steps it)
 	const { handAimRay } = await import('../js/gestures.js');
 	const axes = x.viewAxes(), key = x.ui.closeKey.face.getWorldPosition(new THREE.Vector3());
 	const { origin } = handAimRay(head, axes.right, head.clone().add(new THREE.Vector3(0.1, -0.3, -0.3)), h.handedness);
 	const pinchAt = origin.clone().addScaledVector(key.clone().sub(origin).normalize(), 0.3);
 	assert.equal(tap(pinchAt), true, 'a quick pinch aimed at the Close key: closes');
 	assert.ok(!x.menu, 'the card closed');
-	x.menuAction('settings'); x.stepPresence(0); // (the card live: presence, as the next frame steps it) x.scene.updateMatrixWorld(true);
+	x.menuAction('settings'); x.scene.updateMatrixWorld(true); x.stepPresence(0); // (the card live: presence, as the next frame steps it)
 	const onKey = origin.clone().addScaledVector(key.clone().sub(origin).normalize(), key.distanceTo(origin) + 0.01); // (the pinch 1 cm past the key: within arm's reach, as in the emulator)
 	assert.equal(tap(onKey), true, 'a quick pinch right at the Close key (its ray from the pinch alone would pass behind): closes');
 	assert.ok(!x.menu, 'the card closed');
@@ -4276,8 +4276,13 @@ test('P5, R1 through presence (presence.md §2.9, §4.5): a move cancels what ea
 	// The card opening: a held model is let go.
 	press('right', 'grip'); frame();
 	assert.ok(d.grab, '(the model held)');
-	x.menuAction('settings'); frame();
+	const sounds = [], play = x.sound.play.bind(x.sound);
+	x.sound.play = (n, ...a) => { sounds.push(n); return play(n, ...a); };
+	x.menuAction('settings'); sounds.length = 0; frame();
 	assert.ok(!d.grab, 'the card open: the model is under it, its grab cancelled');
+	for (let i = 0; i < 72; i++) frame();
+	assert.ok(!sounds.includes('settle'), `the cancel is silent: it settles with no sound (${sounds})`);
+	x.sound.play = play;
 	press('right', 'grip', false); x.ui.closeMenu(); for (let i = 0; i < 30; i++) frame();
 	// A meter with an open point, the trigger held as the move starts (Walk in).
 	const meter = x.fan.meter;
@@ -4287,7 +4292,11 @@ test('P5, R1 through presence (presence.md §2.9, §4.5): a move cancels what ea
 	press('right', 'trigger');
 	const cancelled = [], cancel = x.cancelOwnedBy.bind(x);
 	x.cancelOwnedBy = (id) => { cancelled.push(id); return cancel(id); };
+	let blocked = 0; const block = x.input.block.bind(x.input);
+	x.input.block = (...a) => { blocked++; return block(...a); };
 	x.menuAction('in'); frame();
+	assert.ok(blocked >= 1, 'the move\'s first frame: every button, pinch and closed hand spent (input.block)');
+	x.input.block = block;
 	assert.ok(!meter.m.pending && !meter.pendingMark.visible, 'the move\'s first frame: the open point dropped');
 	assert.ok(['model', 'doors', 'held'].every((id) => cancelled.includes(id)), `every place element cancelled (${cancelled})`);
 	assert.ok(R.mask?.trigger && !R.state.trigger, 'the trigger down at the move: spent until let go');

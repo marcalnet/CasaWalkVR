@@ -970,13 +970,13 @@ check('B closes the board', (await state()).menu === null);
 	// Build 215's A1 and A2: the Quest went on reporting hands it no longer saw, frozen where they were; they were drawn in
 	// the face, wore the orb and carried the tools. Hands that hold perfectly still: not drawn, no orb, no tools; moving: back.
 	{
-		const seen = () => page.evaluate(() => { const x = window.__casawalk.xr; return { views: x.handViews.map((v) => v.group.visible), tracked: x.input.controllers.map((c) => c.touch.tracked), keys: x.ui.wrist.group.visible ? x.ui.wrist.holder?.handedness ?? null : null, fan: +x.fan.alpha.toFixed(2) }; });
-		await page.evaluate(() => { window.__frozen = true; }); await page.waitForFunction(() => window.__casawalk.xr.fan.alpha === 0, null, { timeout: 10000, polling: 'raf' }).catch(() => {}); // (still 0.3 s: frozen; the tools stay 1 s, then fade)
+		const seen = () => page.evaluate(() => { const x = window.__casawalk.xr, w = x.ui.wrist; return { views: x.handViews.map((v) => v.group.visible), tracked: x.input.controllers.map((c) => c.touch.tracked), keys: w.group.visible ? w.holder?.handedness ?? null : null, edge: !!w.edgeLost, live: x.live('keys'), fan: +x.fan.alpha.toFixed(2) }; });
+		await page.evaluate(() => { window.__frozen = true; }); await page.waitForFunction(() => { const x = window.__casawalk.xr; return x.fan.alpha === 0 && x.ui.wrist.edgeLost && x.live('keys'); }, null, { timeout: 10000, polling: 'raf' }).catch(() => {}); // (still 0.3 s: frozen; the tools stay 1 s, then fade; the keys stay 1 s, fade, and wait at the centre's edge: P6)
 		const frozen = await seen();
-		await page.evaluate(() => { window.__frozen = false; }); await page.waitForFunction(() => window.__casawalk.xr.fan.alpha > 0.5, null, { timeout: 10000, polling: 'raf' }).catch(() => {});
+		await page.evaluate(() => { window.__frozen = false; }); await page.waitForFunction(() => { const x = window.__casawalk.xr; return x.fan.alpha > 0.5 && !x.ui.wrist.edgeLost; }, null, { timeout: 10000, polling: 'raf' }).catch(() => {});
 		const back = await seen();
-		check('hands the headset froze: not drawn, no keys, no tools; moving again, all back (build 215, A1 and A2)',
-			frozen.views.every((v) => !v) && frozen.tracked.every((t) => !t) && frozen.keys === null && frozen.fan === 0 && back.views.every(Boolean) && back.keys === 'right' && back.fan > 0, JSON.stringify({ frozen, back }));
+		check('hands the headset froze: not drawn, no tools, the keys waiting at the centre\'s edge, live (P6); moving again, all back, the keys over the hand (build 215, A1 and A2)',
+			frozen.views.every((v) => !v) && frozen.tracked.every((t) => !t) && frozen.keys === 'right' && frozen.edge && frozen.live && frozen.fan === 0 && back.views.every(Boolean) && back.keys === 'right' && !back.edge && back.fan > 0, JSON.stringify({ frozen, back }));
 	}
 	// Touch groundwork (C0): the hands' poke points and pinches are read (nothing uses them yet).
 	const touch = () => page.evaluate(() => window.__casawalk.xr.input.controllers.map((c) => ({ side: c.handedness, kind: c.touch.kind, tracked: c.touch.tracked,
@@ -2492,9 +2492,9 @@ await page.evaluate(() => { const x = window.__casawalk.xr; delete x.store.tabs.
 	check('How to move, for controllers; the plinth doors gone while the wing is open; B closes it', hp.tab === 'move' && hp.kind === 'dollhouse-controllers' && !hp.doors && !(await page.evaluate(() => window.__casawalk.xr.boardOpen)), JSON.stringify(hp));
 }
 
-// Photo: nothing of the interface in the picture, all of it back afterwards.
-await openBoard();
-await aimW('left', L, await modelTop()); await frames(6); // (the left laser on the model: under the open card no marker shows, F9)
+// Photo: nothing of the interface in the picture, all of it back afterwards. (With the card closed: a "stand here" marker
+// under the left laser and the main hand's keys show then; under the open card neither does, F9 and P9.)
+await aimW('left', L, await modelTop()); await frames(6); // a marker under the left laser
 const seen = page.evaluate(() => new Promise((done) => {
 	const S = window.__casawalk, x = S.xr, r = S.renderer, render = r.render;
 	const ui = { menu: Object.values(x.menus).map((p) => p.mesh), feedback: [x.veil.mesh], arc: [x.modes.walk.arc.dots, x.modes.walk.arc.ring],
@@ -2518,8 +2518,7 @@ await page.waitForFunction(() => !window.__casawalk.xr.ui.photoFx, null, { timeo
 await frames(3);
 const pfx = await page.evaluate(() => { const x = window.__casawalk.xr; return { flash: x.veil.amount('flash') > 0, note: !!x.ui.photoNote, fx: x.ui.photoFx }; });
 check('Photo: no menu, laser, controller, hand keys, arc, marker, flash or note in it; all back after',
-	ph.during?.length === 0 && ph.before.join() === 'menu,hands' && ph.after.join() === 'menu,hands', JSON.stringify(ph)); // (the hand keys gone while the card is open: P9, presence.md §9.3; no "stand here" marker under the card: P3's F9; their absence from photos: the report's picture check)
-await click('right', 'b-button');
+	ph.during?.length === 0 && ph.before.includes('markers') && ph.before.includes('hands') && ph.after.join() === ph.before.join(), JSON.stringify(ph)); // (the card closed: the marker, the hands and the main hand's keys before and after, none in the photo)
 check('Photo: the flash and the note go again', !pfx.flash && !pfx.note && pfx.fx === null, JSON.stringify(pfx));
 await restLeft();
 

@@ -411,6 +411,8 @@ export class LaserMeter {
 }
 
 const Z = new THREE.Vector3(0, 0, 1);
+/** Whether o is drawn: it and every parent visible. */
+const drawnNow = (o) => { for (; o; o = o.parent) if (!o.visible) return false; return true; };
 const BLOCK_SLACK = 0.005; // (m, in the world) a model surface this close behind the plinth's top still counts: the model stands on it
 
 /**
@@ -425,7 +427,7 @@ LaserMeter.prototype.blockedAt = function blockedAt() {
 	for (const p of xr.ui?.openPanels?.() ?? []) list.push(p.mesh);
 	if (!list.length) return Infinity;
 	this.ray.intersectObjects(list, true, hits); // (the plate is on the plinth: under it)
-	for (const h of hits) if (h.object.visible) return h.distance;
+	for (const h of hits) if (drawnNow(h.object)) return h.distance; // (a key hidden by its group, left over from a taller home, stops nothing: the Tester's review)
 	return Infinity;
 };
 

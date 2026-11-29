@@ -142,18 +142,18 @@ export const holdPart = {
 	 * level) it settles there, level; anywhere else it floats (and goes home by
 	 * itself: updateFloating).
 	 */
-	release() {
+	release(quiet = false) {
 		const xr = this.xr, g = this.grab;
 		this.grab = null;
 		if (!g) return;
 		const hand = g.kind === 'hand';
 		const { box, over } = this.keepAbove(hand ? DROP_OVER_HAND : 0);
-		if (over && box.min.y - xr.plinthH < (hand ? DROP_NEAR_HAND : DROP_NEAR)) this.settleDown(0.35, hand);
+		if (over && box.min.y - xr.plinthH < (hand ? DROP_NEAR_HAND : DROP_NEAR)) this.settleDown(0.35, hand, quiet);
 		else this.floating = { wait: 0, going: null };
 	},
 
 	/** Glides down onto the plinth (keeping its place over it), levelling itself; sound settle. */
-	settleDown(duration, centre = false) {
+	settleDown(duration, centre = false, quiet = false) {
 		const xr = this.xr, from = this.doll.pos.clone();
 		this.settling = xr.tweens.start({
 			duration, ease: ease.inOut, long: true, // (0.35 s: just over the 0.3 s cap)
@@ -163,7 +163,7 @@ export const holdPart = {
 				if (centre) { this.doll.pos.x = from.x * (1 - k); this.doll.pos.z = from.z + (-xr.plinthDistance - from.z) * k; }
 				this.apply();
 			},
-			done: () => { this.settling = null; this.apply(); xr.sound.play('settle'); },
+			done: () => { this.settling = null; this.apply(); if (!quiet) xr.sound.play('settle'); }, // (quiet: a cancel, R1, makes no sound)
 		});
 	},
 
