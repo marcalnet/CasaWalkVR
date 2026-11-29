@@ -285,7 +285,13 @@ const keyFront = (slot) => page.evaluate(async (slot) => {
 	return k.face.getWorldPosition(new THREE.Vector3()).addScaledVector(n, 0.3).toArray();
 }, slot);
 /** Waits until a move between layers (the dive or surface transition) is over. */
-const settled = () => page.waitForFunction(() => !window.__casawalk.xr.layerFx, null, { timeout: 20000 }).catch(() => {});
+/** The move over (the place lit), without waiting for the tools to arrive (D11): for what shows the moment you arrive, the room's name. */
+const settledMove = () => page.waitForFunction(() => !window.__casawalk.xr.layerFx, null, { timeout: 20000 }).catch(() => {});
+const settled = async () => {
+	await settledMove();
+	// (After a move the tools arrive once the place is lit, 1.5 s and their rest later (build 326's D11): the test waits for them as a person would.)
+	await page.waitForFunction(() => { const f = window.__casawalk.xr.fan; return !f?.arriving && (f?.alpha ?? 1) >= 1; }, null, { timeout: 15000, polling: 'raf' }).catch(() => {});
+};
 /**
  * Presses one of the main hand's keys with the left controller's laser (the
  * keys float over the right hand, which can't press its own), then waits for
@@ -346,7 +352,7 @@ const modelTop = () => page.evaluate(async () => {
 	}
 	return p.toArray();
 });
-const waitXR = () => page.waitForFunction(() => { const x = window.__casawalk.xr; return x.mode && !x.pendingRecentre && x.ui.wrist.holder && !x.layerFx; }, null, { timeout: 45000 }).catch(() => {}); // (Enter VR holds the dark until the head has a pose and the room is ready, at most 3 s of real time: js/pause.js. The emulator's slow start comes first.)
+const waitXR = () => page.waitForFunction(() => { const x = window.__casawalk.xr; return x.mode && !x.pendingRecentre && x.ui.wrist.holder && !x.layerFx && !x.fan?.arriving && x.ui.wrist.alpha >= 1 && (x.ui.wrist.pop ?? 1) >= 1; }, null, { timeout: 45000 }).catch(() => {}); // (and the tools and the main hand's keys arrived: build 326's D11) // (Enter VR holds the dark until the head has a pose and the room is ready, at most 3 s of real time: js/pause.js. The emulator's slow start comes first.)
 /** The Enter VR tip, once chosen: its words' kind, and where it stands from the head (the audit's B1). */
 const enterTip = async () => {
 	await page.waitForFunction(() => { const p = window.__casawalk.xr.pause.fx?.pause; return !p || (!p.choosing && p.tip); }, null, { timeout: 15000, polling: 'raf' }).catch(() => {});
@@ -1524,7 +1530,7 @@ await page.evaluate(() => {
 	x.pause.runTunnel = (f, cover) => { run(f, cover); const m = x.veil.tunnel; w.scale = Math.max(w.scale, x.stage.scale.x); if (m?.visible) { w.shown = true; w.dim = Math.max(w.dim, m.material.opacity); } if (w.black === null && x.veil.amount('layer') > 0) w.black = +f.t.toFixed(2); };
 });
 await click('right', 'trigger');
-await settled();
+await settledMove(); // (the room's name shows for 1.5 s as you arrive: checked below, before the tools' arrival wait)
 s = await state();
 check('trigger on model enters 1:1 (through the dive)', s.mode === 'walk' && s.anchorScale === 1, JSON.stringify(s.rig.map((v) => +v.toFixed(2))));
 const tunnel = await page.evaluate(() => { const x = window.__casawalk.xr; delete x.pause.runTunnel; return window.__tunnelSeen; });
@@ -1532,6 +1538,7 @@ check('walking in: the tunnel zoom, subtle (x1.4, dimmed to half at most, black 
 {
 	const arr = await page.evaluate(() => { const x = window.__casawalk.xr; return { shown: x.pause.arrival.mesh.visible, text: x.pause.arrival.text, curtain: x.veil.amount('layer') > 0 }; });
 	check('arriving inside: the room\'s name floats in front of you, the view uncovered', arr.shown && arr.text.length > 0 && !arr.curtain, JSON.stringify(arr));
+	await settled(); // (then the tools arrive, D11)
 }
 {
 	const at = await page.evaluate((p) => { const x = window.__casawalk.xr, V = x.rig.position.constructor, w = x.centerer.localToWorld(new V(...p)), h = x.headWorld();

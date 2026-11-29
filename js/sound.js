@@ -48,6 +48,13 @@ export const RECIPES = {
 		{ noise: true, band: [300, 650], q: 0.5, env: [[0, 0], [0.7, 0.13], [1.1, 0.10], [1.8, 0]] },
 		{ at: 0.15, noise: true, band: [1400, 1900], q: 0.6, env: [[0, 0], [0.6, 0.035], [1.0, 0.025], [1.6, 0]] },
 	] },
+	// The tools arrive in a place (build 326's D11a): a small, woody "here we are", a low rounded two-note lift with a breath of
+	// air under it, no click and no high edge; the quietest event sound (peak about 0.07), done in about 0.26 s.
+	arrive: { layers: [
+		{ tone: 'sine', hz: [440, 560], env: [[0, 0], [0.015, 0.07], [0.09, 0.035], [0.22, 0]] },
+		{ at: 0.06, tone: 'sine', hz: 660, env: [[0, 0], [0.015, 0.05], [0.08, 0.02], [0.2, 0]] },
+		{ noise: true, band: [500, 900], q: 0.7, env: [[0, 0], [0.03, 0.03], [0.15, 0]] },
+	] },
 	// Milestone C0 (SPEC.md, "C0. Hands and touch"): touch keys, the menus, moving.
 	// A key clicks: a short dry click with a little body.
 	press: { layers: [

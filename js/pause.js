@@ -315,10 +315,9 @@ export class Pause {
 			for (const c of xr.input?.controllers ?? []) {
 				if (!isFresh(c)) continue;
 				if (c.isHand) { const v = xr.handViews?.[c.index]; if (v?.group.visible) want.add(v.group); }
-				if (c.isController) { if (c.model?.root) want.add(c.model.root); if (c.nubEnd) want.add(c.nubEnd); if (c.line?.visible) { want.add(c.line); want.add(c.dot); } }
+				if (c.isController) { if (c.model?.root) want.add(c.model.root); if (c.nubEnd) want.add(c.nubEnd); if (c.line?.visible && this.skipPad.hover?.[c.index]?.k) { want.add(c.line); want.add(c.dot); } } // (a laser only while it rests on Skip: every other stays under the dark, D2)
 			}
-			const h = xr.tools?.held;
-			if (h?.tool?.object && isFresh(h.c)) want.add(h.tool.object);
+			// (A held tool is not shown in the pause: only the hands (D11, the user's extension); it stays held, js/xr-tools.js.)
 			if (this.skipGroup.visible) want.add(this.skipGroup);
 		}
 		for (const o of this.lifted.keys()) if (!want.has(o)) this.drop(o); // (deleting the entry being visited is safe in a Map's iteration)

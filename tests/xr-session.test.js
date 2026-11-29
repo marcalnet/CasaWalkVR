@@ -56,8 +56,10 @@ async function setup({ nomerge = false, file = FILE } = {}) {
 	const frame = (dt = 1 / 72) => x.update(dt);
 	// Moving between layers takes a few frames (the dive or surface transition).
 	const settle = () => { for (let i = 0; i < 240 && x.layerFx; i++) frame(); }; // (the tunnel zoom takes 1.6 s, then the fade lifts)
-	const go = (id) => { x.menuAction(id); settle(); };
-	return { x, ended: () => ended, press, frame, settle, go, hands: x.input.hands };
+	// (After a move the tools arrive once the place is lit, a delay and their rest later (build 326's D11): a test waits for them as a person would.)
+	const arrive = () => { for (let i = 0; i < 72 * 4 && (x.fan.arriving || x.fan.alpha < 1 || x.fan.popOf() < 1 || (x.ui.wrist.holder && x.ui.wrist.alpha < 1)); i++) frame(); }; // (and popped in, D11a, the main hand's keys with them)
+	const go = (id) => { x.menuAction(id); settle(); arrive(); };
+	return { x, ended: () => ended, press, frame, settle, go, arrive, hands: x.input.hands };
 }
 
 const shape = (rows) => rows.map((r) => r.map((c) => [c.id, c.type, c.label, ...(c.options ?? []).map((o) => o.label)].join(':')).join(' | '));
@@ -191,7 +193,7 @@ test('the main hand\'s keys (build 215, C8): ← Back (round, held 1 s) and Sett
 });
 
 test('B / Y with nothing open: a light tick on the press; held 1 s it is ← Back (the ring fills on the ← Back key); a short press does nothing; let go early, the ring drains', async () => {
-	const { x, press, frame, settle, go, ended, hands } = await setup();
+	const { x, press, frame, settle, go, arrive, ended, hands } = await setup();
 	hands.left.grip.visible = hands.right.grip.visible = true;
 	go('in');
 	const felt = [], play = x.haptics.play.bind(x.haptics);
@@ -214,6 +216,7 @@ test('B / Y with nothing open: a light tick on the press; held 1 s it is ← Bac
 	assert.ok(x.mode === 'walk' && ring().shown === 0, 'let go early: it drains back, nothing happens');
 	press('right', 'b'); for (let i = 0; i < 80; i++) frame(); press('right', 'b', false); frame(); settle();
 	assert.equal(x.mode, 'dollhouse', 'held 1 s: back to the scale model');
+	arrive(); // (← Back shown again with the tools: hidden, B does nothing, D11)
 	press('right', 'b'); for (let i = 0; i < 80; i++) frame(); press('right', 'b', false); frame(); settle();
 	assert.equal(ended(), 1, 'at the scale model, held: it leaves VR (one key, one behaviour)');
 });
@@ -491,6 +494,98 @@ test('S12 and the model: a bare hand holding the model lets go once it is no lon
 	assert.equal(d.grab, null, 'the hand went Arriving: the grab let go');
 	assert.ok(d.doll.pos.distanceTo(at) < 0.01, 'the model where it was');
 	x.input.updateTouch = own; c.isHand = false; c.isController = true;
+});
+
+test('build 326\'s D11: after a move the tools are hidden and inert; once the place is lit they wait 1.5 s and their rest, then pop in (opacity 1, 0.25 s each on the spring, 40 ms apart) with one soft sound; a grip on them before takes nothing; a teleport inside hides nothing (D11, D11a)', async () => {
+	const { TOOLS_ARRIVE, TOOLS_POP } = await import('../js/zones.js');
+	const { x, frame, hands, press, settle } = await setup();
+	assert.deepEqual(TOOLS_ARRIVE, { DELAY: 1.5, EXTRA: 1.0, FADE: 0.3 });
+	const fan = x.fan;
+	hands.left.grip.visible = hands.right.grip.visible = true;
+	hands.left.grip.position.set(-0.1, 1.3, -0.45); hands.right.grip.position.set(0.3, 0.8, 0);
+	for (let i = 0; i < 20; i++) frame();
+	assert.ok(fan.alpha === 1 && !fan.arriving, 'before any move: shown');
+	const tipTo = (name) => {
+		const at = fan.slots.find((s) => s.name === name).home.getWorldPosition(new THREE.Vector3());
+		hands.right.grip.position.copy(x.rig.worldToLocal(at.clone().add(new THREE.Vector3(0, 0.01, 0.045))));
+		hands.right.grip.rotation.set(0, 0, 0); hands.right.ray.position.copy(hands.right.grip.position);
+	};
+	const played = []; const ownPlay = x.sound.play.bind(x.sound); x.sound.play = (n, g, pan) => { played.push([n, pan]); return ownPlay(n, g, pan); };
+	x.soundLevel = 'effects';
+	// Walk in: from the move's first frame hidden; after the move, hidden until 1.5 s after the place is lit.
+	x.menuAction('in'); frame();
+	assert.ok(fan.arriving, 'the move\'s first frame: arriving');
+	settle();
+	let t = 0;
+	const step = () => { frame(); t += 1 / 72; }; // (every frame after the move counted: the arrival's clock)
+	// Inside the hidden 1.5 s (the place lit): B held 1.1 s, then a grip on the hidden meter.
+	press('right', 'b'); for (let i = 0; i < 80; i++) step(); press('right', 'b', false); step();
+	assert.ok(x.mode === 'walk' && !x.layerFx && !x.ui.backHold && fan.arriving, `B held while ← Back is hidden: nothing (mode ${x.mode}; hidden still: ${!!fan.arriving}) (the Lead, F4: hidden means no interaction, shortcuts included)`);
+	tipTo('meter'); step(); step();
+	press('right', 'grip'); step(); press('right', 'grip', false); step();
+	assert.ok(fan.arriving, `(${t.toFixed(2)} s: still hidden at the grip)`);
+	assert.ok(!x.tools.held, `a grip on a hidden tool takes nothing (${x.tools.held?.tool?.name ?? 'none'})`);
+	assert.ok(!fan.hot, `nor touches it (${fan.hot?.name ?? 'none'})`);
+	hands.right.grip.position.set(0.3, 0.8, 0); hands.right.ray.position.copy(hands.right.grip.position);
+	for (; t < 1.4;) { step(); assert.ok(fan.alpha === 0 && !fan.group.visible && !x.ui.wrist.group.visible, `lit ${t.toFixed(2)} s: the tools and the main hand's keys still hidden`); }
+	hands.right.grip.position.set(0.3, 0.8, 0); hands.right.ray.position.copy(hands.right.grip.position);
+	// Then: they rest, and fade in over 0.3 s.
+	// D11a: they pop in place, opacity 1, each scaling 0 → 1 over 0.25 s about its own middle, 40 ms apart from the centre outward.
+	let shownAt = null; const firstAt = {}, fullAt = {};
+	for (let i = 0; i < 72 * 3 && Object.keys(fullAt).length < 3; i++) {
+		step();
+		if (shownAt === null && fan.alpha > 0) { shownAt = t; assert.equal(fan.alpha, 1, 'opacity 1 at once (no fade)'); }
+		for (const s of fan.slots) { const k = s.home.scale.x; if (shownAt !== null && firstAt[s.name] === undefined && k > 1e-3) firstAt[s.name] = t; if (shownAt !== null && fullAt[s.name] === undefined && Math.abs(k - 1) < 1e-6 && t > shownAt) fullAt[s.name] = t; }
+	}
+	assert.ok(shownAt !== null && shownAt >= TOOLS_ARRIVE.DELAY - 1e-6, `they appear ${shownAt?.toFixed(2)} s after the place is lit (1.5 s at least)`);
+	const starts = Object.values(firstAt).sort((p, q) => p - q);
+	assert.ok(starts.length === 3 && Math.abs(starts[1] - starts[0] - TOOLS_POP.STAGGER) < 0.02 && Math.abs(starts[2] - starts[1] - TOOLS_POP.STAGGER) < 0.02, `three pops ${TOOLS_POP.STAGGER * 1000} ms apart (${starts.map((v) => v.toFixed(3))})`);
+	const arrive = played.filter(([n]) => n === 'arrive');
+	assert.ok(arrive.length === 1 && arrive[0][1] < 0, `one soft 'arrive', to the tools' side (${JSON.stringify(arrive)})`);
+		const last = Math.max(...Object.values(fullAt));
+	assert.ok(last - shownAt <= TOOLS_POP.POP + 2 * TOOLS_POP.STAGGER + 0.03, `all in by ${(last - shownAt).toFixed(2)} s (0.33 s)`);
+	for (let i = 0; i < 20; i++) step();
+	assert.ok(x.ui.wrist.group.visible && x.ui.wrist.alpha === 1, 'the main hand\'s keys back with the tools (the user\'s extension of D11)');
+	tipTo('meter'); frame(); frame();
+	press('right', 'grip'); frame(); press('right', 'grip', false); frame();
+	assert.ok(x.tools.held?.tool.name === 'meter', `arrived: the grip takes it (${x.tools.held?.tool?.name ?? 'none'})`);
+	x.tools.putBack(); for (let i = 0; i < 30; i++) frame();
+	// The pop's inert part, pure: under 0.8 a tool is not live; the keys pop with the first.
+	const sl = fan.slots[0]; sl.popAt = fan.t; assert.ok(!fan.live(sl) && fan.popOf(null) < 0.8, 'just popping: not live, the keys too');
+	sl.popAt = fan.t - 0.2; assert.ok(fan.live(sl), 'past 0.8: live'); sl.popAt = null;
+	// A teleport inside moves the rig only: the tools stay shown.
+	hands.right.grip.position.set(0.3, 0.8, 0); hands.right.ray.position.copy(hands.right.grip.position);
+	x.rig.position.x += 1.5; x.rig.updateMatrixWorld(true); frame();
+	assert.ok(!fan.arriving && fan.alpha === 1, 'a teleport hides nothing');
+	assert.equal(played.filter(([n]) => n === 'arrive').length, 1, 'and plays no arrival');
+});
+
+test('build 326\'s D11, the user\'s extension: a tool held through a move is hidden in it, never used, and stays held; as the move ends it is back in the same hand at once, over 0.3 s, usable from half of it', async () => {
+	const { x, frame, hands, press, settle } = await setup();
+	const fan = x.fan;
+	hands.left.grip.visible = hands.right.grip.visible = true;
+	hands.left.grip.position.set(-0.1, 1.3, -0.45); hands.right.grip.position.set(0.3, 0.8, 0);
+	for (let i = 0; i < 20; i++) frame();
+	const at = fan.slots.find((s) => s.name === 'meter').home.getWorldPosition(new THREE.Vector3());
+	hands.right.grip.position.copy(x.rig.worldToLocal(at.clone().add(new THREE.Vector3(0, 0.01, 0.045)))); hands.right.grip.rotation.set(0, 0, 0); hands.right.ray.position.copy(hands.right.grip.position);
+	frame(); frame(); press('right', 'grip'); frame(); press('right', 'grip', false); frame();
+	assert.equal(x.tools.held?.tool.name, 'meter', 'taken');
+	const meter = x.tools.held.tool;
+	x.menuAction('in');
+	let hidden = true, n = 0;
+	while (x.layerFx && n++ < 400) { frame(); if (n > 2 && x.layerFx) hidden &&= !meter.object.visible; } // (only frames still in the move: the last one ends it)
+	assert.ok(hidden && x.tools.held?.tool === meter, 'in the move: hidden, still held');
+	assert.ok(meter.object.visible && x.tools.held?.tool === meter && x.tools.held.c === hands.right, 'the move over: back in the same hand at once, with no delay');
+	assert.ok(fan.arriving, '(while the resting tools still wait to arrive)');
+	// Back over 0.3 s (the Designer's D11): no press before it is half back; from then on, as before.
+	const h = x.tools.held;
+	assert.ok(h.back !== null && h.back < 0.15, `coming back (${h.back?.toFixed(3)} s of 0.3)`);
+	press('right', 'trigger'); frame();
+	assert.ok(!h.pressed, 'a trigger in its first half: nothing');
+	press('right', 'trigger', false); frame();
+	for (let i = 0; i < 30; i++) frame();
+	assert.ok(h.back === null || h.back === undefined, 'back in full');
+	if (h.mode === 'use') { press('right', 'trigger'); frame(); assert.ok(h.pressed, 'then the trigger works'); press('right', 'trigger', false); frame(); }
 });
 
 test('build 326\'s B9 addendum, the zero check: homes of 1, 3, 6 and 8 levels, both main hands: the main hand swept between the centre and its area, its keys waiting at the edge are never seen over a level key or the Levels title; over the hand, covering one, they make room within 0.15 s; a hand at a level never flips between areas', async () => {

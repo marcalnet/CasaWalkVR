@@ -48,8 +48,9 @@ import { StreetCamera } from './street-camera.js';
 import { ease } from './tween.js';
 import { Label, LABEL_H } from './panel.js';
 import { RAMP, pxFor } from './type-ramp.js';
-import { TOOLS, edgeSpot, keepFromEyes, dampTowards, covers } from './zones.js'; // (SIGHT: the hysteresis and the 0.4 s clear; covers: a round thing over a key, as seen)
+import { TOOLS, TOOLS_ARRIVE, TOOLS_POP, edgeSpot, keepFromEyes, dampTowards, covers } from './zones.js'; // (SIGHT: the hysteresis and the 0.4 s clear; covers: a round thing over a key, as seen)
 import { HOLD, magnetStep, toolPose, Stillness } from './hold.js';
+import { DEV } from './dev.js';
 import { TOOL_OUTLINE } from './theme.js';
 import { TOOL_COLOURS } from './tool-models.js';
 import { bezierThrough, SWITCH } from './hand-switch.js';
@@ -138,6 +139,7 @@ export class ToolFan {
 		xr.scene.add(this.group);
 		xr.hideFromPhotos(this.group, ...this.slots.map((s) => s.object));
 		this.selected = null; // the tool a grip would take (it turns): { slot, rival, since }
+		this.arriving = null; this.arrivedAt = null; // (D11: hidden and inert after a move till they arrive; when the arrival fade began)
 		this.laserOff = null; // (the controller whose laser stands aside while its tip selects a tool: claim())
 		this.takes = []; // (the last takes: { t, name, selected, still, mode, swap }; read by the emulator's zero checks, C5.3)
 		this.taken = { all: 0, wrong: 0 }; // (every take this page, and those of a tool not selected or while the tools moved: C5.3's zero check)
@@ -200,8 +202,10 @@ export class ToolFan {
 			if (this.flight) this.fly(this.flight);
 		} else this.lost = (this.lost ?? 0) + dt;
 		// (The pause's dark covers it between places: js/pause.js. Tracking lost: it stays LOST_HOLD, then fades.)
-		const open = !!xr.session && !!this.pos && this.lost < TOOLS.LOST_HOLD; // (never before aim() has placed them this session: no stale place)
-		this.alpha = THREE.MathUtils.clamp(this.alpha + (open ? dt : -dt) / (open ? FADE : TOOLS.LOST_FADE), 0, 1);
+		this.arriveStep(dt);
+		const open = !!xr.session && !!this.pos && this.lost < TOOLS.LOST_HOLD && !this.arriving; // (never before aim() has placed them this session: no stale place; never before they have arrived, D11)
+		this.alpha = THREE.MathUtils.clamp(this.alpha + (open ? dt : -dt) / (open ? (this.arrivedAt !== null ? TOOLS_ARRIVE.FADE : FADE) : TOOLS.LOST_FADE), 0, 1);
+		if (this.alpha >= 1) this.arrivedAt = null; // (the arrival fade done: the usual fade from now on)
 		this.group.visible = this.alpha > 0;
 		if (this.group.visible) this.place(head);
 		// Touching a tool with the taking hand's tip (where it rests: see HOT_CLEAR).
@@ -210,7 +214,7 @@ export class ToolFan {
 			const reach = take.isHand ? REACH_HAND : REACH;
 			let best = Infinity;
 			this.slots.forEach((s, i) => {
-				if (s.held) return;
+				if (s.held || !this.live(s)) return; // (D11a: not before it has popped in to 0.8)
 				const d = this.restWorld(i, at).distanceTo(take.touch.tip);
 				if (d < (s === this.hot ? reach + HOT_CLEAR : reach) && d < best) { best = d; hot = s; }
 			});
@@ -255,6 +259,7 @@ export class ToolFan {
 			let aim = null; // (C5.3: the tools moving, or a phase that forbids it: a grip takes nothing)
 			if (rule) aim = this.inReach(take, this.selected?.slot) ? this.selected.slot : null; // (the grip follows the selection: the selected tool once within today's reach, never another; none selected, nothing)
 			else if (may && held?.c === take) aim = on; // (the hand holding a tool selects nothing: a fist or grip on another tool in the dock swaps)
+			if (aim && !this.live(aim)) aim = null; // (D11a: nothing taken before it has popped in to 0.8)
 			this.wouldTake = aim; // (the fan owns this hand's grip next frame only if it would take: claim())
 			if (grab && aim && (!held || held.c !== take || held.mode !== 'use')) { // (in use mode the held tool owns its hand: js/hold.js)
 				const t = { t: +this.t.toFixed(2), name: aim.name, selected: this.selected?.slot.name ?? null, still: this.still, mode: this.mode, swap: held?.c === take }; // (before this take changes the selection)
@@ -278,7 +283,7 @@ export class ToolFan {
 				if (track.slot !== i) { track.slot = i; track.path.reset(); }
 				track.t += dt;
 				track.path.push(track.t, xr.rig.worldToLocal((this._at3 ??= new THREE.Vector3()).copy(tool))); // (in the room: a stick walk or turn moves nothing)
-				const m = magnetStep(held.magnet ??= { armed: false }, held.mode, tool.distanceTo(place), { rests: !!this.rested && !this.flight, still: track.path.still() }); // (only the person brings it home: js/hold.js)
+				const m = magnetStep(held.magnet ??= { armed: false }, held.mode, tool.distanceTo(place), { rests: !!this.rested && !this.flight && this.alpha >= 0.5, still: track.path.still() }); // (no magnet while the tools are hidden or under half faded in: D11) // (only the person brings it home: js/hold.js)
 				this.slots[i].outline.visible = OUTLINE_SHOWN && m.outline;
 				this.slots[i].ghostOn = m.outline;
 				if (m.fire) { if (held.c.isController) xr.haptics.play(held.c, 'putBack'); xr.tools.putBack(); if (xr.soundLevel !== 'off') xr.sound.play('tick', 0.6); } // (you brought it home: build 326's D10)
@@ -288,6 +293,48 @@ export class ToolFan {
 		this.meter.fit(); // (the measured lines keep their size to the eye whatever the zoom)
 		this.marker.fit(dt); // (the scale model's strokes never show inside, and fade away: build 247's A1 and B6)
 	}
+
+	/**
+	 * Build 326's D11: from a move's first frame the tools are arriving (hidden and inert: the usual alpha gates, every take,
+	 * touch and selection needing alpha > 0.5, the magnet too); once the place is fully lit they wait TOOLS_ARRIVE.DELAY (or
+	 * ?tools=<s>), then until they rest (at most EXTRA more, logged if it runs out), and fade in over FADE. Not after a
+	 * teleport or snap turn: those are not moves between places.
+	 */
+	arriveStep(dt) {
+		const xr = this.xr;
+		if (xr.layerFx || !xr.session) {
+			this.arriving = { t: 0 };
+			if (xr.veil?.opaque?.()) xr.ui?.wrist?.hideNow?.(); // (the main hand's keys go with the tools: in the pause only the hands show)
+			return;
+		}
+		const a = this.arriving;
+		if (!a) return;
+		if ((xr.veil?.amount?.('layer') ?? 0) > 0) return; // (the place not yet fully lit: the count starts once it is)
+		a.t += dt;
+		const delay = DEV.tools ?? TOOLS_ARRIVE.DELAY;
+		if (a.t < delay) return;
+		if (!this.rested && a.t < delay + TOOLS_ARRIVE.EXTRA) return;
+		if (!this.rested) xr.devLog?.add('tools faded in unrested'); // (the extra wait ran out: a settling fault the delay would otherwise hide; ?log, ?rules)
+		this.arriving = null; this.arrivedAt = this.t;
+		// D11a: they pop in place (opacity 1 at once), nearest the centre first; a soft 'arrive' to the tools' side, once.
+		this.alpha = 1;
+		const head = xr.headWorld(), fwd = xr.viewAxes().forward, at = this._pa ??= new THREE.Vector3();
+		const off = this.slots.map((s, i) => { const p = this.restWorld(i, at).sub(head); return { s, a: Math.abs(Math.atan2(p.x * fwd.z - p.z * fwd.x, p.x * fwd.x + p.z * fwd.z)) }; });
+		off.sort((p, q) => p.a - q.a).forEach((o, rank) => { o.s.popAt = this.t + rank * TOOLS_POP.STAGGER; });
+		xr.ui?.feel(null, 'arrive', null, 1, xr.toolFan === 'right' ? 0.6 : -0.6);
+	}
+
+	/** D11a: slot s's arrival scale now (0..1, ease.spring over TOOLS_POP.POP from its popAt); 1 once it is in. With s null, the keys': the first tool's. */
+	popOf(s = null) {
+		const at = s ? s.popAt : this.slots.reduce((m, k) => Math.min(m, k.popAt ?? Infinity), Infinity);
+		if (at === undefined || at === null || at === Infinity) return 1;
+		const k = (this.t - at) / TOOLS_POP.POP;
+		if (k >= 1) { if (s) s.popAt = null; return 1; }
+		return k <= 0 ? 0 : ease.spring(k);
+	}
+
+	/** D11a: slot s may be touched, selected or taken (scaled in past TOOLS_POP.LIVE). */
+	live(s) { return (s.popAt === undefined || s.popAt === null) || this.popOf(s) >= TOOLS_POP.LIVE; }
 
 	/**
 	 * True while the tools are still where they rest (C5.3): arrived over the
@@ -545,6 +592,7 @@ export class ToolFan {
 			this.slotAt(i, s.home.position).y += lift + bob;
 			s.pose.rotation.y = this.mirror * (VIEW[s.name] ?? 0) + s.spin.angle; // (mirrored over the right hand: the marker's cap still turns to you; plus its turn while selected, C5)
 			if (!s.held) s.object.visible = shown;
+			s.home.scale.setScalar(Math.max(1e-3, this.popOf(s))); // (D11a: popping in about its own middle, its label with it)
 		});
 		for (const s of this.slots) s.label.mesh.visible = !s.held && shown; // (the name tags go while the tool is in your hand)
 	}

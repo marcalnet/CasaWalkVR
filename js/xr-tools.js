@@ -28,7 +28,8 @@
 import * as THREE from 'three';
 import { HOLD as STICK, nextMode, holdFrame, toolPose } from './hold.js';
 import { handAimRay } from './gestures.js';
-import { claim } from './interaction.js'; // (the gate: who owns a button this frame)
+import { claim, isFresh } from './interaction.js'; // (the gate: who owns a button this frame; freshness)
+import { TOOLS_ARRIVE } from './zones.js';
 export const HOLD = 1; // seconds: "hold A for a second"
 // Bare hands (build 215's C2): in use mode the holding hand's pinch is the
 // tool's trigger (the pinch's start, as a controller's trigger goes down; its
@@ -110,6 +111,23 @@ export class ToolSystem {
 		if (!h) return;
 		if (h.c.source !== h.source && !this.followSwitch(h)) return;
 		const { tool, c } = h, s = c.state, key = ToolSystem.secondKey(c);
+		// In a move between places (D11, the user's extension) the held tool is hidden, never used, and stays held: a stroke or
+		// measurement in progress ends; as the move ends it is back in the same hand, at once (it never left it).
+		if (this.xr.layerFx) {
+			if (h.pressed) { h.pressed = false; tool.trigger?.(c, 'up'); }
+			if (tool.object) tool.object.visible = false;
+			h.moveHidden = true;
+			return;
+		}
+		// Back from the move: in the same hand at once, over TOOLS_ARRIVE.FADE, usable from half of it; while that hand is not fresh
+		// (absent, arriving) it waits hidden, and today's rule for a lost holding hand applies (the Designer's D11).
+		if (h.moveHidden) { h.moveHidden = false; h.back = 0; }
+		if (h.back !== null && h.back !== undefined) {
+			if (!isFresh(c)) { if (tool.object) tool.object.visible = false; }
+			else { h.back += dt; if (tool.object && !h.faded && c.isController) tool.object.visible = true; } // (a bare hand's hold frame shows it once placed: placeHold)
+			if (h.back >= TOOLS_ARRIVE.FADE) h.back = null;
+		}
+		const inert = h.back !== null && h.back !== undefined && h.back < TOOLS_ARRIVE.FADE / 2; // (no press before it is half back)
 		// Placed this frame by a fresh source: a bare hand's hold frame from its joints, or a controller in sight. Only then
 		// do its place's rules act (the mode below, the fan's magnet): a pose not known to be fresh (a hand just arrived, its
 		// hold frame still where an earlier hold left it; a controller out of sight) never sends it home (stale input, S4).
@@ -129,14 +147,14 @@ export class ToolSystem {
 		if (c.isHand) {
 			for (const e of c.gestures ?? []) if (e.type === 'lost') tool.gesture?.(c, e);
 			const sel = c.touch.select;
-			if (use && sel.down) { h.pressed = true; tool.trigger?.(c, 'down'); }
+			if (use && sel.down && !inert) { h.pressed = true; tool.trigger?.(c, 'down'); }
 			if (h.pressed && (sel.up || sel.lost || !c.touch.tracked)) { h.pressed = false; tool.trigger?.(c, 'up'); }
 			tool.update?.(dt, c);
 			return;
 		}
 		if (!c.source) return;
 		if (c.lost) { if (h.pressed) { h.pressed = false; tool.trigger?.(c, 'up'); } tool.update?.(dt, c); return; } // (out of sight: a stroke ends, nothing new starts; the stale-input checks, S5)
-		if (use && s.down.trigger) { h.pressed = true; tool.trigger?.(c, 'down'); }
+		if (use && s.down.trigger && !inert) { h.pressed = true; tool.trigger?.(c, 'down'); }
 		if (h.pressed && s.up.trigger) { h.pressed = false; tool.trigger?.(c, 'up'); }
 		if (s.down[key]) { h.hold = 0; h.fired = false; }
 		if (s[key] && !h.fired) {

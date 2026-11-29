@@ -57,7 +57,7 @@ export class ToolHint {
 	update(dt) {
 		const xr = this.xr, h = xr.tools?.held, store = xr.store;
 		const name = h?.tool?.name, words = HINT.words[name];
-		const use = !!(h && h.c?.isHand && h.mode === 'use' && words && !xr.layerFx && !xr.hidden);
+		const use = !!(h && h.c?.isHand && h.mode === 'use' && words && !xr.layerFx && !xr.hidden && !xr.fan?.arriving); // (one clock for the tools: the hint waits for the fan to arrive, D11)
 		if (use && !this.wasUse) { // (a use-mode entry: a new showing, full until the first use, else quiet)
 			const quiet = !!store?.toolsUsed?.has(name);
 			this.show = { tool: h.tool, t: 0, hold: quiet ? HINT.quiet : HINT.full, quiet, ending: null };

@@ -131,9 +131,10 @@ test('Haptics plays patterns on the frame clock, and only on controllers that ca
 });
 
 test('sound recipes: short, never clipping, envelopes that start and end silent', () => {
-	assert.deepEqual(Object.keys(RECIPES).sort(), ['aim', 'beep', 'close', 'deny', 'dive', 'drift', 'grab', 'open', 'portal', 'press', 'release', 'report', 'settle', 'shutter', 'squeak', 'step', 'surface', 'tick', 'whoosh']);
+	assert.deepEqual(Object.keys(RECIPES).sort(), ['aim', 'arrive', 'beep', 'close', 'deny', 'dive', 'drift', 'grab', 'open', 'portal', 'press', 'release', 'report', 'settle', 'shutter', 'squeak', 'step', 'surface', 'tick', 'whoosh']);
 	// Build 326's D8: the main-hand switch's drift is a soft, long breath (about 8 dB under the whoosh, no sharp start); the meter's beep 0.22.
 	const top = (n) => Math.max(...RECIPES[n].layers.flatMap((l) => l.env.map((e) => e[1])));
+	assert.ok(top('arrive') <= 0.07 + 1e-9 && top('arrive') < top('press') / 2, `the tools arriving (D11a): the quietest event sound (${top('arrive')})`);
 	assert.ok(top('drift') <= 0.13 + 1e-9 && top('drift') < top('whoosh') / 2.5 && RECIPES.drift.layers[0].env[1][0] >= 0.5, 'the drift: quiet, slow to rise');
 	assert.equal(top('beep'), 0.22, 'the beep: slightly quieter (0.32 before)');
 	for (const [name, r] of Object.entries(RECIPES)) {

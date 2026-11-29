@@ -534,10 +534,10 @@ export class XRUI {
 		const xr = this.xr, dt = xr.frameDt ?? 1 / 72;
 		for (const c of xr.input.active()) {
 			if (c.state.down.b && isFree(c, 'b') && this.anyOpen) { this.closeMenu(); return true; }
-			if (c.state.down.b && isFree(c, 'b')) { this.backHold = { c, t: 0 }; xr.haptics.play(c, 'tick'); } // (a light tick on the press: the hold has begun; the UX review's S4)
+			if (c.state.down.b && isFree(c, 'b') && this.wrist.live) { this.backHold = { c, t: 0 }; xr.haptics.play(c, 'tick'); } // (a light tick on the press: the hold has begun; the UX review's S4. Only while ← Back is shown and live: hidden means no interaction, D11)
 		}
 		const h = this.backHold;
-		if (h && (!h.c.state.b || !h.c.source)) this.backHold = null; // (let go early: it drains back)
+		if (h && (!h.c.state.b || !h.c.source || !this.wrist.live)) this.backHold = null; // (let go early, or ← Back hidden: it drains back)
 		else if (h) {
 			claim(h.c, 'b', 'hand keys'); // (← Back held on B or Y: the main hand's keys, rung 3, at the gate)
 			h.t += dt;

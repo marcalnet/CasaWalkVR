@@ -36,6 +36,7 @@
 //             portal    the wall portal
 //             keysyield the main hand's keys never make room
 //             tips      the pause's tips (moves are plain fades)
+//   ?tools=<s> the tools appear this many seconds after a move's place is lit (0-3; js/zones.js TOOLS_ARRIVE, build 326's D11)
 //             jump      S12's wrong-place rule for bare hands (the emulator test places a hand in one
 //                       frame, as no person can; its own S12 checks switch it back on: input.jumpOn)
 // Pure: devFlags() reads any address, so it runs in Node tests.
@@ -50,7 +51,8 @@ export const OFF = ['tools', 'portal', 'keysyield', 'tips', 'jump'];
 export function devFlags(search = '') {
 	const p = new URLSearchParams(search);
 	const off = new Set(p.getAll('off').flatMap((v) => v.split(',')).map((w) => w.trim().toLowerCase()).filter((w) => OFF.includes(w)));
-	return { test: p.has('test'), hands: p.has('hands'), stats: p.has('stats'), nomerge: p.has('nomerge'), nofold: p.has('nofold'), sw: p.has('sw'), worker: p.has('worker'), tips: p.has('tips'), log: p.has('log'), rules: p.has('rules'), record: p.has('record'), off }; // (?tipwait went with build 247's C4: nothing waits in the dark)
+	const t = parseFloat(p.get('tools')), tools = p.has('tools') && Number.isFinite(t) ? Math.min(3, Math.max(0, t)) : null; // (?tools=<s>: the tools' arrival delay to try, clamped 0-3 s)
+	return { test: p.has('test'), hands: p.has('hands'), stats: p.has('stats'), nomerge: p.has('nomerge'), nofold: p.has('nofold'), sw: p.has('sw'), worker: p.has('worker'), tips: p.has('tips'), log: p.has('log'), rules: p.has('rules'), record: p.has('record'), tools, off }; // (?tipwait went with build 247's C4: nothing waits in the dark)
 }
 
 /**
@@ -60,9 +62,10 @@ export function devFlags(search = '') {
  */
 export function devNote(flags) {
 	const on = [flags.record && 'Recording on (?record)', flags.rules && 'Rules on (?rules)', flags.log && !flags.rules && 'Log on (?log)'].filter(Boolean);
-	if (!on.length) return [];
+	const tools = flags.tools !== null && flags.tools !== undefined ? [`Tools arrive after ${flags.tools} s (?tools)`] : [];
+	if (!on.length) return tools;
 	const report = flags.record || flags.rules ? ['In VR, hold both thumbsticks pressed in for 1 s, or the Report key over your hand, to keep a report', 'After leaving VR, they are listed under the files card'] : [];
-	return [on.join(' · '), ...report];
+	return [on.join(' · '), ...report, ...tools];
 }
 
 /** The switches of this page (all off outside a browser). */

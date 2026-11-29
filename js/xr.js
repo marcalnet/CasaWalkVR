@@ -214,6 +214,7 @@ export class XRExperience {
 	/** model: { group, layers, bounds (Box3, model space, no ground), observer, skyColor, multiLevel, plan (rooms and walls, js/sh3d.js; null for OBJ and GLB) } */
 	setModel(model) {
 		this.model = model;
+		if (this.session && this.fan) this.fan.arriving = { t: 0 }; // (a new home in VR: the tools arrive after it, as after a move: build 326's D11)
 		this._targets = null; // mesh sets for raycasts, rebuilt on demand
 		this.maxStorey = null;
 		this.modes.dollhouse.setModel(model); // the landing markers

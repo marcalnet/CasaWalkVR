@@ -75,6 +75,23 @@ export const TOOLS = {
 	JUMP: 0.05, // (m) at home, their anchor moving further than this in one frame (in the rig: a teleport moves the rig, not this) glides there, never snaps (build 326's B1, S12)
 };
 
+/**
+ * The tools arrive after the place (build 326's D11, the user's rule): after a
+ * move between places (Enter VR, Walk in, ← Back, a new home, leaving) they are
+ * hidden and inert from the move's first frame; once the place is fully lit,
+ * they wait DELAY (s; ?tools=<s> to try values, 0-3), then until they rest
+ * where they go (at most EXTRA more), then fade in over FADE. A placement
+ * glitch settles unseen. Not after a teleport or a snap turn: the tools ride
+ * the rig there.
+ */
+export const TOOLS_ARRIVE = { DELAY: 1.5, EXTRA: 1.0, FADE: 0.3 };
+/**
+ * How they arrive (build 326's D11a, the user's "pop and settle"): each resting tool scales 0 → 1 about its own middle over
+ * POP (s) on ease.spring, opacity 1 throughout (nothing slides, so nothing can hide or fake a place), the tools STAGGER (s)
+ * apart from the one nearest the centre outward, the main hand's keys with the first; each is inert until its scale reaches LIVE.
+ */
+export const TOOLS_POP = { POP: 0.25, STAGGER: 0.04, LIVE: 0.8 };
+
 /** The shortest signed angle from a to b. */
 export const angleDiff = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
 

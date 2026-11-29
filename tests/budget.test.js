@@ -96,7 +96,7 @@ test('the ?stats counter: only with ?stats; fps, draw calls and triangles in one
 test('one place for the development switches and the device (code audit, A4)', async () => {
 	const { devFlags } = await import('../js/dev.js');
 	const { isHeadsetBrowser, isQuest2 } = await import('../js/device.js');
-	assert.deepEqual(devFlags('?test&model=examples/heavy-home.sh3d&stats'), { test: true, hands: false, stats: true, nomerge: false, nofold: false, sw: false, worker: false, tips: false, log: false, rules: false, record: false, off: new Set() });
+	assert.deepEqual(devFlags('?test&model=examples/heavy-home.sh3d&stats'), { test: true, hands: false, stats: true, nomerge: false, nofold: false, sw: false, worker: false, tips: false, log: false, rules: false, record: false, tools: null, off: new Set() });
 	assert.equal(devFlags('?tips').tips, true, '?tips: a pause on every move, every tip');
 	assert.equal(devFlags('?worker').worker, true, '?worker: OBJ models read in a worker');
 	assert.equal(devFlags('?tipwait').tipwait, undefined, '?tipwait went (build 247, C4: nothing waits in the dark)');
@@ -104,7 +104,13 @@ test('one place for the development switches and the device (code audit, A4)', a
 	assert.equal(devFlags('?record').record, true, '?record: the session\'s input kept, to replay');
 	assert.equal(devFlags('?rules').rules, true, '?rules: the rulebook\'s overlay and the session log on the page');
 	assert.deepEqual([...devFlags('?off=tools,Portal&off=tips,nothing').off].sort(), ['portal', 'tips', 'tools'], '?off=: one or more features off, by name; an unknown word ignored');
-	assert.deepEqual(devFlags(''), { test: false, hands: false, stats: false, nomerge: false, nofold: false, sw: false, worker: false, tips: false, log: false, rules: false, record: false, off: new Set() });
+	assert.deepEqual(devFlags(''), { test: false, hands: false, stats: false, nomerge: false, nofold: false, sw: false, worker: false, tips: false, log: false, rules: false, record: false, tools: null, off: new Set() });
+	assert.equal(devFlags('?tools=1').tools, 1, '?tools=1: the tools arrive 1 s after a move\'s place is lit (D11)');
+	assert.equal(devFlags('?tools=9').tools, 3, 'clamped to 3 s');
+	assert.equal(devFlags('?tools=-1').tools, 0, 'and to 0');
+	assert.equal(devFlags('?tools=x').tools, null, 'not a number: the default');
+	const { devNote } = await import('../js/dev.js');
+	assert.deepEqual(devNote(devFlags('?tools=1')), ['Tools arrive after 1 s (?tools)'], 'the page says so while it is on');
 	const q2 = 'Mozilla/5.0 (X11; Linux x86_64; Quest 2) AppleWebKit/537.36 (KHTML, like Gecko) OculusBrowser/38.0 Chrome/132 VR Safari/537.36';
 	const q3 = 'Mozilla/5.0 (X11; Linux x86_64; Quest 3) AppleWebKit/537.36 (KHTML, like Gecko) OculusBrowser/38.0 Chrome/132 VR Safari/537.36';
 	const mac = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/132 Safari/537.36';
