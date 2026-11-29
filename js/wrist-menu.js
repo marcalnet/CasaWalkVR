@@ -265,18 +265,20 @@ export class WristMenu {
 				if (c === holder) continue;
 				// How near the tip is to a key, on the keys' front side (they face the eyes: +Z), and whether it is coming.
 				let d = Infinity, front = false;
-				for (const k of Object.values(this.keys)) {
+				for (const k of (this.keyList ??= Object.values(this.keys))) { // (the list once: nothing allocated per frame on a Quest 2)
 					const dk = k.group.getWorldPosition(this._t).distanceTo(c.touch.tip);
 					if (dk < d) { d = dk; front = k.group.worldToLocal((this._tf ??= new THREE.Vector3()).copy(c.touch.tip)).z > 0; }
 				}
 				const h = (this.tipPast ??= [])[c.index] ??= { at: [], n: 0, until: -Infinity }; // (its distances over the last APPROACH_T s, reused)
-				const e = h.at[h.n % 16] ??= { t: 0, d: 0 }; h.n++; e.t = now; e.d = d;
+				const e = h.at[h.n % 32] ??= { t: 0, d: 0 }; h.n++; e.t = now; e.d = d; // (32: APPROACH_T at 72-90 fps is 22-27 frames; 16 cut it to 0.22 s, the Tester's review)
 				let far = d;
 				for (const p of h.at) if (now - p.t <= K.APPROACH_T && p.d > far) far = p.d;
 				if (d < TOOLS.REACH_CLEAR && front && far - d >= K.APPROACH) h.until = now + K.AFTER; // (coming: 2 cm nearer in 0.3 s, and 0.5 s after)
 				if (now <= h.until) approaching = true;
 				// At a key: within its hover distance, in contact, pressing or holding (the pad's own touch states, from last frame).
-				for (const st of Object.values(this.pad.touches[c.index] ?? {})) {
+				const sts = this.pad.touches[c.index];
+				if (sts) for (const id in sts) { // (no array made per frame)
+					const st = sts[id];
 					if (st.phase === 'hover' || st.phase === 'contact' || st.phase === 'pressed' || st.holdT != null) atKey = true;
 					if (st.phase === 'contact' || st.phase === 'pressed' || st.holdT != null) contact = true;
 				}

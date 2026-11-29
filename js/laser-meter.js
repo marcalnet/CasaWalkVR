@@ -41,9 +41,11 @@ import { isOff } from './dev.js';
 const REACH = 20; // metres: the laser's reach (in the world)
 /**
  * Build 345's E1: the beam and its dot are never drawn within EYE_CLEAR (m) of the eyes (a sphere about the head's middle: the
- * eyes are 3.2 cm either side). Waved near the face, a beam passing a few centimetres before one eye was cut by the near plane in
- * that eye only, an irregular patch over half its view. Starting near the face, the beam begins where it leaves that sphere;
- * crossing it further on, it ends where it enters it, and its dot isn't drawn. The measuring itself is unchanged.
+ * eyes are 3.2 cm either side). The suspected cause of a white patch over half of one eye's view (not confirmed: the Tester's
+ * probe drew the beam 0.2-5 cm before the left eye with nothing seen; ?off=beam, screen and fade are there to name it): a beam
+ * passing a few centimetres before one eye, cut by the near plane in that eye only. Starting near the face, the beam begins
+ * where it leaves that sphere; crossing it further on, it is drawn from where it leaves it to the dot, so you still see what
+ * you measure; ending inside it, it stops where it enters and its dot isn't drawn. The measuring itself is unchanged.
  */
 export const EYE_CLEAR = 0.15;
 
@@ -57,7 +59,7 @@ export function beamOutside(o, d, len, c, r) {
 	const thc = Math.sqrt(r * r - d2), t0 = tca - thc, t1 = tca + thc;
 	if (t1 <= 0 || t0 >= len) return { from: 0, to: len }; // (the sphere behind the start, or past the end)
 	if (t0 <= 0) return t1 >= len ? null : { from: t1, to: len }; // (it starts inside: from where it leaves)
-	return { from: 0, to: t0 }; // (it crosses further on: up to where it enters)
+	return t1 < len ? { from: t1, to: len } : { from: 0, to: t0 }; // (it crosses further on: from where it leaves, to the dot; it ends inside: up to where it enters)
 }
 export const LINE_R = 0.004; // metres, to the eye: a measured line's radius (build 247's B5: twice as wide, 2 mm before; its end dots and the first point's mark with it)
 // The screen (build 247's C1, the Designer; C4's 3.2 x 6 cm overhung the rounded back like a card lying on it): lit,
@@ -318,7 +320,7 @@ export class LaserMeter {
 		hist.push({ t: this.clock, hit: this.hit?.clone() ?? null, storey: this.hitStorey, normal: this.hitNormal?.clone() ?? null });
 		while (hist.length > 1 && this.clock - hist[0].t > 0.15) hist.shift();
 		const dist = hit ? hit.distance / Math.max(1e-6, xr.anchor.scale.x) : null; // (real metres, in the scale model too)
-		// Never within EYE_CLEAR of the eyes (E1): the drawn beam kept outside that sphere, its dot only if the beam reaches it.
+		// Never within EYE_CLEAR of the eyes (E1): the drawn beam kept outside that sphere, its dot only if the beam reaches it (not inside the sphere).
 		const len = hit ? hit.distance : REACH, run = beamOutside(o, d, len, xr.headWorld(this._eye ??= new THREE.Vector3()), EYE_CLEAR);
 		this.beam.visible = !!run && run.to - run.from > 1e-3 && !isOff('beam'); // (?off=beam: neither drawn, build 345's E1 isolation)
 		if (run) {
