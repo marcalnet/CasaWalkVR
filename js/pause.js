@@ -305,7 +305,9 @@ export class Pause {
 	 * their order) at OVER_VEIL, their own order kept within it.
 	 */
 	liftOverVeil(on) {
-		const xr = this.xr, want = new Set();
+		if (!on && !this.lifted.size) return; // (each frame, in and out of the pause: nothing to do, nothing allocated; the Tester's review)
+		const xr = this.xr, want = this._want ??= new Set();
+		want.clear();
 		if (on) {
 			for (const c of xr.input?.controllers ?? []) {
 				if (!isFresh(c)) continue;
@@ -316,7 +318,7 @@ export class Pause {
 			if (h?.tool?.object && isFresh(h.c)) want.add(h.tool.object);
 			if (this.skipGroup.visible) want.add(this.skipGroup);
 		}
-		for (const o of [...this.lifted.keys()]) if (!want.has(o)) this.drop(o);
+		for (const o of this.lifted.keys()) if (!want.has(o)) this.drop(o); // (deleting the entry being visited is safe in a Map's iteration)
 		for (const o of want) if (!this.lifted.has(o)) this.lift(o);
 	}
 

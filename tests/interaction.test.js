@@ -166,6 +166,14 @@ test('freshness: a wrist that jumps further than a hand can (20 cm a frame, or 5
 	r.at = null; t += 2; assert.equal(jumpStep(r, V(-0.5, 0.9, 0.1), 0.6, t), true, 'reappearing far away after not being seen: no jump');
 });
 
+test('C5.3: a tool selected and taken by a grip in one frame is free (or pointing) → selecting → holding; a take not of the selected tool is still refused', () => {
+	const held = { present: true, fresh: true, doing: ['holding'], holdsTool: true, main: true };
+	assert.deepEqual(stepHand('free', { ...held, tookSelected: true }).broke, [], 'free: the tip arrived and the grip closed together');
+	assert.deepEqual(stepHand('pointing', { ...held, tookSelected: true }).broke, [], 'pointing: the laser stands aside for a selecting tip');
+	assert.deepEqual(stepHand('free', held).broke, ['free → holding'], 'no selection this frame: refused');
+	assert.deepEqual(stepHand('aiming', { ...held, tookSelected: true }).broke, ['aiming → holding'], 'an aim never becomes a take');
+});
+
 test('freshness lives in the rulebook only: no module but js/interaction.js defines its numbers or steps', async () => {
 	const fs = await import('node:fs'), path = await import('node:path');
 	const dir = path.resolve(import.meta.dirname, '../js'), found = [];

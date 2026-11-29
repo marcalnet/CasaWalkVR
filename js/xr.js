@@ -615,9 +615,9 @@ export class XRExperience {
 	findFloor(worldPoint, lift) { return findFloor(this.raycaster, this.targets().floors, worldPoint, lift); }
 
 	/** Head position in the world (from the rig and this frame's head pose). */
-	headWorld() {
+	headWorld(out = new THREE.Vector3()) {
 		this.rig.updateMatrixWorld(true);
-		return new THREE.Vector3().setFromMatrixPosition(this.camera.matrix).applyMatrix4(this.rig.matrixWorld);
+		return out.setFromMatrixPosition(this.camera.matrix).applyMatrix4(this.rig.matrixWorld);
 	}
 
 	/**

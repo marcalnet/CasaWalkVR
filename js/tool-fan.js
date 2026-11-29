@@ -175,6 +175,7 @@ export class ToolFan {
 	update(dt) {
 		const xr = this.xr, input = xr.input;
 		this.t += dt;
+		this.tookNow = null; // (this frame's take only: exact even when a frame's time is held at 0, the Tester's review)
 		const { fan, take } = this.hands();
 		const held = xr.tools.held;
 		// Where the fan floats: above the fan hand, facing you. (Reused vectors: nothing allocated per frame.)
@@ -259,6 +260,7 @@ export class ToolFan {
 				const t = { t: +this.t.toFixed(2), name: aim.name, selected: this.selected?.slot.name ?? null, still: this.still, mode: this.mode, swap: held?.c === take }; // (before this take changes the selection)
 				this.takes.push(t); if (this.takes.length > 20) this.takes.shift();
 				this.taken.all++; if (!t.still || (!t.swap && t.name !== t.selected)) this.taken.wrong++; // (C5.3's zero check: a take of a tool not selected, or while they move)
+				this.tookNow = { c: take, selected: !!rule && t.name === t.selected }; // (the rulebook's watch: a selection and its take in one frame, free → selecting → holding)
 				xr.tools.take(aim.tool, take);
 			} else if (grab && held?.c === take && take.isController && (may || !on)) { // (a grip on a tool that may not be taken is spent: it puts nothing back either)
 				// A squeeze away from the fan puts the held tool back (a soft falling pair: you did it, build 326's D10).
@@ -683,7 +685,8 @@ export function tiltRest(s) {
 export function ghostStep(s, dt) {
 	const to = s.held ? (s.ghostOn ? GHOST.near : GHOST.held) : 0;
 	let a = s.held ? s.ghostA ?? 0 : 0;
-	if (a !== to) a = a < to ? Math.min(to, a + dt * GHOST.near / GHOST.fade) : Math.max(to, a - dt * GHOST.near / GHOST.fade);
+	if (to !== s.ghostTo) { s.ghostTo = to; s.ghostRate = Math.abs(to - a) / GHOST.fade; } // (each change over GHOST.fade, whatever its size: the Tester's review)
+	if (a !== to) a = a < to ? Math.min(to, a + dt * s.ghostRate) : Math.max(to, a - dt * s.ghostRate);
 	s.ghost.material.opacity = a;
 	s.ghost.visible = a > 0.005;
 	return a;

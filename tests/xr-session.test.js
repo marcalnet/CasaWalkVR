@@ -2160,6 +2160,14 @@ test('a press at empty space closes the wing (build 120, M1): a pull at the sky 
 	assert.ok(x.menu, '(still open)');
 	assert.equal(tap(head.clone().add(new THREE.Vector3(0, -0.05, -0.3))), true, 'in front, aimed over the model at nothing: closes');
 	assert.ok(!x.menu);
+	// Aimed at the card's Close key (build 326's D4: the one key a pinch at a distance presses): it closes, the hand near the card or not.
+	x.menuAction('settings'); x.scene.updateMatrixWorld(true);
+	const { handAimRay } = await import('../js/gestures.js');
+	const axes = x.viewAxes(), key = x.ui.closeKey.face.getWorldPosition(new THREE.Vector3());
+	const { origin } = handAimRay(head, axes.right, head.clone().add(new THREE.Vector3(0.1, -0.3, -0.3)), h.handedness);
+	const pinchAt = origin.clone().addScaledVector(key.clone().sub(origin).normalize(), 0.3);
+	assert.equal(tap(pinchAt), true, 'a quick pinch aimed at the Close key: closes');
+	assert.ok(!x.menu, 'the card closed');
 	Object.assign(h, saved);
 });
 
@@ -3566,6 +3574,7 @@ test('build 326\'s D5: the ghost from the take at 20%, 35% once the magnet arms,
 	const s = { held: true, ghostOn: false, ghost: { material: { opacity: 0 }, visible: false } }, dt = 1 / 72;
 	const run = (secs) => { for (let i = 0; i < Math.round(secs * 72); i++) s.ghostA = ghostStep(s, dt); };
 	run(0.05); assert.ok(s.ghostA > 0 && s.ghostA < GHOST.held && s.ghost.visible, 'fading in');
+	run(0.1); assert.ok(s.ghostA < GHOST.held - 0.03, `over 0.2 s, not quicker (0.15 s: ${(s.ghostA * 100).toFixed(0)}%; the Tester's review)`);
 	run(0.3); assert.equal(s.ghostA, GHOST.held, 'at 20%');
 	s.ghostOn = true; run(0.05); assert.ok(s.ghostA > GHOST.held && s.ghostA < GHOST.near, 'the magnet arms: brightening');
 	run(0.3); assert.equal(s.ghostA, GHOST.near, 'at 35%');

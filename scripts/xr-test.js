@@ -211,6 +211,20 @@ const pressKey = async (kind, side, menu, id, { from = 0.06, to = -0.006, hold =
 	if (!backOnly) await tipPath(kind, side, pts.path, 2);
 	if (!hold) await tipPath(kind, side, [pts.out], 3);
 };
+/** Where the Settings card's Close key is (world), or null with no card open (build 326's D4). */
+const closeKeyAt = () => page.evaluate(() => { const ui = window.__casawalk.xr.ui; if (!ui.menu || !ui.closeKey.group.visible) return null; ui.closeKey.group.updateWorldMatrix(true, false); return ui.closeKey.face.getWorldPosition(new (ui.closeKey.group.position.constructor)()).toArray(); });
+/** Presses the Close key under the Settings card by touch, straight along its normal (as pressKey; the Tester's check, D4). */
+const pressCloseKey = async (kind, side, { from = 0.06, to = -0.006 } = {}) => {
+	const pts = await page.evaluate(({ from, to }) => {
+		const x = window.__casawalk.xr, k = x.ui.closeKey, V = x.rig.position.constructor;
+		k.group.updateWorldMatrix(true, false);
+		const at = (z) => k.group.localToWorld(new V(0, 0, 0.006 + z)).toArray();
+		const steps = 12;
+		return { path: Array.from({ length: steps + 1 }, (_, i) => at(from + (to - from) * i / steps)), out: at(0.12) };
+	}, { from, to });
+	await tipPath(kind, side, pts.path, 2);
+	await tipPath(kind, side, [pts.out], 3);
+};
 /** Presses one of the main hand's keys ('back', 'settings') by touch, straight along its normal (as pressKey). */
 const pressWristKey = async (kind, side, slot, { from = 0.06, to = -0.006 } = {}) => {
 	const pts = await page.evaluate(({ slot, from, to }) => {
@@ -701,6 +715,14 @@ const keysSeen = () => page.evaluate(() => {
 await shot('dollhouse-board');
 await click('right', 'b-button');
 check('B closes the board', (await state()).menu === null);
+{ // Build 326's D4 (the Tester's check): a controller's laser on the Close key and its trigger close the card.
+	await page.evaluate(() => window.__casawalk.xr.menuAction('settings')); await frames(6);
+	const at = await closeKeyAt();
+	if (at) { await aimW('right', R, at); await frames(6); await click('right', 'trigger'); await frames(4); }
+	const s = await state();
+	check('the Close key: a controller\'s laser on it and the trigger close the card (build 326, D4)', !!at && s.menu === null, JSON.stringify({ at, menu: s.menu }));
+	await restRight(); await frames(4);
+}
 await shot('dollhouse');
 
 // Point at the model: marker appears.
@@ -1013,6 +1035,9 @@ check('B closes the board', (await state()).menu === null);
 	const wingsNow = () => page.evaluate(() => { const ui = window.__casawalk.xr.ui; return { settings: !!ui.menu, wings: ui.openPanels().length, closeRow: !!ui.menu?.rects().some((r) => /close/i.test(r.id)), foot: ui.menu?.hint ?? null, closeKey: ui.closeKey.group.parent === ui.menu?.mesh && ui.closeKey.group.visible }; });
 	const w0 = await wingsNow();
 	check('one wing with its Close key under it, no close row and no close line (build 326, D4)', w0.settings && w0.wings === 1 && !w0.closeRow && !w0.foot && w0.closeKey, JSON.stringify(w0));
+	await pressCloseKey('hand', 'right'); await frames(4); // (as the card's cells above: the right fingertip)
+	const tipClosed = await wingsNow();
+	check('the Close key: a bare fingertip from the front closes the card (build 326, D4; the Tester\'s check)', !tipClosed.settings, JSON.stringify(tipClosed));
 	await page.evaluate(() => window.__casawalk.xr.ui.closeAll()); await frames(3);
 
 	// Moving with bare hands (C0.4). The gestures themselves are read from the joints
@@ -1154,6 +1179,14 @@ check('B closes the board', (await state()).menu === null);
 	await gesture('right', { type: 'open' }); await frames(4);
 	const cancelled = await page.evaluate(() => { const d = window.__casawalk.xr.modes.dollhouse; return !d.handAim && d.handRays.every((l) => !l.visible); });
 	check('bare hands: turning the palm up cancels the aim', cancelled);
+	{ // Build 326's D4 (the Tester's check): a bare pinch aimed at the Close key closes the card (its own key and the gap count as outside).
+		await page.evaluate(() => window.__casawalk.xr.menuAction('settings')); await frames(6);
+		const at = await closeKeyAt();
+		if (at) { await handAimAt(at); await frames(4); await handAimAt(at); await frames(4); await gesture('right', { type: 'tap' }); await frames(6); } // (a quick pinch: the gestures' tap)
+		const s = await state();
+		check('the Close key: a bare pinch aimed at it closes the card (build 326, D4)', !!at && s.menu === null, JSON.stringify({ at, menu: s.menu }));
+		await page.evaluate(() => window.__casawalk.xr.ui.closeAll()); await gesture('right', { type: 'open' }); await frames(4);
+	}
 	await s12check('at the scale model');
 	await gesture('right', { type: 'pinch' }); await frames(4); await handAimAt(roomPt); await frames(8);
 	await page.waitForFunction(() => (window.__casawalk.xr.modes.dollhouse.handAim?.age ?? 0) >= 0.35, null, { timeout: 8000, polling: 'raf' }).catch(() => {}); // (B6, as inside: the ray shown 0.3 s)

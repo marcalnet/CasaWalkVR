@@ -352,6 +352,9 @@ export class XRUI {
 			const { origin, dir } = handAimRay(head, axes.right, s.pinchAt, c.handedness);
 			raycaster.set(origin, dir);
 			raycaster.far = 20;
+			// (Aimed at the card's Close key, the one key a pinch at a distance presses (build 326's D4): it closes, even with the hand
+			// near the card, where a pinch at empty space would not.)
+			if (this.menu && this.closeKey.group.visible && raycaster.intersectObject(this.closeKey.group, true).length) { this.closeMenu(); return true; }
 			if (this.emptyPress(c, [c.touch.tracked ? c.touch.tip : null, s.pinchAt])) { this.closeOnEmpty(c); return true; }
 		}
 		return false;

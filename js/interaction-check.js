@@ -74,7 +74,8 @@ export class InteractionCheck {
 		const atKey = c.isController && pointsAtInterface(c) && !xr.layerFx; // (in a move the pause claims every trigger, as 'pause', so nothing acts: not pointing)
 		if (atKey) doing.push('pointing');
 		if (!atKey && (doll?.markers[c.index]?.visible || doll?.hover?.c === c)) doing.push('pointing'); // (the laser or aim ray on a room of the model)
-		return { present, fresh, doing, holdsTool: held?.c === c, main: c.handedness === xr.mainHand };
+		const took = xr.fan?.tookNow; // (a take this frame: by which hand, and whether of the selected tool: js/tool-fan.js)
+		return { present, fresh, doing, holdsTool: held?.c === c, main: c.handedness === xr.mainHand, tookSelected: !!took && took.c === c && took.selected };
 	}
 
 	/** How far from the eyes (m) bare hand i's model was posed this frame (its wrist), or null if not posed this frame (I20). */

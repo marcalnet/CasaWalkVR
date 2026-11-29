@@ -80,7 +80,7 @@ export class ToolHint {
 		const top = this._box.setFromObject(o, false);
 		const want = top.getCenter(this._eye).setY(top.max.y + HINT.above + HINT.height / 2);
 		if (s.t <= dt) this.at.copy(want); else this.at.lerp(want, 1 - Math.exp(-dt / HINT.follow));
-		const m = this.label.mesh, eye = xr.headWorld?.();
+		const m = this.label.mesh, eye = xr.headWorld?.(this._head ??= new THREE.Vector3()); // (a reused vector: the Tester's review)
 		m.position.copy(this.at);
 		if (eye) m.rotation.set(0, Math.atan2(eye.x - this.at.x, eye.z - this.at.z), 0);
 	}

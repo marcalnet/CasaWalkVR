@@ -111,7 +111,10 @@ export function stepHand(was, seen, phase = 'normal') {
 	const atOnce = new Set(excl.map((d) => (d === 'using' ? 'holding' : d))).size > 1 ? `${excl.join(' and ')} at once` : null;
 	const selectBreak = doing.includes('selecting') && (seen.holdsTool || !seen.main) ? (seen.holdsTool ? 'selecting while holding a tool' : 'selecting by the tool hand') : null;
 	// The change since last frame (§12.1). Arriving goes free once proved, so a fresh hand seen last as arriving starts from free.
-	const from = (was === 'arriving' || was === 'absent') && seen.fresh ? (state === 'holding' && seen.holdsTool ? 'arriving' : 'free') : was; // (absent → arriving → proved, all within one frame: freshness is checked above)
+	let from = (was === 'arriving' || was === 'absent') && seen.fresh ? (state === 'holding' && seen.holdsTool ? 'arriving' : 'free') : was; // (absent → arriving → proved, all within one frame: freshness is checked above)
+	// A tool selected and taken by a grip in one frame (the tip arrives and the grip closes together): free (or pointing: the
+	// laser stands aside for a selecting tip) → selecting → holding, all within one frame. Only the selected tool (C5.3).
+	if (state === 'holding' && seen.tookSelected && (from === 'free' || from === 'pointing')) from = 'selecting';
 	if (!moveAllowed(from, state)) broke.push(`${was} → ${state}`);
 	// The phase: a state it forbids may go on (it began before), but not begin (§12.2).
 	const allow = PHASES[phase];
