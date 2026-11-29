@@ -44,7 +44,7 @@ js/xr-targets.js  what lasers, the teleport arc and the feet may hit (pure, Node
 js/xr-tools.js    hand-held tool system: claims, routing, annotations in model space (tools from milestone C)
 js/tool-fan.js    the tools over the left hand, or waiting at the edge of the centre: touch and grip (or a closed hand) to take, swap; the reach
 js/hold.js        holding a tool: dock and use modes, the magnet home, how each tool sits in the hand (pure, Node-testable)
-js/tool-glow.js   a held tool glows while in use (a rim shell, one draw call, never in photos)
+js/tool-hint.js   a bare hand's hint for the tool it holds ("Pinch: measure"), shown in use mode until that tool's first use
 js/tool-models.js the three tools' models (camera, meter, marker), plain theme colours
 js/laser-meter.js the laser meter tool: beam and dot, live reading, measured lines with labels in model space
 js/marker-tool.js the marker tool: strokes as growing tubes (one draw call each), one dark grey ink, undo (controllers)
@@ -87,7 +87,6 @@ js/landing.js     where the teleport lands beside what you can't stand on: a wal
 js/guide.js       How to move, the wing's first tab: pictures and lines for hands or controllers, the build at its foot
 js/pause.js       every move between places (Enter VR, Walk in, ← Back, leaving), held until the place is ready, and the tips on the way
 js/tip-demo.js    the pause's looping hand, showing the tip's move
-js/move-card.js   tips that wait for the move: a card in the lit place until the move is done or skipped
 js/session-store.js what belongs to this VR session only (the tips, the first tabs): cleared at Enter VR
 js/transient-pointer.js Apple Vision Pro's look-and-pinch: one pinch acts along its ray (isolated)
 js/hand-model.js  the hand model: the generic hand (vendor/generic-hand/) dressed in the hand look, posed from joints or presets
