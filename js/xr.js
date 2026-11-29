@@ -67,6 +67,7 @@ import { XRUI } from './xr-ui.js';
 import { Dollhouse, roundScaleUp } from './xr-dollhouse.js';
 import { Walk } from './xr-walk.js';
 import { ToolSystem } from './xr-tools.js';
+import { ToolHint } from './tool-hint.js';
 import { HandSwitch } from './hand-switch.js';
 import { ToolFan } from './tool-fan.js';
 import { Tweens } from './tween.js';
@@ -161,6 +162,7 @@ export class XRExperience {
 		this.modes = { dollhouse: new Dollhouse(this), walk: new Walk(this) };
 		this.ui = new XRUI(this);
 		this.tools = new ToolSystem(this);
+		this.toolHint = new ToolHint(this); // a bare hand's hint for the tool it holds, in use mode (build 326's D7: js/tool-hint.js)
 		this.fan = new ToolFan(this); // the tool fan over the left hand (milestone C)
 		this.handSwitch = new HandSwitch(this); // the slow main-hand switch at the scale model (build 247's B10)
 		this.tweens = new Tweens();
@@ -424,7 +426,7 @@ export class XRExperience {
 	 * was one more line here by hand: the audits' S5, C1, C2.)
 	 */
 	endingParts() {
-		return [this.depth, this.ui, this.pause, this.veil, ...this.handViews, this.readout, this.frameStats, this.devLog, this.recorder, this.reporter, this.rules, this.handSwitch, this.tools, this.fan, this.tweens, this.haptics, this.sound, this.input];
+		return [this.depth, this.ui, this.pause, this.veil, ...this.handViews, this.readout, this.frameStats, this.devLog, this.recorder, this.reporter, this.rules, this.handSwitch, this.tools, this.toolHint, this.fan, this.tweens, this.haptics, this.sound, this.input];
 	}
 
 	/**
@@ -918,6 +920,7 @@ export class XRExperience {
 		if (tools) {
 			this.fan.update(dt); // the tool fan: home or waiting at the edge, touch, take, swap, put back (milestone C)
 			this.tools.update(dt);
+			this.toolHint.update(dt); // (after the tools: the held tool's mode and its first use this frame)
 		}
 		this.input.updateModels(dt, this.tools.held?.c ?? null, this.tools.buttons()); // the real controllers: buttons moving, faded while holding a tool
 		this.tweens.update(dt);

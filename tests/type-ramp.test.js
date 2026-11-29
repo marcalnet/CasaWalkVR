@@ -15,6 +15,7 @@ import { KEYS } from '../js/wrist-menu.js';
 import { TAG } from '../js/tool-fan.js';
 import { DOOR_TYPE, DOOR_IN, LEVEL_KEY, LEVEL_KEY_MANY, LEVEL_W, levelKeyWidth } from '../js/dollhouse-doors.js';
 import { NOTE_W, LABEL_H as LABEL_CANVAS_H, PANEL_TYPE } from '../js/panel.js';
+import { HINT } from '../js/tool-hint.js';
 import { NOTES, LABEL_PX_LASER } from '../js/xr-ui.js';
 import { PRINT, PRINT_TEXT } from '../js/street-camera.js';
 import { PAUSE } from '../js/pause.js';
@@ -79,6 +80,7 @@ function texts() {
 	add('the pause: the tip', 'ui', PAUSE.TIP_PX, PAUSE.TIP_H / LABEL_CANVAS_H, PAUSE.AHEAD, 1.2);
 	add('the pause: the room\'s name', 'ui', 58, PAUSE.NAME_H / LABEL_CANVAS_H, PAUSE.AHEAD, 1.5);
 	add('the landing spot\'s name, inside', 'ui', 58, 0.12 / LABEL_CANVAS_H, DIST.walkSpot, RAMP.label);
+	for (const w of Object.values(HINT.words)) add(`a bare hand's tool hint "${w}" (build 326's D7)`, 'ui', HINT.px, HINT.height / LABEL_CANVAS_H, 0.45, 1.0);
 	// The Settings wing: 0.55 m (hands), and the controllers' at up to 0.75 m with its row labels 15% larger.
 	for (const [who, dist, row] of [['wing', 0.55, PANEL_TYPE.row.max], ['controllers\' wing', 0.75, LABEL_PX_LASER]]) {
 		const m = 1 / BOARD_PX_PER_M;

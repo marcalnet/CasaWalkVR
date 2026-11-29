@@ -3519,3 +3519,38 @@ test('build 326\'s D6: the marker rests in the fan with its nib 45° down, its m
 	const flat = mid(); s.rest.quaternion.copy(q); s.rest.position.copy(p);
 	assert.ok(tilted.distanceTo(flat) < 0.005, `its middle stays (${(tilted.distanceTo(flat) * 1000).toFixed(1)} mm: the pivot is its box's middle; an axis-aligned box of a turned, uneven pen shifts a little)`);
 });
+
+test('build 326\'s D7: a bare hand\'s hint for the tool it holds, in use mode only; full until its first use (4 s at most), then quiet (60%, 1.5 s); none with a controller; never in photos', async () => {
+	const { HINT, hintAlpha } = await import('../js/tool-hint.js');
+	assert.deepEqual(HINT.words, { meter: 'Pinch: measure', marker: 'Pinch: draw' }, 'the camera\'s waits for B5');
+	assert.ok(hintAlpha(0, 4) === 0 && Math.abs(hintAlpha(0.15, 4) - 0.5) < 1e-9 && hintAlpha(2, 4) === 1 && Math.abs(hintAlpha(4.15, 4) - 0.5) < 1e-9 && hintAlpha(4.31, 4) === 0, 'in 0.3 s, held, out 0.3 s');
+	assert.ok(Math.abs(hintAlpha(1, 4, 0.15) - 0.5) < 1e-9, 'ended early: out over 0.3 s');
+	const { x, frame, hands } = await setup();
+	frame();
+	const hint = x.toolHint, meter = x.fan.meter, c = hands.right;
+	assert.ok(x.photoHidden.has(hint.label.mesh), 'never in photos');
+	// A controller holding the meter in use mode: no hint.
+	x.tools.take(meter, c); x.tools.held.mode = 'use'; hint.update(1 / 72);
+	assert.ok(!hint.show && !hint.label.mesh.visible, 'a controller: no hint');
+	x.tools.putBack(); hint.update(1 / 72);
+	// A bare hand (pretend: the hint reads only who holds what, and its mode).
+	const bare = { isHand: true };
+	x.tools.held = { tool: meter, c: bare, mode: 'dock', pressed: false };
+	hint.update(1 / 72);
+	assert.ok(!hint.show, 'in the dock: no hint (a pinch does nothing there)');
+	x.tools.held.mode = 'use';
+	for (let i = 0; i < 72; i++) hint.update(1 / 72);
+	assert.ok(hint.show && !hint.show.quiet && hint.label.text === 'Pinch: measure' && hint.label.mesh.material.opacity > 0.99, 'use mode: "Pinch: measure", full');
+	x.tools.held.pressed = true; hint.update(1 / 72); x.tools.held.pressed = false;
+	assert.ok(x.store.toolsUsed.has('meter'), 'its first pinch: used');
+	for (let i = 0; i < 30; i++) hint.update(1 / 72);
+	assert.ok(!hint.show && !hint.label.mesh.visible, 'and the hint has gone');
+	x.tools.held.mode = 'dock'; hint.update(1 / 72); x.tools.held.mode = 'use'; hint.update(1 / 72);
+	assert.ok(hint.show?.quiet && hint.show.hold === HINT.quiet, 'used once: quiet on the next entry');
+	for (let i = 0; i < 40; i++) hint.update(1 / 72);
+	assert.ok(Math.abs(hint.label.mesh.material.opacity - HINT.quietOpacity) < 1e-6, 'at 60%');
+	for (let i = 0; i < 100; i++) hint.update(1 / 72);
+	assert.ok(!hint.show, 'gone after 1.5 s');
+	x.tools.held = null; x.store.start();
+	assert.equal(x.store.toolsUsed.size, 0, 'a new session: fresh');
+});
