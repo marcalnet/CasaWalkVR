@@ -1529,7 +1529,7 @@ test('the fan shows the camera from the front, the meter and the marker from the
 	const cue = new THREE.Vector3(0, 0, 1).applyAxisAngle(new THREE.Vector3(0, 1, 0), by.marker.pose.rotation.y); // (its axis, in the fan, which faces you along +Z)
 	assert.ok(cue.z > 0.6, `the ring faces you enough to see (${cue.z.toFixed(2)})`);
 	assert.deepEqual(x.fan.slots.map((s) => s.label.text), ['Marker', 'Camera', 'Meter'], 'in the arc\'s order (build 247\'s B4)');
-	assert.ok(x.fan.slots.every((s) => s.label.mesh.parent === s.home && s.object.parent === s.pose), 'tags beside the tools, tools in their pose');
+	assert.ok(x.fan.slots.every((s) => s.label.mesh.parent === s.home && s.object.parent === s.rest && s.rest.parent === s.pose), 'tags beside the tools, tools in their pose (in their rest: the marker\'s tilt, build 326\'s D6)');
 });
 
 test('the tool fan: floats over the tracked left hand, wherever it is; the right tip touches a tool, the grip takes it, swaps, puts back', async () => {
@@ -2362,7 +2362,7 @@ test('sticky tools (build 215, C1 and C2), controllers: a take starts in dock mo
 	assert.ok(!x.tools.held, 'within 12.5 cm of its own place: back');
 	for (let i = 0; i < 30; i++) frame();
 	const slot = fan.slots.find((s) => s.name === 'meter');
-	assert.ok(meter.object.parent === slot.pose && meter.object.position.length() < 1e-6 && Math.abs(meter.object.scale.x - meter.object.userData.fanScale) < 1e-6, 'glided into its place');
+	assert.ok(meter.object.parent === slot.rest && meter.object.position.length() < 1e-6 && Math.abs(meter.object.scale.x - meter.object.userData.fanScale) < 1e-6, 'glided into its place');
 	// A tool just taken never snaps back (not armed until used).
 	moveTo(place('marker').add(new THREE.Vector3(0, 0, 0.04)));
 	x.tools.take(fan.marker, c); frame(); frame();
@@ -3559,4 +3559,25 @@ test('build 326\'s D5: the ghost from the take at 20%, 35% once the magnet arms,
 	run(0.3); assert.equal(s.ghostA, GHOST.near, 'at 35%');
 	s.ghostOn = false; run(0.3); assert.equal(s.ghostA, GHOST.held, 'away again: back to 20%');
 	s.held = false; s.ghostA = ghostStep(s, dt); assert.ok(s.ghostA === 0 && !s.ghost.visible, 'back in place: gone at once');
+});
+
+test('build 326\'s D6: the marker rests in the fan with its nib 45° down, its middle where it was; the camera and meter untilted; spun, it stays tilted', async () => {
+	const { FAN_TILT } = await import('../js/tool-fan.js');
+	const { x, frame } = await setup();
+	frame();
+	const fan = x.fan, s = fan.slots.find((k) => k.name === 'marker'), V = THREE.Vector3;
+	assert.ok(Math.abs(FAN_TILT.marker + Math.PI / 4) < 1e-9 && !FAN_TILT.camera && !FAN_TILT.meter);
+	for (const k of fan.slots) if (k.name !== 'marker') assert.ok(k.rest.quaternion.equals(new THREE.Quaternion()) && k.rest.position.lengthSq() === 0, `${k.name}: no tilt`);
+	const nibDir = () => { s.object.updateWorldMatrix(true, false); return new V(0, 0, -1).transformDirection(s.object.matrixWorld).transformDirection(new THREE.Matrix4().copy(fan.group.matrixWorld).invert()); }; // (in the fan's own frame: the fan pitches to face you)
+	const down = () => THREE.MathUtils.radToDeg(Math.asin(-nibDir().y));
+	assert.ok(Math.abs(down() - 45) < 0.5, `the nib 45° down (${down().toFixed(1)}°)`);
+	s.spin.angle = 1.2; fan.place(x.headWorld());
+	assert.ok(Math.abs(down() - 45) < 0.5, `spinning about the vertical, still 45° down (${down().toFixed(1)}°)`);
+	s.spin.angle = 0; fan.place(x.headWorld());
+	// Its middle where it was: the tilt turns about the pen's own middle.
+	const mid = () => { s.object.updateWorldMatrix(true, true); return new THREE.Box3().setFromObject(s.object, true).getCenter(new V()); };
+	const tilted = mid(); const q = s.rest.quaternion.clone(), p = s.rest.position.clone();
+	s.rest.quaternion.identity(); s.rest.position.set(0, 0, 0);
+	const flat = mid(); s.rest.quaternion.copy(q); s.rest.position.copy(p);
+	assert.ok(tilted.distanceTo(flat) < 0.005, `its middle stays (${(tilted.distanceTo(flat) * 1000).toFixed(1)} mm: the pivot is its box's middle; an axis-aligned box of a turned, uneven pen shifts a little)`);
 });

@@ -62,6 +62,10 @@ const SPACING = 0.115; // between tools in the arc (the marker and the meter lie
 // The marker turns its cap end 40° towards you, so the ring on its back shows (build 215's B2: lying flat across the
 // fan, the ring was seen edge-on).
 const VIEW = { camera: Math.PI, meter: Math.PI / 2, marker: Math.PI / 2 - THREE.MathUtils.degToRad(40) };
+// At rest in the fan the marker tilts its nib 45° down (build 326's D6, the user's decision; it lay flat): a turn about its own
+// across axis (its local X; the nib is at its local -Z), about the pen's middle, inside the pose, so the yaw, the mirror and the
+// selection's spin (about the vertical, like a pen on a turntable) all keep working. Held, its pose in the hand is unchanged.
+export const FAN_TILT = { marker: -THREE.MathUtils.degToRad(45) };
 // Each tool's name tag: 3 cm tall, 5 cm under it; its word hand-lettered, 1.4° from about 0.5 m (12 mm capitals: build 215's C5, js/type-ramp.js).
 export const TAG = { height: 0.03, below: -0.05, readAt: 0.5 };
 TAG.px = pxFor(RAMP.kalam, 'kalam', TAG.height / LABEL_H, TAG.readAt);
@@ -100,7 +104,9 @@ export class ToolFan {
 		const make = (name, tool) => {
 			const object = tool.object, slot = { name, object, home: new THREE.Group(), pose: new THREE.Group(), held: false };
 			slot.pose.rotation.y = VIEW[name] ?? 0; // (the pose is the group's, so the tool's own rotation stays free)
-			slot.pose.add(object);
+			slot.rest = new THREE.Group(); // (the tool's own rest in its place: the marker's tilt, FAN_TILT; identity for the others)
+			slot.pose.add(slot.rest);
+			slot.rest.add(object);
 			slot.home.add(slot.pose);
 			slot.label = new Label({ height: TAG.height, px: TAG.px, font: 'kalam' });
 			slot.label.set(NAMES[name] ?? name);
@@ -109,7 +115,7 @@ export class ToolFan {
 			slot.outline = outlineOf(object); // (the empty place, while its armed tool is near: js/hold.js, the magnet; unused since build 247's C5)
 			slot.home.add(slot.outline);
 			slot.ghost = ghostOf(object); // (build 247's C5: the taken tool's shape, at its place)
-			slot.pose.add(slot.ghost);
+			slot.rest.add(slot.ghost);
 			slot.spin = { angle: 0, speed: 0, t: 0 };
 			slot.yieldK = 0; slot.sightYield = false; slot.sightClear = 0; slot.faded = null; // (making room for a live door or level key: yieldTools(), C7d)
 			this.group.add(slot.home);
@@ -129,7 +135,7 @@ export class ToolFan {
 			make('camera', this.camera),
 			make('meter', this.meter),
 		];
-		for (const s of this.slots) { s.object.scale.setScalar(s.object.userData.fanScale); s.ghost.scale.setScalar(s.object.userData.fanScale); }
+		for (const s of this.slots) { s.object.scale.setScalar(s.object.userData.fanScale); s.ghost.scale.setScalar(s.object.userData.fanScale); tiltRest(s); }
 		// A material more than one tool uses (the tools' plain parts: js/tool-models.js) becomes one copy per tool, so one tool
 		// making room fades only itself (C7d; the Tester's finding on 6ec2026: a shared fade faded all three, and overlapping
 		// fades could leave them all faint). Still one draw call per tool.
@@ -623,8 +629,8 @@ export class ToolFan {
 		if (slot.tool === this.camera) this.camera.clearPrints(); // (no print left floating over the fan)
 		const fs = o.userData.fanScale;
 		if (this.alpha > 0.05 && xr.session && o.parent) {
-			o.updateWorldMatrix(true, false); slot.pose.updateWorldMatrix(true, false);
-			slot.pose.attach(o); // (where it is now, in the place's space: it glides from there)
+			o.updateWorldMatrix(true, false); slot.rest.updateWorldMatrix(true, false);
+			slot.rest.attach(o); // (where it is now, in the place's space: it glides from there)
 			const p0 = o.position.clone(), q0 = o.quaternion.clone(), s0 = o.scale.x, q1 = new THREE.Quaternion();
 			slot.glide = xr.tweens.start({ duration: HOLD.GLIDE, ease: ease.out, step: (k) => {
 				o.position.copy(p0).multiplyScalar(1 - k);
@@ -632,7 +638,7 @@ export class ToolFan {
 				o.scale.setScalar(s0 + (fs - s0) * k);
 			}, done: () => { slot.glide = null; o.position.set(0, 0, 0); o.quaternion.identity(); o.scale.setScalar(fs); } });
 		} else {
-			slot.pose.add(o);
+			slot.rest.add(o);
 			o.position.set(0, 0, 0);
 			o.rotation.set(0, 0, 0);
 			o.scale.setScalar(fs);
@@ -683,6 +689,23 @@ function backOf(o) {
  * round the tool as it sits in the fan (its box at fan scale, facing you),
  * TOOL_OUTLINE's colour at 40%, 2.5 mm wide. Hidden until its armed tool is near.
  */
+/**
+ * A slot's rest (build 326's D6): its tool's tilt in the fan (FAN_TILT), a
+ * turn about its own X axis through the middle of its body (its box at fan
+ * scale), so the middle stays where it was. The tool sits at identity in it.
+ */
+export function tiltRest(s) {
+	const a = FAN_TILT[s.name] ?? 0;
+	s.rest.position.set(0, 0, 0); s.rest.quaternion.identity();
+	if (!a) return;
+	s.object.parent?.updateWorldMatrix(true, false); // (the rest at identity: its frame is the pose's)
+	s.object.updateMatrix();
+	const c = new THREE.Box3().setFromObject(s.object, true).getCenter(new THREE.Vector3()); // (world)
+	const local = s.object.parent ? s.object.parent.worldToLocal(c.clone()) : c; // (the middle in the rest's own frame)
+	s.rest.quaternion.setFromAxisAngle(new THREE.Vector3(1, 0, 0), a);
+	s.rest.position.copy(local).sub(local.clone().applyQuaternion(s.rest.quaternion)); // (about the middle: p' = c + R(p - c))
+}
+
 /**
  * The taken tool's ghost at its place (build 247's C5; build 326's D5): from
  * the take at GHOST.held, at GHOST.near while the magnet is armed (slot.ghostOn),
