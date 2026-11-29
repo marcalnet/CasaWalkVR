@@ -2026,8 +2026,9 @@ check('back from walking: eyes at 1.89 m again, gallery shown, lasers on', Math.
 		// (Build 345's E2, the Designer's K1: with the left tip within reach, the keys stay where they settled, whatever their own
 		// hand does: the left controller here, in front, is within reach of where they waited. Moved away, they go home.)
 		const pinned = keysBack.reach && keysBack.settled;
-		await page.evaluate(() => { window.__device.controllers.left.position.set(-0.45, 1.2, -0.3); }); await frames(36);
-		const keysHome = await page.evaluate(() => { const x = window.__casawalk.xr, k = x.ui.wrist, V = k.pos.constructor; return { mode: k.mode, area: x.areas.hands[x.input.controllers.indexOf(k.holder)], settled: k.settled, off: +k.pos.distanceTo(k.anchorOf(k.holder, new V())).toFixed(3), reach: k.reach }; });
+		const t0 = await page.evaluate(() => { window.__device.controllers.left.position.set(-0.45, 1.2, -0.3); return window.__casawalk.xr.fan.t; });
+		await page.waitForFunction((t0) => { const x = window.__casawalk.xr, k = x.ui.wrist; return (k.settled && !k.reach && x.fan.t - t0 > 0.02) || x.fan.t - t0 > 0.5; }, t0, { timeout: 20000, polling: 'raf' }).catch(() => {}); // (settled, or 0.5 s of the app's time: the Tester's review; the emulator's frames are slow)
+		const keysHome = await page.evaluate((t0) => { const x = window.__casawalk.xr, k = x.ui.wrist, V = k.pos.constructor; return { mode: k.mode, area: x.areas.hands[x.input.controllers.indexOf(k.holder)], settled: k.settled, off: +k.pos.distanceTo(k.anchorOf(k.holder, new V())).toFixed(3), reach: k.reach, after: +(x.fan.t - t0).toFixed(2) }; }, t0);
 		await page.evaluate(() => { window.__device.controllers.left.position.set(-0.08, 1.35, -0.42); }); await frames(10);
 		check('the main hand\'s keys follow the right controller back from the fan: held still (settled, never mid-glide) while the left tip is within reach (K1), then where they belong within 0.5 s of it leaving (the Tester\'s C8 finding; build 345\'s E2)', (pinned || (keysBack.settled && !keysBack.reach)) && keysHome.settled && !keysHome.reach && (keysHome.area === 'right') === (keysHome.mode === 'home'), JSON.stringify({ keysBack, keysHome }));
 		const box = await page.evaluate(() => { const b = window.__casawalk.xr.modes.dollhouse.modelBox(); return [b.min.toArray(), b.max.toArray()]; });

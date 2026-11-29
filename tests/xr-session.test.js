@@ -290,8 +290,7 @@ test('the main hand\'s keys float over it (build 215, C8): 15 cm up, ← Back on
 	// A reaching left tip (within 25 cm of a key): they stay put while the right hand moves.
 	hands.right.grip.position.set(0.4, 1.1, -0.3); for (let i = 0; i < 72; i++) frame();
 	const still = w.group.position.clone();
-	hands.left.grip.position.copy(x.rig.worldToLocal(w.keys.back.group.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(-0.15, 0, 0.05))));
-	frame();
+	for (const k of [0.3, 0.25, 0.2, 0.15]) { hands.left.grip.position.copy(x.rig.worldToLocal(w.keys.back.group.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(-k, 0, 0.05)))); frame(); } // (coming: the keys hold still for a hand that comes, the Designer's K1)
 	assert.ok(w.reach, 'the left tip within reach');
 	// One touch on Settings: the wing opens; again: it closes.
 	const { TOUCH } = await import('../js/touch.js');
@@ -4018,36 +4017,50 @@ test('strict presence, P2: the pause\'s content (the tip, the floor rings, the p
 	assert.ok(!P.attached, 'back at the model: detached');
 });
 
-test('build 345\'s E2: with the other hand\'s tip within reach, ← Back and Settings stay where they are, pinned: their own hand jumping (a bare hand hidden by the other, reported elsewhere) or lost moves, shrinks and fades nothing; the finger gone, they glide back over their hand', async () => {
+test('build 345\'s E2, the Designer\'s K1 (bounded): a tip coming to the keys, or at a key, holds them still: their own hand jumping (a bare hand hidden by the other) or lost moves, shrinks and fades nothing; the finger gone, they glide back over their hand. Without a contact, one hold lasts 3 s at most; a tip only near, and still, holds nothing', async () => {
+	const { KEY_HOLD } = await import('../js/wrist-menu.js');
+	assert.deepEqual(KEY_HOLD, { APPROACH: 0.02, APPROACH_T: 0.3, AFTER: 0.5, MAX: 3 });
 	const { x, frame, hands } = await setup();
 	const w = x.ui.wrist, L = hands.left, R = hands.right, V = THREE.Vector3;
 	L.grip.visible = R.grip.visible = true;
-	R.grip.position.set(0.25, 1.1, -0.25); L.grip.position.set(-0.25, 1.1, -0.25);
-	for (let i = 0; i < 90; i++) frame();
-	const back = () => w.keys.back.group.getWorldPosition(new V());
-	const from = L.grip.position.clone();
-	for (let i = 0; i <= 108; i++) { L.grip.position.lerpVectors(from, x.rig.worldToLocal(back()).add(new V(0, -0.03, 0.12)), i / 108); frame(); }
-	assert.ok(w.reach, 'the left tip within reach of ← Back');
+	const rest = () => { R.grip.position.set(0.25, 1.1, -0.25); L.grip.position.set(-0.25, 1.1, -0.25); for (let i = 0; i < 90; i++) frame(); };
+	rest();
+	const back = () => w.keys.back.group.getWorldPosition(new V()), k = w.keys.back.group;
+	const tipAt = (dz) => { k.updateMatrixWorld(true); const at = k.localToWorld(new V(0, 0, dz)); return x.rig.worldToLocal(at.sub(L.touch.tip.clone().sub(L.grip.getWorldPosition(new V())))); }; // (the grip where its tip is dz before ← Back's face)
+	const come = (dz, secs) => { const from = L.grip.position.clone(), n = Math.round(secs * 72); for (let i = 0; i <= n; i++) { L.grip.position.lerpVectors(from, tipAt(dz), i / n); frame(); } };
+	come(0.03, 0.5);
+	assert.ok(w.reach, 'the left tip come to ← Back (3 cm before its face): the keys hold');
 	const b0 = back();
 	// The right hand jumps 30 cm (hidden by the left, reported elsewhere): ← Back stays under the finger.
 	R.grip.position.add(new V(0.3, -0.1, 0.1));
 	let most = 0;
-	for (let i = 0; i < 72; i++) { frame(); most = Math.max(most, back().distanceTo(b0)); }
+	for (let i = 0; i < 36; i++) { frame(); most = Math.max(most, back().distanceTo(b0)); }
 	assert.ok(most < 0.002, `its own hand jumping moves it not at all (${(most * 100).toFixed(2)} cm)`);
 	assert.ok(w.yieldK < 0.01 && w.alpha === 1 && w.live, 'full size, full strength, live');
-	// The right hand lost for 1.5 s (past the 1 s lost hold): still there and live under the finger.
-	R.lost = true;
-	for (let i = 0; i < 108; i++) frame();
-	assert.ok(w.group.visible && w.alpha === 1 && w.live && back().distanceTo(b0) < 0.002, `the hand lost 1.5 s, a finger on the keys: they wait, live (alpha ${w.alpha.toFixed(2)})`);
-	R.lost = false;
+	// The right hand lost for 1.2 s (past the 1 s lost hold): still there and live under the finger.
+	const src = R.source; R.source = null;
+	for (let i = 0; i < 86; i++) frame();
+	assert.ok(w.group.visible && w.alpha === 1 && w.live && back().distanceTo(b0) < 0.002, `the hand lost 1.2 s, a finger at the keys: they wait, live (alpha ${w.alpha.toFixed(2)})`);
+	R.source = src;
 	// The finger gone: back over the hand, gliding (no snap).
 	L.grip.position.set(-0.35, 1.0, -0.2);
 	let step = 0, was = back();
 	for (let i = 0; i < 72; i++) { frame(); const b = back(); step = Math.max(step, b.distanceTo(was)); was = b; }
 	assert.ok(!w.reach && w.mode === 'home', 'the finger gone: home');
-	const anchor = w.anchorOf(R, new V());
-	assert.ok(w.pos.distanceTo(anchor) < 0.03, `back over the right hand (${(w.pos.distanceTo(anchor) * 100).toFixed(1)} cm off)`);
+	assert.ok(w.pos.distanceTo(w.anchorOf(R, new V())) < 0.03, `back over the right hand (${(w.pos.distanceTo(w.anchorOf(R, new V())) * 100).toFixed(1)} cm off)`);
 	assert.ok(step < 0.1, `gliding there, never a snap (at most ${(step * 100).toFixed(1)} cm a frame)`);
+	// The bound: a tip at a key, no contact: held 3 s at most, then the keys go with their hand, the tip still there.
+	rest(); come(0.03, 0.5);
+	assert.ok(w.reach, '(held)');
+	let held = 0;
+	for (let i = 0; i < 72 * 4 && w.reach; i++) { frame(); held++; }
+	assert.ok(!w.reach && held / 72 > 2 && held / 72 < 3.2, `no contact: held ${(held / 72).toFixed(2)} s (3 s at most from the hold's start)`);
+	// A tip only near (20 cm before the keys), and still: nothing holds them; the main hand moves and takes them along.
+	rest();
+	L.grip.position.copy(tipAt(0.2)); for (let i = 0; i < 72; i++) frame();
+	const n0 = back();
+	R.grip.position.add(new V(0.05, 0.05, 0)); for (let i = 0; i < 10; i++) frame();
+	assert.ok(!w.reach && back().distanceTo(n0) > 0.04, `a still tip 20 cm away holds nothing: they follow their hand (${(back().distanceTo(n0) * 100).toFixed(1)} cm)`);
 });
 
 test('build 345\'s D1: while any tool is held ← Back and Settings are gone (out over 0.2 s, inert from the first frame), B or Y with them; put back, they return over 0.2 s, live from half, and B held 1 s goes back', async () => {

@@ -24,7 +24,7 @@ import { holdsTool, isFree, claim } from './interaction.js'; // (the gate: who o
 export const PX_H = 256; // canvas height of a key face; the width follows its proportions
 const RING_GEO = new THREE.RingGeometry(0.4, 0.5, 32); // the hover ring: 1 m across, scaled to ringSize()
 
-const LASER_REST = 0.15; // seconds a laser rests on a key before its trigger can arm it (laserOnRelease keys)
+export const LASER_REST = 0.15; // seconds a laser rests on a key before its trigger can arm it (laserOnRelease keys)
 
 export class KeyPad {
 	/**
