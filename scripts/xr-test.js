@@ -2494,7 +2494,7 @@ await page.evaluate(() => { const x = window.__casawalk.xr; delete x.store.tabs.
 
 // Photo: nothing of the interface in the picture, all of it back afterwards.
 await openBoard();
-await aimW('left', L, await modelTop()); await frames(6); // a marker under the left laser
+await aimW('left', L, await modelTop()); await frames(6); // (the left laser on the model: under the open card no marker shows, F9)
 const seen = page.evaluate(() => new Promise((done) => {
 	const S = window.__casawalk, x = S.xr, r = S.renderer, render = r.render;
 	const ui = { menu: Object.values(x.menus).map((p) => p.mesh), feedback: [x.veil.mesh], arc: [x.modes.walk.arc.dots, x.modes.walk.arc.ring],
@@ -2518,7 +2518,7 @@ await page.waitForFunction(() => !window.__casawalk.xr.ui.photoFx, null, { timeo
 await frames(3);
 const pfx = await page.evaluate(() => { const x = window.__casawalk.xr; return { flash: x.veil.amount('flash') > 0, note: !!x.ui.photoNote, fx: x.ui.photoFx }; });
 check('Photo: no menu, laser, controller, hand keys, arc, marker, flash or note in it; all back after',
-	ph.during?.length === 0 && ph.before.join() === 'menu,markers,hands' && ph.after.join() === 'menu,markers,hands', JSON.stringify(ph)); // (the hand keys gone while the card is open: P9, presence.md §9.3; their absence from photos: the report's picture check)
+	ph.during?.length === 0 && ph.before.join() === 'menu,hands' && ph.after.join() === 'menu,hands', JSON.stringify(ph)); // (the hand keys gone while the card is open: P9, presence.md §9.3; no "stand here" marker under the card: P3's F9; their absence from photos: the report's picture check)
 await click('right', 'b-button');
 check('Photo: the flash and the note go again', !pfx.flash && !pfx.note && pfx.fx === null, JSON.stringify(pfx));
 await restLeft();
