@@ -80,7 +80,7 @@ const FADE = 0.2; // seconds: the fan appears and goes (tracking found or lost)
 // it rests (its lift and bob left out), let go only HOT_CLEAR further, and each tool ticks at most once a TICK_GAP.
 const HOT_CLEAR = 0.02, TICK_GAP = 1;
 const OUTLINE_SHOWN = false; // (build 247's C5: the ghost replaces the outline; its code stays for one build, in case the headset prefers it)
-export const GHOST = { opacity: 0.35, fade: 0.2 }; // the taken tool's place: its shape at 35%, fading in and out in 0.2 s
+export const GHOST = { held: 0.2, near: 0.35, fade: 0.2 }; // the taken tool's place: its shape at 20% from the take, 35% once the magnet arms near home (build 326's D5), each change over 0.2 s
 export const SPIN = { near: 0.125, clear: 0.02, switchBy: 0.02, switchAfter: 0.15, speed: Math.PI / 2, easeIn: 0.3, settle: Math.PI, settleMax: 2 }; // (m, m, m, s, rad/s, s, rad/s on average, s at most)
 
 export class ToolFan {
@@ -284,11 +284,7 @@ export class ToolFan {
 				if (m.fire) { xr.tools.putBack(); if (xr.soundLevel !== 'off') xr.sound.play('tick', 0.6); }
 			}
 		} else if (this._mag) this._mag.slot = -1; // (no tool placed: the next one starts afresh)
-		for (const s of this.slots) { // (the ghost fades in and out in 0.2 s, and goes at once with its tool back in place)
-			s.ghostK = s.held ? THREE.MathUtils.clamp((s.ghostK ?? 0) + (s.ghostOn ? dt : -dt) / GHOST.fade, 0, 1) : 0;
-			s.ghost.material.opacity = GHOST.opacity * s.ghostK;
-			s.ghost.visible = s.ghostK > 0.01;
-		}
+		for (const s of this.slots) s.ghostA = ghostStep(s, dt); // (where it goes, from the take: 20%, 35% once the magnet arms; at once gone with its tool back in place or swapped)
 		this.meter.fit(); // (the measured lines keep their size to the eye whatever the zoom)
 		this.marker.fit(dt); // (the scale model's strokes never show inside, and fade away: build 247's A1 and B6)
 	}
@@ -687,7 +683,22 @@ function backOf(o) {
  * round the tool as it sits in the fan (its box at fan scale, facing you),
  * TOOL_OUTLINE's colour at 40%, 2.5 mm wide. Hidden until its armed tool is near.
  */
-/** A taken tool's ghost (build 247's C5): its body's shape, unlit flat grey at 35%, no depth write, never hit by a ray. */
+/**
+ * The taken tool's ghost at its place (build 247's C5; build 326's D5): from
+ * the take at GHOST.held, at GHOST.near while the magnet is armed (slot.ghostOn),
+ * each change over GHOST.fade; gone at once when its tool is back or swapped
+ * (not held). Sets its opacity and visibility; returns its opacity.
+ */
+export function ghostStep(s, dt) {
+	const to = s.held ? (s.ghostOn ? GHOST.near : GHOST.held) : 0;
+	let a = s.held ? s.ghostA ?? 0 : 0;
+	if (a !== to) a = a < to ? Math.min(to, a + dt * GHOST.near / GHOST.fade) : Math.max(to, a - dt * GHOST.near / GHOST.fade);
+	s.ghost.material.opacity = a;
+	s.ghost.visible = a > 0.005;
+	return a;
+}
+
+/** A taken tool's ghost (build 247's C5): its body's shape, unlit flat grey, no depth write, never hit by a ray. */
 function ghostOf(object) {
 	object.updateMatrixWorld(true);
 	const inv = new THREE.Matrix4().copy(object.matrixWorld).invert(), parts = [];

@@ -2882,12 +2882,12 @@ test('the tools at rest (build 247\'s C5): the free main hand within 12.5 cm of 
 	for (let i = 0; i < 20; i++) frame();
 	assert.equal(x.tools.held.mode, 'use');
 	const ghost = slot('meter').ghost;
-	assert.ok(!ghost.visible, 'far away: no ghost');
+	assert.ok(ghost.visible && Math.abs(ghost.material.opacity - GHOST.held) < 1e-6, 'far away: its ghost at 20% from the take (build 326\'s D5)');
 	const place = fan.restWorld(fan.slots.indexOf(slot('meter')));
 	const toolTo = (p) => { for (let i = 0; i < 3; i++) { R.ray.position.copy(x.rig.worldToLocal(R.ray.getWorldPosition(new THREE.Vector3()).add(p.clone().sub(x.fan.meter.object.getWorldPosition(new THREE.Vector3()))))); R.grip.position.copy(R.ray.position); frame(); } };
 	toolTo(place.clone().add(new THREE.Vector3(0, 0.25, 0)));
 	for (let i = 0; i < 20; i++) frame();
-	assert.ok(ghost.visible && Math.abs(ghost.material.opacity - GHOST.opacity) < 1e-6 && !ghost.material.depthWrite && !slot('meter').outline.visible, 'within 37.5 cm: its ghost at 35%, no outline');
+	assert.ok(ghost.visible && Math.abs(ghost.material.opacity - GHOST.near) < 1e-6 && !ghost.material.depthWrite && !slot('meter').outline.visible, 'within 37.5 cm: its ghost at 35%, no outline');
 	assert.ok(x.photoHidden.has(fan.group) && ghost.layers.mask === fan.group.layers.mask, 'never in photos');
 	x.tools.putBack(); frame();
 	assert.ok(!ghost.visible, 'back in place: the ghost goes at once');
@@ -3546,4 +3546,17 @@ test('build 326\'s B4: a line measured inside, back at the scale model, has one 
 	const h = corner(3).distanceTo(corner(0)), eye = x.camera.getWorldPosition(new V()), d = corner(0).lerp(corner(2), 0.5).distanceTo(eye);
 	const capDeg = THREE.MathUtils.radToDeg(Math.atan((h * 40 / 80 * 0.72) / d)); // (capitals: the font's cap ratio of 40 px in an 80 px slot)
 	assert.ok(capDeg < LABEL_DEG[0] + 0.2, `at the model its capitals stay near the 0.8° floor, never the 2.0° card (${capDeg.toFixed(2)}°, the card ${(h * 100).toFixed(1)} cm tall at ${d.toFixed(2)} m)`);
+});
+
+test('build 326\'s D5: the ghost from the take at 20%, 35% once the magnet arms, each over 0.2 s; gone at once when its tool is back', async () => {
+	const { ghostStep, GHOST } = await import('../js/tool-fan.js');
+	assert.deepEqual([GHOST.held, GHOST.near, GHOST.fade], [0.2, 0.35, 0.2]);
+	const s = { held: true, ghostOn: false, ghost: { material: { opacity: 0 }, visible: false } }, dt = 1 / 72;
+	const run = (secs) => { for (let i = 0; i < Math.round(secs * 72); i++) s.ghostA = ghostStep(s, dt); };
+	run(0.05); assert.ok(s.ghostA > 0 && s.ghostA < GHOST.held && s.ghost.visible, 'fading in');
+	run(0.3); assert.equal(s.ghostA, GHOST.held, 'at 20%');
+	s.ghostOn = true; run(0.05); assert.ok(s.ghostA > GHOST.held && s.ghostA < GHOST.near, 'the magnet arms: brightening');
+	run(0.3); assert.equal(s.ghostA, GHOST.near, 'at 35%');
+	s.ghostOn = false; run(0.3); assert.equal(s.ghostA, GHOST.held, 'away again: back to 20%');
+	s.held = false; s.ghostA = ghostStep(s, dt); assert.ok(s.ghostA === 0 && !s.ghost.visible, 'back in place: gone at once');
 });
