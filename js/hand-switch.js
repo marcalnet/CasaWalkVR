@@ -180,7 +180,7 @@ export class HandSwitch {
 		xr.fan.flight = null;
 		if (!r.keysSide) xr.ui.wrist.setSide();
 		xr.ui.wrist.away = false;
-		xr.ui.feel(null, 'tick', null, 0.6, xr.ui.wingPan());
+		xr.ui.feel(null, 'tick', null, 0.6, xr.ui.wingPan()); // (an answer: the switch landed, D4)
 	}
 
 	/** Ends a switch in progress at once (the card closed, a move between places, leaving VR): everything where it ends. */

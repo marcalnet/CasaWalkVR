@@ -260,7 +260,7 @@ export class MarkerTool {
 		if (!s.last) { s.last = p.clone(); s.n = 1; return; }
 		if (p.distanceTo(s.last) >= step) {
 			this.addPoint(s, p);
-			if (this.held?.isController && s.n % 6 === 0) xr.haptics.play(this.held, 'tick');
+			if (this.held?.isController && s.n % 6 === 0) xr.haptics.play(this.held, 'tick'); // (a state: the stroke being drawn, felt as it grows: D4)
 		}
 	}
 }

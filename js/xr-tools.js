@@ -138,8 +138,10 @@ export class ToolSystem {
 		if (tool.object && h.placed) h.mode = dock ? nextMode(h.mode, tool.object.getWorldPosition(this._at ??= new THREE.Vector3()).distanceTo(dock)) : 'use'; // (no fan shown: no dock)
 		if (h.mode !== was) {
 			if (h.mode === 'use') { // (the tool switches on, no glow (build 326's B6): one soft tick, and a light tick in a controller's hand: build-215 asks C10 §5)
-				if (this.xr.soundLevel !== 'off') this.xr.sound.play('tick', 0.35);
-				if (c.isController) this.xr.haptics.play(c, 'tick');
+				if (this.xr.sound?.notice?.('tool-on') ?? true) { // (a notice: at most once every 1.5 s, D4)
+					if (this.xr.soundLevel !== 'off') this.xr.sound.play('tick', 0.35);
+					if (c.isController) this.xr.haptics.play(c, 'tick');
+				}
 			}
 			if (h.mode === 'dock' && h.pressed) { h.pressed = false; tool.trigger?.(c, 'up'); } // (back near the fan: a stroke ends)
 		}

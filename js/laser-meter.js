@@ -157,7 +157,7 @@ export class LaserMeter {
 		const n = was.normal ? was.normal.clone().transformDirection((this._inv ??= new THREE.Matrix4()).copy(xr.centerer.matrixWorld).invert()) : null; // (model space)
 		const r = this.m.point(p);
 		if (xr.soundLevel !== 'off') xr.sound.play('beep');
-		if (c?.isController) xr.haptics.play(c, 'tick');
+		if (c?.isController) xr.haptics.play(c, 'tick'); // (an answer: the point placed, D4)
 		if (r.kind === 'line') { this.pendingMark.visible = false; this.addLine(r.line, Math.max(this.pendingStorey ?? 0, was.storey ?? 0), surfaceOf(this.pendingNormal, n)); this.reading = r.line.length; } // (the screen holds it till the next first point: D2)
 		else { this.pendingStorey = was.storey ?? 0; this.pendingNormal = n; this.showPending(p); this.reading = null; }
 	}

@@ -249,7 +249,7 @@ export function menuAction(xr, target) {
 			xr.soundLevel = value === true || value === 'effects' ? 'effects' : value === false || value === 'off' ? 'off' : xr.soundLevel === 'off' ? 'effects' : 'off';
 			writeSetting('sound', xr.soundLevel);
 			xr.sound.setLevel(xr.soundLevel);
-			if (xr.soundLevel !== 'off') xr.sound.play('tick'); // (so you hear what you chose)
+			if (xr.soundLevel !== 'off') xr.sound.play('tick'); // (so you hear what you chose: an answer, D4)
 			updateLabels(xr);
 			break;
 		case 'depth': xr.depth?.setEnabled(!xr.depth.enabled); updateLabels(xr); break;

@@ -226,7 +226,7 @@ export class Walk {
 			this.spotLabel.mesh.position.copy(r.point).y += 1.2;
 			this.spotLabel.mesh.lookAt(xr.headWorld());
 		}
-		if (snappedTo && snappedTo !== this.lastTicked) { this.lastTicked = snappedTo; xr.sound.once('arc-place', 'tick'); } // (a new room's spot: a notice, at most once every NOTICE_GAP s (js/sound.js), the user's D4; build 345's E4)
+		if (snappedTo && snappedTo !== this.lastTicked) { this.lastTicked = snappedTo; if (xr.sound.notice('arc-place')) xr.sound.play('tick'); } // (a new room's spot: a notice, at most once every NOTICE_GAP s (js/sound.js), the user's D4; build 345's E4)
 		this.lastSnap = snappedTo;
 		return r;
 	}
@@ -266,7 +266,7 @@ export class Walk {
 					cancel();
 				} else if (e.type === 'turn') {
 					xr.turn(-e.dir * THREE.MathUtils.degToRad(xr.snapAngle));
-					xr.sound.play('tick');
+					xr.sound.play('tick'); // (an answer: the turn, D4)
 				}
 			}
 		}

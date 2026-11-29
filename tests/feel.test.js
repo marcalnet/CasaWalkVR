@@ -168,11 +168,11 @@ test('Sound can be made without a browser and does nothing until unlocked', () =
 	assert.equal(s.level, 'all', 'an unknown level is the default');
 });
 
-test('the user\'s D4 (build 345): one meaning\'s feedback at most once every NOTICE_GAP (1.5 s), whatever sound it uses; other meanings unaffected', () => {
+test('the user\'s D4 (build 345): a notice at most once per meaning every NOTICE_GAP (1.5 s), the first at once, the others dropped; other meanings unaffected', () => {
 	const s = new Sound();
 	assert.ok(NOTICE_GAP >= 1 && NOTICE_GAP <= 2, 'the user said 1-2 s');
 	let n = 0;
-	for (let i = 0; i < 4 * 72; i++) { if (s.once('arc-place', 'tick')) n++; s.update(1 / 72); } // (asked every frame for 4 s)
+	for (let i = 0; i < 4 * 72; i++) { if (s.notice('arc-place')) n++; s.update(1 / 72); } // (asked every frame for 4 s)
 	assert.equal(n, 3, 'at 0, 1.5 and 3.0 s');
-	assert.ok(s.once('something else', 'tick'), 'another meaning sounds at once');
+	assert.ok(s.notice('touch'), 'another meaning sounds at once');
 });

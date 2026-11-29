@@ -491,7 +491,7 @@ export class XRUI {
 				const uv = { x: L.x / geo.width + 0.5, y: L.y / geo.height + 0.5 };
 				const target = inside ? panel.hitTest(uv) : null;
 				for (const e of stepTouch(st.s, { depth, inside, lateral, dt })) {
-					if (e === 'contact') this.feel(c, 'tick', 'tick', 0.5);
+					if (e === 'contact') { st.noticed = xr.sound?.notice?.('touch') ?? true; if (st.noticed) this.feel(c, 'tick', 'tick', 0.5); } // (a notice, D4: its leaving sound with it)
 					else if (e === 'click') {
 						const key = target ? `${target.id}|${target.value ?? ''}` : null;
 						if (now - st.lastClick < TOUCH.PANEL_GAP || (key && key === st.lastKey && now - st.lastClick < TOUCH.KEY_GAP)) continue;
@@ -500,7 +500,7 @@ export class XRUI {
 							action = panel.press(target) ?? action;
 							this.feel(c, 'press', 'click');
 						} else if (panel.disabledAt(uv)) this.feel(c, 'deny', 'deny');
-					} else if (e === 'release') this.feel(c, 'release', null, 0.6);
+					} else if (e === 'release' && st.noticed !== false) this.feel(c, 'release', null, 0.6);
 				}
 				const live = st.s.phase === 'hover' || st.s.phase === 'contact' || st.s.phase === 'pressed';
 				if (live && target) hover ||= { ...target, panel };
@@ -537,7 +537,7 @@ export class XRUI {
 		const xr = this.xr, dt = xr.frameDt ?? 1 / 72;
 		for (const c of xr.input.active()) {
 			if (c.state.down.b && isFree(c, 'b') && this.anyOpen) { xr.rules?.acted('close', 'B'); this.closeMenu(); return true; }
-			if (c.state.down.b && isFree(c, 'b') && this.wrist.live) { this.backHold = { c, t: 0 }; xr.haptics.play(c, 'tick'); } // (a light tick on the press: the hold has begun; the UX review's S4. Only while ← Back is shown and live: hidden means no interaction, D11)
+			if (c.state.down.b && isFree(c, 'b') && this.wrist.live) { this.backHold = { c, t: 0 }; xr.haptics.play(c, 'tick'); } // (an answer: the hold begun, D4) // (a light tick on the press: the hold has begun; the UX review's S4. Only while ← Back is shown and live: hidden means no interaction, D11)
 		}
 		const h = this.backHold;
 		if (h && (!h.c.state.b || !h.c.source || !this.wrist.live)) this.backHold = null; // (let go early, or ← Back hidden: it drains back)

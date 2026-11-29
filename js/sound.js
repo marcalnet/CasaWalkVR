@@ -18,8 +18,20 @@
 
 export const LEVELS = ['off', 'effects', 'all'];
 const IDLE = 3; // seconds without a sound before the audio context pauses
-/** The user's D4 (build 345): a notice (the arc snapping to a place, say) at most once per meaning in this many seconds (they said 1-2 s). */
+/**
+ * The user's D4 (build 345; the Designer's three kinds): feedback is an answer (to something you did: a press, a take, a
+ * point placed, a jump: always), a state (what is true now: always, silent) or a notice (something that happens as you move,
+ * with no press). A notice plays at most once per meaning every NOTICE_GAP seconds (they said 1-2 s): the first at once,
+ * others inside the gap dropped, never queued; one gap covers its sound, vibration and flash together. Its meanings:
+ */
 export const NOTICE_GAP = 1.5;
+export const NOTICES = [
+	'arc-place', // the teleport arc's ring took a named place (js/xr-walk.js)
+	'touch', // a fingertip or tip met a key or a card cell: the tick, the light vibration, the soft sound as it leaves (js/keys.js, js/xr-ui.js)
+	'touch-off', // it met a key that is switched off: the deny (js/keys.js)
+	'tool-touch', // the taking hand's tip met a resting tool: the tick (js/tool-fan.js)
+	'tool-on', // a held tool crossed into use mode: the soft tick (js/xr-tools.js)
+];
 
 export const RECIPES = {
 	// A light tick: touching a tool, a menu-like click.
@@ -247,13 +259,13 @@ export class Sound {
 	/** Plays a named effect now (silently does nothing before unlock, or with sound off). */
 	/** Plays effect `name` at gain; pan (-1 left .. +1 right) places it between the ears (the Settings card's side, build 247's B9). */
 	/**
-	 * The user's D4 (build 345): repeated feedback at most once every `every` seconds per meaning (the arc's room tick, say),
-	 * whatever sound it uses. Plays `name` and returns true if this meaning has not sounded within `every`; else nothing.
+	 * A notice of `meaning` (NOTICES) may play now: true at most once per NOTICE_GAP per meaning, on the frame clock (it pauses
+	 * under Meta's menu). Its caller plays the sound and the vibration only when it is true.
 	 */
-	once(meaning, name, gain = 1, pan = 0, every = NOTICE_GAP) {
-		if (this.clock - (this.lastBy[meaning] ?? -Infinity) < every) return false;
+	notice(meaning) {
+		if (!NOTICES.includes(meaning)) throw new Error(`not a notice: ${meaning}`);
+		if (this.clock - (this.lastBy[meaning] ?? -Infinity) < NOTICE_GAP) return false;
 		this.lastBy[meaning] = this.clock;
-		this.play(name, gain, pan);
 		return true;
 	}
 

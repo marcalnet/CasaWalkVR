@@ -82,8 +82,8 @@ const OUTLINE_W = 0.0025; // the empty place's outline: 2.5 mm (TOOL_OUTLINE, 40
 const FADE = 0.2; // seconds: the fan appears and goes (tracking found or lost)
 // A touched tool (build 215's A7: the tick and the lift repeated like an alarm, faster or slower with the distance:
 // the lift carried the tool out of reach, it dropped back, and was touched again): touched within the reach of where
-// it rests (its lift and bob left out), let go only HOT_CLEAR further, and each tool ticks at most once a TICK_GAP.
-const HOT_CLEAR = 0.02, TICK_GAP = 1;
+// it rests (its lift and bob left out), let go only HOT_CLEAR further; its tick is a notice (at most once every 1.5 s: D4, js/sound.js).
+const HOT_CLEAR = 0.02;
 const OUTLINE_SHOWN = false; // (build 247's C5: the ghost replaces the outline; its code stays for one build, in case the headset prefers it)
 export const GHOST = { held: 0.2, near: 0.35, fade: 0.2 }; // the taken tool's place: its shape at 20% from the take, 35% once the magnet arms near home (build 326's D5), each change over 0.2 s
 export const SPIN = { near: 0.125, clear: 0.02, switchBy: 0.02, switchAfter: 0.15, speed: Math.PI / 2, easeIn: 0.3, settle: Math.PI, settleMax: 2 }; // (m, m, m, s, rad/s, s, rad/s on average, s at most)
@@ -228,10 +228,7 @@ export class ToolFan {
 		// The touched tool lifts and ticks once (A7): with a selection, only the selected one (the cue never differs from the take).
 		const touched = rule ? (hot && hot === this.selected?.slot ? hot : null) : hot;
 		if (touched !== this.touched) {
-			if (touched && (touched.tickAt ?? -Infinity) <= this.t - TICK_GAP) {
-				touched.tickAt = this.t;
-				this.feel(take, 'tick', 'tick');
-			}
+			if (touched && (xr.sound?.notice?.('tool-touch') ?? true)) this.feel(take, 'tick', 'tick'); // (a notice: D4)
 			this.touched = touched;
 		}
 		this.fanBusy = this.alpha > 0.5 && this.reach; // (within reach of the tools, 0.25 m in, 0.35 m out; the next-build asks 5.4. The main hand's keys take a touch whatever it says: build 215's C8)
@@ -287,7 +284,7 @@ export class ToolFan {
 				const m = magnetStep(held.magnet ??= { armed: false }, held.mode, tool.distanceTo(place), { rests: !!this.rested && !this.flight && this.alpha >= 0.5, still: track.path.still() }); // (no magnet while the tools are hidden or under half faded in: D11) // (only the person brings it home: js/hold.js)
 				this.slots[i].outline.visible = OUTLINE_SHOWN && m.outline;
 				this.slots[i].ghostOn = m.outline;
-				if (m.fire) { if (held.c.isController) xr.haptics.play(held.c, 'putBack'); xr.tools.putBack(); if (xr.soundLevel !== 'off') xr.sound.play('tick', 0.6); } // (you brought it home: build 326's D10)
+				if (m.fire) { if (held.c.isController) xr.haptics.play(held.c, 'putBack'); xr.tools.putBack(); if (xr.soundLevel !== 'off') xr.sound.play('tick', 0.6); } // (you brought it home: build 326's D10; an answer, D4)
 			}
 		} else if (this._mag) this._mag.slot = -1; // (no tool placed: the next one starts afresh)
 		for (const s of this.slots) s.ghostA = ghostStep(s, dt); // (where it goes, from the take: 20%, 35% once the magnet arms; at once gone with its tool back in place or swapped)

@@ -309,7 +309,7 @@ export class Portals {
 			if (now && mine) mine.target.copy(near.point).addScaledVector(near.normal, -P.INSET);
 			if (now && !was) {
 				// A first touch: the vibration (at most once a second), and the portal.
-				if (c.isController && this.clock - this.lastTick > P.TICK_EVERY) { xr.haptics?.play(c, 'tick'); this.lastTick = this.clock; }
+				if (c.isController && this.clock - this.lastTick > P.TICK_EVERY) { xr.haptics?.play(c, 'tick'); this.lastTick = this.clock; } // (an answer: the wall opened; its own once a second, D4)
 				if (!mine) firsts.push({ c, point: near.point.clone(), normal: near.normal.clone() });
 			}
 		}
