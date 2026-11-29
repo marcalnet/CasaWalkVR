@@ -31,8 +31,9 @@
 // s; and 2 s more (build 247's B8: the intro "could last one or two seconds
 // more"): 3.5 s plus 0.4 s a word, at least 6.5 s: tipTime(). Counted from the moment it is fully shown; it then ends
 // once the place is also ready. Doing the tip's move ends it from 0.8 s (it is
-// learnt); any other press only from 2.0 s, so a hand already moving can't
-// skip it unseen. Nothing waits in the dark (build 247's C4: ?tipwait and its
+// learnt); Skip, a blue bar key that shows from 2.0 s, is the one way to skip
+// it (build 326's D2: a stray press no longer skips it unseen). While the dark
+// is up your hands, controllers and a held tool are drawn over it (D3). Nothing waits in the dark (build 247's C4: ?tipwait and its
 // Skip tips key went), and nothing comes into the lit place either (build
 // 326's D1, the user's option 1: the move cards of C4 went): a tip is over
 // with its pause, learnt or not. The turn can be done in the pause: a flick
@@ -58,13 +59,14 @@ import { TipDemo, DEMO as TIP_DEMO } from './tip-demo.js';
 import { handAimRay } from './gestures.js';
 import { DEV, isOff } from './dev.js';
 import { claim, isFresh } from './interaction.js'; // (the gate: the pause claims every trigger, §17 step 7(h))
+import { KeyPad } from './keys.js';
 
 /** The pause's timings (seconds) and places (metres, degrees). */
 export const PAUSE = {
 	TIP_IN: 0.3, // the tip fades in, once the view is black
 	SHOWN_BASE: 3.5, PER_WORD: 0.4, SHOWN_MIN: TIP_DEMO.LENGTH + 3.5, // a tip's time fully shown: 3.5 s + 0.4 s a word, at least a loop + 3.5 s (tipTime; build 247's B8: 2 s longer)
 	LEARN_AFTER: 0.8, // doing the tip's move ends it from then on (learnt)
-	SKIP_AFTER: 2.0, // any other press ends it from then on (build 215's C9: 0.8 s let a moving hand skip it unseen)
+	SKIP_AFTER: 2.0, // Skip shows and can be pressed from then on (build 215's C9: 0.8 s let a moving hand skip it unseen; since build 326's D2 only the Skip key skips)
 	TIP_OUT: 0.3, REVEAL: 0.2, // the tip fades out, then the place fades in
 	CHOOSE_WAIT: 0.3, // Enter VR: the tip is chosen once the head has a pose and a controller is in, or this long after the pose (bare hands)
 	READY_LIMIT: 3, READY_FRAMES: 10, READY_REFRESHES: 3.5, READY_SPIKE: 0.1, // ready: drawn once and the last 10 frames each at most 3.5 refreshes long, none 100 ms or more; never more than 3 s from the first draw
@@ -74,6 +76,10 @@ export const PAUSE = {
 	// 60 cm (the label's whole canvas: 768 px over 0.60 m), one line. The room's name above it: capitals 1.5°.
 	TIP_H: 0.0875, TIP_PX: 53, NAME_H: 0.101,
 	AWAY: 40, AWAY_FOR: 1, FOLLOW: 0.4, // turned more than 40° away for over 1 s: the tip glides back in front of you over 0.4 s
+	// Skip (build 326's D2, the Designer's): one blue bar key, the same key as Walk in → ("Skip →": it takes you on into the place),
+	// centred on the line ahead, 0.50 m from the eyes at 35° below, tilted 70° towards you; it fades in over 0.3 s at SKIP_AFTER.
+	SKIP: { size: [0.20, 0.09], dist: 0.5, below: 35, tilt: 70, fade: 0.3, type: { readAt: 0.5, label: [1.2, 1.5], fit: 0.8 } },
+	OVER_VEIL: 1003, // (build 326's D3: what is drawn over the pause's dark, the veil being 1002: js/veil.js)
 	RINGS: [[0.75, 0.25], [2, 0.1]], // the floor rings: radius (m), opacity
 	PRACTICE_SHOWN: 0.3, // the practice arc shown this long before letting go jumps (as inside)
 	ARRIVAL: 1.5, // the room's name inside, with no tip left
@@ -192,7 +198,20 @@ export class Pause {
 		this.target.raycast = () => {};
 		xr.scene.add(this.target);
 		this.demo = new TipDemo(xr);
-		xr.hideFromPhotos(this.group, this.floor, this.arc, this.arrival.mesh, this.target);
+		// Skip (D2): the pause's own key, at the gate as 'pause'; never in photos.
+		this.skipPad = new KeyPad(xr, 'pause-skip', PAUSE.SKIP.type, 'pause');
+		this.skipKey = this.skipPad.add('skip', ...PAUSE.SKIP.size);
+		this.skipPad.setSpec('skip', { id: 'skip', look: 'filled', label: 'Skip \u2192' });
+		this.skipGroup = new THREE.Group();
+		this.skipGroup.name = 'pause-skip';
+		this.skipGroup.rotation.order = 'YXZ';
+		this.skipGroup.visible = false;
+		this.skipGroup.add(this.skipKey.group);
+		this.skipAlpha = 0;
+		xr.rig.add(this.skipGroup);
+		this.lifted = new Map(); // (D3: the objects drawn over the dark, and what each mesh was)
+		this.liftedMats = new Map(); // (and each material they changed: what it was, and how many lifted meshes use it)
+		xr.hideFromPhotos(this.group, this.floor, this.arc, this.arrival.mesh, this.target, this.skipGroup);
 		this._v = new THREE.Vector3(); this._w = new THREE.Vector3();
 	}
 
@@ -227,6 +246,8 @@ export class Pause {
 	stop() {
 		this.fx = null;
 		this.group.visible = this.floor.visible = this.arc.visible = this.target.visible = false;
+		this.hideSkip();
+		this.liftOverVeil(false);
 		this.arrival.mesh.visible = false;
 		this.demo.stop();
 	}
@@ -266,8 +287,58 @@ export class Pause {
 	/** Once a frame: the move in progress (the modes wait meanwhile), the room's name, the first-target ring. */
 	update(dt) {
 		if (this.fx) this.run(dt);
+		this.liftOverVeil(!!this.fx?.pause); // (D3: your hands, controllers and a held tool seen in the dark)
 		this.runArrival(dt);
 		this.runTarget(dt);
+	}
+
+	/**
+	 * Build 326's D3 (the Designer's): while the pause's dark is up, what is
+	 * yours draws over it (the veil is at renderOrder 1002: js/veil.js): each
+	 * fresh hand as drawn, each fresh controller's model and its touch point,
+	 * a held tool (its working parts left out: the meter's beam, dot and
+	 * dashes, the camera's frame and print, the marker's dot), Skip, and a
+	 * laser resting on Skip. Freshness decides (§12.1): a hand absent,
+	 * arriving or put down is not lifted, so nothing frozen shows. The resting
+	 * tools, the keys and other lasers stay under the dark. Lifted meshes join
+	 * the transparent pass (opaque ones are drawn before the veil whatever
+	 * their order) at OVER_VEIL, their own order kept within it.
+	 */
+	liftOverVeil(on) {
+		const xr = this.xr, want = new Set();
+		if (on) {
+			for (const c of xr.input?.controllers ?? []) {
+				if (!isFresh(c)) continue;
+				if (c.isHand) { const v = xr.handViews?.[c.index]; if (v?.group.visible) want.add(v.group); }
+				if (c.isController) { if (c.model?.root) want.add(c.model.root); if (c.nubEnd) want.add(c.nubEnd); if (c.line?.visible) { want.add(c.line); want.add(c.dot); } }
+			}
+			const h = xr.tools?.held;
+			if (h?.tool?.object && isFresh(h.c)) want.add(h.tool.object);
+			if (this.skipGroup.visible) want.add(this.skipGroup);
+		}
+		for (const o of [...this.lifted.keys()]) if (!want.has(o)) this.drop(o);
+		for (const o of want) if (!this.lifted.has(o)) this.lift(o);
+	}
+
+	lift(o) {
+		const was = [];
+		o.traverse((m) => {
+			if (!m.isMesh && !m.isLine && !m.isPoints) return;
+			if (/^(meter-beam|meter-dot|meter-dashes|framing-guide|print|marker-aim|measurements|measurement-labels|stroke)/.test(m.name)) return; // (a held tool's working parts stay under the dark)
+			const mats = [].concat(m.material ?? []);
+			was.push({ m, order: m.renderOrder, mats });
+			m.renderOrder = PAUSE.OVER_VEIL + Math.max(0, Math.min(0.9, (m.renderOrder + 100) / 2000)); // (over the dark, in their own order)
+			for (const x of mats) { const r = this.liftedMats.get(x) ?? { transparent: x.transparent, n: 0 }; r.n++; this.liftedMats.set(x, r); x.transparent = true; } // (a material two lifted meshes share: put back once, by the last)
+		});
+		this.lifted.set(o, was);
+	}
+
+	drop(o) {
+		for (const { m, order, mats } of this.lifted.get(o) ?? []) {
+			m.renderOrder = order;
+			for (const x of mats) { const r = this.liftedMats.get(x); if (r && --r.n <= 0) { x.transparent = r.transparent; this.liftedMats.delete(x); } }
+		}
+		this.lifted.delete(o);
 	}
 
 	cover(v) { this.xr.veil.set('layer', v, this.colour); }
@@ -421,6 +492,10 @@ export class Pause {
 		this.nameLabel.mesh.position.set(0, PAUSE.TIP_H / 2 + PAUSE.AHEAD * Math.tan(THREE.MathUtils.degToRad(PAUSE.NAME_ABOVE)) + PAUSE.NAME_H / 2, 0); // (0.8° above the tip's top edge)
 		// The floor rings: at your real floor, centred under you.
 		this.floor.position.set(p.x, 0.002, p.z);
+		// Skip (D2): on the same line ahead, 0.50 m from the eyes at 35° below, tilted towards you; it moves with the tip.
+		const sb = THREE.MathUtils.degToRad(PAUSE.SKIP.below), sd = PAUSE.SKIP.dist;
+		this.skipGroup.position.set(p.x - Math.sin(yaw) * sd * Math.cos(sb), p.y - sd * Math.sin(sb), p.z - Math.cos(yaw) * sd * Math.cos(sb));
+		this.skipGroup.rotation.set(-(Math.PI / 2 - THREE.MathUtils.degToRad(PAUSE.SKIP.tilt)), yaw, 0);
 	}
 
 	/** Shows a tip's words (and its demonstration, if it has one). */
@@ -467,6 +542,7 @@ export class Pause {
 			p.ending.t += dt;
 			const a = Math.max(0, 1 - p.ending.t / PAUSE.TIP_OUT);
 			this.setTipAlpha(a);
+			this.setSkipAlpha(Math.min(this.skipAlpha, a)); // (Skip fades out with the tip)
 			if (a <= 0 && ready) this.reveal();
 			return;
 		}
@@ -474,6 +550,7 @@ export class Pause {
 		this.setTipAlpha(a);
 		if (a >= 1) p.shown += dt;
 		this.follow(dt);
+		if (this.runSkip(dt, p)) return; // (D2: the one way to skip, before the practice, so a trigger on Skip is Skip's)
 		this.practise(dt);
 		if (p.ending) return;
 		if (p.shown >= p.shownFor && ready) { this.endTip(false); return; }
@@ -503,6 +580,7 @@ export class Pause {
 		f.pause = null;
 		f.t = 0;
 		this.group.visible = this.floor.visible = this.arc.visible = false;
+		this.hideSkip();
 		this.demo.stop();
 		// (A tip ends with the pause: none comes into the lit place, build 326's D1, the user's option 1; the move cards of build 247's C4 went.)
 		if (f.dir === 'enter') f.dir = 'in'; // (the same fade in as stepping inside)
@@ -520,6 +598,8 @@ export class Pause {
 			const k = ease.inOut(Math.min(1, p.follow.t / PAUSE.FOLLOW));
 			this.group.position.lerpVectors(p.follow.from, p.follow.to, k);
 			this.group.rotation.y = p.follow.yaw0 + angleDiff(p.follow.yaw0, p.follow.yaw1) * k;
+			this.skipGroup.position.lerpVectors(p.follow.skipFrom, p.follow.skipTo, k); // (Skip glides with the tip: D2)
+			this.skipGroup.rotation.y = this.group.rotation.y;
 			if (k >= 1) p.follow = null;
 			return;
 		}
@@ -527,10 +607,11 @@ export class Pause {
 		const off = Math.abs(angleDiff(yaw, Math.atan2(-(at.x - head.x), -(at.z - head.z))));
 		p.away = off > THREE.MathUtils.degToRad(PAUSE.AWAY) ? p.away + dt : 0;
 		if (p.away > PAUSE.AWAY_FOR) {
-			const from = this.group.position.clone(), yaw0 = this.group.rotation.y;
+			const from = this.group.position.clone(), yaw0 = this.group.rotation.y, skipFrom = this.skipGroup.position.clone();
 			this.placeTip();
-			p.follow = { t: 0, from, to: this.group.position.clone(), yaw0, yaw1: this.group.rotation.y };
+			p.follow = { t: 0, from, to: this.group.position.clone(), yaw0, yaw1: this.group.rotation.y, skipFrom, skipTo: this.skipGroup.position.clone() };
 			this.group.position.copy(from); this.group.rotation.y = yaw0;
+			this.skipGroup.position.copy(skipFrom); this.skipGroup.rotation.y = yaw0;
 			p.away = 0;
 			if (p.tip?.demo) this.showTip(p.tip, p.kind);
 		}
@@ -539,25 +620,24 @@ export class Pause {
 	/**
 	 * The pause's input: the teleport tip can be practised (pinch and hold,
 	 * or hold a trigger: an arc onto the floor ring; let go once it has shown
-	 * PRACTICE_SHOWN: learnt, and the jump is the step inside). Any other
-	 * press after SKIP_AFTER ends the tip (seen, not learnt).
+	 * PRACTICE_SHOWN: learnt, and the jump is the step inside). Only Skip
+	 * skips (runSkip: build 326's D2).
 	 */
 	practise(dt) {
 		const xr = this.xr, p = this.fx.pause, input = xr.input;
-		const canSkip = p.t >= PAUSE.SKIP_AFTER;
 		if (p.tip?.id === 'turn' && !p.ending && this.practiseTurn()) return; // (the turn: a flick swings the void)
 		if (p.aim && !isFresh(p.aim.c)) { p.aim = null; this.arc.visible = false; } // (the hand or controller gone, out of sight, put down or not yet real: the practice ends without a jump; the stale-input checks, S5; the fuzz, 7(g))
 		for (const c of input.active()) {
 			if (!claim(c, 'trigger', 'pause')) continue; // (nothing else acts during the pause. A held tool's trigger stays its own at the gate, rung 1, and is never also the pause's: one press, one owner; the Tester's finding on 1aa0e4e)
+			if (this.skipPad.hover[c.index]?.k && p.aim?.c !== c) continue; // (a laser on Skip: its trigger is Skip's, never the practice aim's: D2)
 			if (c.state.down.trigger) p.aim = { c, age: 0 };
-			if (p.aim?.c === c && !c.state.trigger) { this.letGo(canSkip); return; }
+			if (p.aim?.c === c && !c.state.trigger) { this.letGo(); return; }
 		}
 		for (const c of input.gestureHands?.() ?? []) {
 			if (!xr.emptyHand(c)) continue; // (a bare hand holding a tool: its pinch is the tool's, never also the pause's)
 			for (const e of c.gestures ?? []) {
 				if (e.type === 'pinch') p.aim = { c, age: 0 };
-				else if (e.type === 'tap' && !p.aim && canSkip) { this.endTip(false); return; }
-				else if ((e.type === 'pinchEnd' || e.type === 'open' || e.type === 'lost') && p.aim?.c === c) { if (e.type === 'pinchEnd') this.letGo(canSkip); else { p.aim = null; this.arc.visible = false; } return; }
+				else if ((e.type === 'pinchEnd' || e.type === 'open' || e.type === 'lost') && p.aim?.c === c) { if (e.type === 'pinchEnd') this.letGo(); else { p.aim = null; this.arc.visible = false; } return; }
 			}
 		}
 		if (!p.aim) return;
@@ -607,14 +687,45 @@ export class Pause {
 		return true;
 	}
 
-	/** Letting go in the pause: a practice jump (learnt), else a skip once allowed. */
-	letGo(canSkip) {
+	/** Letting go in the pause: a practice jump (learnt); otherwise nothing (since build 326's D2 only the Skip key skips). */
+	letGo() {
 		const p = this.fx.pause, aim = p.aim;
 		p.aim = null;
 		this.arc.visible = false;
-		if (p.tip?.practise && aim?.land && aim.age >= PAUSE.PRACTICE_SHOWN) { this.note(p.tip.id); this.endTip(true); return; }
-		if (canSkip) this.endTip(false);
+		if (p.tip?.practise && aim?.land && aim.age >= PAUSE.PRACTICE_SHOWN) { this.note(p.tip.id); this.endTip(true); }
 	}
+
+	/**
+	 * Skip (build 326's D2): shown from SKIP_AFTER, fading in over 0.3 s (never
+	 * shown before it can be pressed); pressed by touch (a fingertip or a
+	 * controller's tip) or by a controller's laser and trigger, never a bare
+	 * pinch (a pinch is the practice teleport). In the pause a laser shows only
+	 * while it rests on Skip. Pressed: the tip ends, seen and not learnt.
+	 * Returns true if it skipped.
+	 */
+	runSkip(dt, p) {
+		const xr = this.xr, on = p.t >= PAUSE.SKIP_AFTER && !p.ending;
+		if (on && !this.skipGroup.visible) { this.skipGroup.visible = true; this.skipFlash = true; }
+		this.setSkipAlpha(on ? Math.min(1, this.skipAlpha + dt / PAUSE.SKIP.fade) : this.skipAlpha);
+		const { action } = this.skipPad.update(dt, { active: on && this.skipAlpha > 0 });
+		if (this.skipFlash && this.skipKey.ring) { this.skipFlash = false; this.skipKey.ring.flash(0.3); } // (its ring flashes once as it arrives, to draw the eye)
+		for (const c of xr.input.pointers()) xr.input.setLaser(c, !!(on && this.skipPad.hover[c.index]?.k)); // (a laser only on Skip)
+		if (action?.id !== 'skip') return false;
+		this.endTip(false);
+		return true;
+	}
+
+	/** Skip's strength (0..1): its face and base faded together. */
+	setSkipAlpha(a) {
+		this.skipAlpha = a;
+		const k = this.skipKey;
+		for (const m of [k.face.material, k.base.material]) { m.transparent = true; m.opacity = a; }
+		this.skipGroup.visible = a > 0.001 || (this.skipGroup.visible && a > 0);
+		if (a <= 0) this.skipGroup.visible = false;
+	}
+
+	/** Skip put away (the pause ends, or the session). */
+	hideSkip() { this.setSkipAlpha(0); this.skipFlash = false; for (const c of this.xr.input?.controllers ?? []) if (this.skipPad.hover[c.index]) this.skipPad.hover[c.index].k = null; }
 
 	// -----------------------------------------------------------------------
 	// Inside: the room's name, and the first-target ring

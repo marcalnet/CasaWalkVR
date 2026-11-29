@@ -2032,7 +2032,7 @@ check('back from walking: eyes at 1.89 m again, gallery shown, lasers on', Math.
 	check('the tools stay over the lowered hand', await page.evaluate(() => window.__casawalk.xr.fan.group.visible && window.__casawalk.xr.fan.alpha === 1));
 }
 
-// The pause (js/pause.js), tips on: Walk in with controllers: the dark, the floor ring, the room's name, the teleport tip; a pull after 0.8 s skips it.
+// The pause (js/pause.js), tips on: Walk in with controllers: the dark, the floor ring, the room's name, the teleport tip; Skip skips it (build 326's D2).
 {
 	await page.evaluate(() => { const x = window.__casawalk.xr; x.store.tips = { seen: new Set(), learnt: new Set() }; x.pause.tipsOn = true; x.menuAction('in'); }); // (this run has teleported already: the tips start over, as with New visitor)
 	await page.waitForFunction(() => !!window.__casawalk.xr.pause.fx?.pause, null, { timeout: 10000, polling: 'raf' }).catch(() => {});
@@ -2057,10 +2057,27 @@ check('back from walking: eyes at 1.89 m again, gallery shown, lasers on', Math.
 	// emulated Quest 2 made one of a click (any aim lands within 2 s). Released as soon as the app has seen it pressed.)
 	// (Held exactly one frame, in the session's own frame loop: from outside, under the load of two emulated headsets, a
 	// press and its release spanned several slow frames and read as the 0.3 s practice jump. Build 215's runs.)
+	// Build 326's D2: only the Skip key skips. A pull at nothing after 2 s does nothing; Skip shows from 2.0 s, a blue bar 0.50 m
+	// from the eyes at 35° below, drawn over the dark with the fresh controllers (D3); a laser and trigger on it skip the tip.
+	await page.waitForFunction(() => (window.__casawalk.xr.pause.fx?.pause?.t ?? 0) > 2.5, null, { timeout: 10000, polling: 'raf' }).catch(() => {});
+	await page.evaluate(() => window.__pulse('right'));
+	await frames(6);
+	const still = await page.evaluate(() => { const p = window.__casawalk.xr.pause.fx?.pause; return { pause: !!p, ending: !!p?.ending }; });
+	check('in the pause a pull at nothing no longer skips the tip: only Skip does (build 326, D2)', still.pause && !still.ending, JSON.stringify(still));
+	const sk = await page.evaluate(() => {
+		const x = window.__casawalk.xr, P = x.pause, V = x.rig.position.constructor, head = x.headWorld(), at = P.skipKey.group.getWorldPosition(new V()), to = at.clone().sub(head);
+		let lifted = 0; x.input.hands.right.model?.root.traverse((m) => { if (m.isMesh && m.renderOrder >= 1003) lifted++; });
+		return { shown: P.skipGroup.visible, alpha: +P.skipAlpha.toFixed(2), label: P.skipKey.spec.label, look: P.skipKey.spec.look, dist: +to.length().toFixed(2), below: +(Math.atan2(-to.y, Math.hypot(to.x, to.z)) * 180 / Math.PI).toFixed(1),
+			keyOver: P.skipKey.face.renderOrder >= 1003, controllerOver: lifted > 0, photo: x.photoHidden.has(P.skipGroup), rig: P.skipGroup.position.toArray() };
+	});
+	check('Skip in the dark from 2.0 s: "Skip →", the blue bar, 0.50 m from the eyes at 35° below; it and the fresh controller drawn over the dark; never in photos (build 326, D2, D3)',
+		sk.shown && sk.alpha === 1 && sk.label === 'Skip \u2192' && sk.look === 'filled' && Math.abs(sk.dist - 0.5) < 0.02 && Math.abs(sk.below - 35) < 1 && sk.keyOver && sk.controllerOver && sk.photo, JSON.stringify(sk));
+	await shot('pause-skip');
+	await aim('right', [0.12, 1.3, -0.15], sk.rig); await frames(20); // (the laser resting on Skip: its 0.15 s)
 	await page.evaluate(() => window.__pulse('right'));
 	await settled(); await frames(4);
 	const after = await page.evaluate(() => { const x = window.__casawalk.xr; return { fx: !!x.layerFx, dark: x.veil.amount('layer'), learnt: x.pause.record.tips.learnt.has('teleport:controllers'), seen: x.pause.record.tips.seen.has('teleport:controllers'), target: x.pause.target.visible }; });
-	check('a pull skips it (seen, not learnt); the room fades in, the first-target ring ahead', !after.fx && after.dark === 0 && !after.learnt && after.seen && after.target, JSON.stringify(after));
+	check('the laser and trigger on Skip skip it (seen, not learnt); the room fades in, the first-target ring ahead (build 326, D2)', !after.fx && after.dark === 0 && !after.learnt && after.seen && after.target, JSON.stringify(after));
 	// Build 326's D1 (the user's option 1): the tip not done is over with its pause: nothing of it comes into the lit room (no card,
 	// no demonstration hand, no arc), and there is no Skip key over the main hand.
 	await frames(6);

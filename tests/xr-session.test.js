@@ -717,7 +717,7 @@ test('the pause: Walk in with a tip (the dark, the floor ring, the room\'s name,
 	assert.equal(P.fx?.pause?.tip.id, 'turn', 'the next Walk in: the next tip');
 });
 
-test('the pause: practising the teleport (hold the trigger, an arc onto the floor ring, let go) ends it at once and learns it; a quick pull only skips, from 2.0 s (build 215, C9)', async () => {
+test('the pause: practising the teleport (hold the trigger, an arc onto the floor ring, let go) ends it at once and learns it; only Skip skips, shown from 2.0 s (build 326\'s D2; build 215, C9)', async () => {
 	const { x, frame, press } = await setup();
 	const P = x.pause;
 	P.tipsOn = true;
@@ -748,13 +748,27 @@ test('the pause: practising the teleport (hold the trigger, an arc onto the floo
 	assert.ok(Math.abs(ahead.length() - 1.4) < 0.15 && ahead.normalize().dot(new THREE.Vector3(-Math.sin(1), 0, -Math.cos(1))) > 0.99, `placed 1.4 m in front of the head (${ahead.length().toFixed(2)} m)`);
 	x.camera.position.set(0, 1.6, 0); x.camera.rotation.set(0, 0, 0); x.camera.updateMatrix();
 	press('right', 'trigger'); frame(); press('right', 'trigger', false); frame();
-	assert.ok(!P.fx.pause.ending, 'too soon to skip');
-	for (let i = 0; i < 72; i++) frame();
+	assert.ok(!P.fx.pause.ending && !P.skipGroup.visible, 'too soon to skip: no Skip yet');
+	for (let i = 0; i < 150; i++) frame();
 	press('right', 'trigger'); frame(); press('right', 'trigger', false); frame();
-	assert.ok(!P.fx.pause.ending, 'at 1 s: still too soon (a hand already moving can\'t skip it unseen)');
-	for (let i = 0; i < 72; i++) frame();
-	press('right', 'trigger'); frame(); press('right', 'trigger', false); frame();
-	assert.ok(P.fx.pause.ending && !P.fx.pause.ending.learnt, 'after 2.0 s: skipped, seen, not learnt');
+	assert.ok(!P.fx.pause.ending, 'after 2.0 s a pull at nothing no longer skips: only Skip does (build 326\'s D2)');
+	for (let i = 0; i < 30; i++) frame();
+	assert.ok(P.skipGroup.visible && P.skipAlpha === 1 && P.skipKey.spec.label === 'Skip \u2192' && x.photoHidden.has(P.skipGroup), 'Skip shown from 2.0 s, never in photos');
+	{ // Skip: 0.50 m from the eyes at 35° below, ahead.
+		const at = P.skipKey.group.getWorldPosition(new THREE.Vector3()), to = at.clone().sub(x.camera.getWorldPosition(new THREE.Vector3()));
+		const below = THREE.MathUtils.radToDeg(Math.atan2(-to.y, Math.hypot(to.x, to.z)));
+		assert.ok(Math.abs(to.length() - 0.5) < 0.02 && Math.abs(below - 35) < 1, `0.50 m, 35° below (${to.length().toFixed(2)} m, ${below.toFixed(1)}°)`);
+	}
+	// The laser on Skip, then the trigger: skipped (seen, not learnt); the trigger never started the practice aim.
+	const R = hands.right, key = P.skipKey.group.getWorldPosition(new THREE.Vector3());
+	R.ray.position.set(0.1, 1.3, -0.1); R.ray.updateMatrixWorld(true);
+	R.ray.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, -1), x.rig.worldToLocal(key.clone()).sub(R.ray.position).normalize()); R.ray.updateMatrixWorld(true);
+	for (let i = 0; i < 20; i++) frame();
+	assert.ok(P.skipPad.hover[R.index]?.k === P.skipKey && R.line.visible, 'the laser rests on Skip, and shows');
+	press('right', 'trigger'); frame();
+	assert.ok(!P.fx?.pause?.aim, 'a trigger on Skip is Skip\'s, never the practice aim');
+	press('right', 'trigger', false); frame();
+	assert.ok(P.fx.pause.ending && !P.fx.pause.ending.learnt, 'Skip pressed: skipped, seen, not learnt');
 	for (let i = 0; i < 200 && P.fx; i++) frame();
 	assert.ok(!P.fx && x.veil.amount('layer') === 0, 'the room fades in');
 });
