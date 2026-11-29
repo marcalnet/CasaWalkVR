@@ -149,8 +149,17 @@ export class WristMenu {
 		const holder = input.wearers().find((c) => c.handedness === this.side) ?? null;
 		const at = holder ? this.anchorOf(holder, this._a) : null;
 		this.reachStep(holder ?? this.holder, dt);
-		if (holder && at && xr.headLive) { this.holder = holder; this.lost = 0; this.aim(holder, at, head, dt); } else if (!this.reach) this.lost += dt; // (a finger on them: they wait for their hand, still live, E2)
-		const shown = !!xr.session && this.holder && this.lost < KEYS.LOST_HOLD + KEYS.LOST_FADE;
+		if (holder && at && xr.headLive) {
+			if (this.edgeLost) { this.edgeLost = false; this.gliding = true; } // (their hand back: from the edge to over it on the spring, P6)
+			this.holder = holder; this.lost = 0; this.aim(holder, at, head, dt);
+		} else {
+			if (!this.reach) this.lost += dt; // (a finger on them: they wait for their hand, still live, E2)
+			if (this.lost >= KEYS.LOST_HOLD + KEYS.LOST_FADE && xr.session && xr.headLive) this.waitAtEdge(head, dt); // (P6: then they wait at the centre's edge)
+		}
+		// (Their hand gone (presence.md §2.7a, P6): they stay LOST_HOLD where it was, live for the other hand, fade out over
+		// LOST_FADE there, inert from its first frame, then fade in at the centre's edge on their side over LOST_FADE, live from
+		// half, seen and live till it comes back. Never seen before this session: at the edge too. Never a glide from a lost place.)
+		const shown = !!xr.session && !!this.pos && (this.edgeLost || this.lost < KEYS.LOST_HOLD + KEYS.LOST_FADE);
 		// (away: the main-hand switch, js/hand-switch.js: out in 0.2 s over the old main hand, back in 0.3 s over the new one.)
 		// (D11, extended by the user: in a move and until the tools arrive in the new place, the keys fade out and stay hidden and
 		// inert with them; then they fade in with them. In the pause only the hands show.)
@@ -164,9 +173,8 @@ export class WristMenu {
 		const pop = xr.fan?.popOf?.() ?? 1; // (D11a: they pop in with the first tool, opacity 1)
 		if (pop < 1 && !arriving && shown) this.alpha = 1;
 		this.pop = pop;
-		this.alpha = !shown ? 0 : (this.away || arriving || held || card) ? Math.max(0, this.alpha - dt / 0.2) : pop < 1 ? 1 : this.lost > KEYS.LOST_HOLD ? 1 - (this.lost - KEYS.LOST_HOLD) / KEYS.LOST_FADE : Math.min(1, this.alpha + dt / (this.wasAway ? 0.3 : 0.2));
+		this.alpha = !shown ? 0 : (this.away || arriving || held || card) ? Math.max(0, this.alpha - dt / 0.2) : pop < 1 ? 1 : this.edgeLost ? Math.min(1, this.alpha + dt / KEYS.LOST_FADE) : this.lost > KEYS.LOST_HOLD ? 1 - (this.lost - KEYS.LOST_HOLD) / KEYS.LOST_FADE : Math.min(1, this.alpha + dt / (this.wasAway ? 0.3 : 0.2));
 		if (this.away) this.wasAway = true; else if (this.alpha >= 1) this.wasAway = false;
-		if (!shown && this.lost > KEYS.LOST_HOLD + KEYS.LOST_FADE) this.holder = null;
 		this.group.visible = this.alpha > 0.01;
 		if (!this.group.visible) { this.pad.update(dt, { active: false }); this.keysHot = false; return { action: null }; }
 		this.group.position.copy(this.pos);
@@ -208,16 +216,8 @@ export class WristMenu {
 		this.mode ??= 'home';
 		const first = !this.pos; // (their first frame this session: placed where they go, never gliding up from the bare anchor)
 		this.pos ??= anchor.clone(); this.vel ??= new THREE.Vector3();
-		// The rig moved since last frame (a teleport, a snap turn, the lift): the place they are at, and their glide, move with it at
-		// once, so waiting at the edge they never fly across the room after a teleport (I21; the emulator run, build 326's fix round).
-		xr.rig.updateWorldMatrix(true, false);
-		const rigNow = xr.rig.matrixWorld;
-		if (this.pos && this._rigWas && !this._rigWas.equals(rigNow)) {
-			const d = (this._rigD ??= new THREE.Matrix4()).copy(this._rigWas).invert().premultiply(rigNow);
-			this.pos.applyMatrix4(d);
-			const sp = this.vel.length(); if (sp > 0) this.vel.transformDirection(d).multiplyScalar(sp); // (the glide's speed turned with the rig)
-		}
-		(this._rigWas ??= new THREE.Matrix4()).copy(rigNow);
+		this.carry();
+		this.lastBelow = THREE.MathUtils.clamp(Math.atan2(head.y - anchor.y, Math.hypot(anchor.x - head.x, anchor.z - head.z)), AREAS.BELOW_MIN, AREAS.BELOW_MAX); // (P6: the height they wait at if their hand goes)
 		const target = this._head.copy(anchor);
 		// (No lift over the levels stack any more: the stack is inside the centre and the keys never rest in it, §10.)
 		if (this.mode === 'edge') {
@@ -240,6 +240,46 @@ export class WristMenu {
 			if (this.mode === 'home' && this.pos.distanceTo(target) < 0.01) this.gliding = false;
 		} else { this.pos.copy(target); this.vel.set(0, 0, 0); }
 		this.settled = !this.gliding || this.pos.distanceTo(target) < 0.01; // (home: over the hand; at the edge: arrived)
+	}
+
+	/**
+	 * The rig moved since last frame (a teleport, a snap turn, the lift): the place they are at, and their glide, move with it at
+	 * once, so waiting at the edge they never fly across the room after a teleport (I21; the emulator run, build 326's fix round).
+	 */
+	carry() {
+		const xr = this.xr;
+		xr.rig.updateWorldMatrix(true, false);
+		const rigNow = xr.rig.matrixWorld;
+		if (this.pos && this._rigWas && !this._rigWas.equals(rigNow)) {
+			const d = (this._rigD ??= new THREE.Matrix4()).copy(this._rigWas).invert().premultiply(rigNow);
+			this.pos.applyMatrix4(d);
+			const sp = this.vel.length(); if (sp > 0) this.vel.transformDirection(d).multiplyScalar(sp); // (the glide's speed turned with the rig)
+		}
+		(this._rigWas ??= new THREE.Matrix4()).copy(rigNow);
+	}
+
+	/**
+	 * Their hand gone (presence.md §2.7a, P6): they wait at the centre's edge on their side, as when it is in the centre
+	 * (js/zones.js restPlace with no hand), at the height it was last seen at (else 25° below), 0.5 m along the floor.
+	 * They appear there (never gliding from the lost place: it may be stale, S1) and follow the edge on the spring.
+	 */
+	waitAtEdge(head, dt) {
+		const xr = this.xr, areas = xr.areas;
+		if (!areas?.centre) return;
+		const q = this._edgeIn ??= { last: { below: 0 } };
+		q.side = this.side === 'right' ? -1 : 1; q.centre = areas.centre; q.eyes = head; q.inner = this.reachToCentre(q.side); q.hand = null; q.was = 'wait';
+		const last = this.lastBelow != null ? q.last : null;
+		if (last) last.below = this.lastBelow;
+		const r = restPlace({ side: q.side, centre: q.centre, eyes: q.eyes, inner: q.inner, was: 'wait', last }, this._rest ??= { at: new THREE.Vector3() });
+		const first = !this.edgeLost;
+		this.edgeLost = true; this.mode = this.was = 'edge'; this.gliding = false;
+		this.pos ??= new THREE.Vector3(); this.vel ??= new THREE.Vector3();
+		this.carry();
+		const target = this._head.copy(r.at);
+		keepFromEyes(target, head);
+		if (first) { this.pos.copy(target); this.vel.set(0, 0, 0); }
+		else if (!this.reach) dampTowards(this.pos, this.vel, target, dt);
+		this.settled = this.pos.distanceTo(target) < 0.01;
 	}
 
 	/**
@@ -308,7 +348,7 @@ export class WristMenu {
 	reset() {
 		this.pad.reset();
 		this.holder = null;
-		this.alpha = 0; this.lost = 0; this.reach = this.reachEnded = false; this.hold = null; this.tipPast = null; this.backProgress = 0; this.away = this.wasAway = false;
+		this.alpha = 0; this.lost = 0; this.reach = this.reachEnded = false; this.hold = null; this.tipPast = null; this.edgeLost = false; this.lastBelow = null; this.backProgress = 0; this.away = this.wasAway = false;
 		this.pos = this.vel = null; this.mode = this.was = null; this.gliding = false; this.settled = false; this._alast = null; this._rigWas = null;
 		for (const k of Object.values(this.keys)) k.group.scale.setScalar(1);
 		this.group.visible = false;

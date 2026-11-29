@@ -344,7 +344,7 @@ export class InteractionCheck {
 			pressed: xr.mode === 'dollhouse' && xr.modes.dollhouse.doorPress ? ['doors'] : [], // (I11's press exception: the door and level keys, one group, while a key of theirs is pressed)
 			tools: (fan?.slots ?? []).map((s) => ({ name: s.name, slot: !s.held, hand: xr.tools.held?.tool === s.tool })),
 			fan: fan?.group.visible && fan.alpha > 0.5 ? { shown: true, resting: still && !!fan.rested && !!fan._tt && fan.pos.distanceTo(fan._tt) < CHECK.STILL && !fan.flight && !(fan.lost > 0 && fan.lost < TOOLS.LOST_HOLD + TOOLS.LOST_FADE + CHECK.LOST_SLACK), carried: !!fan.lock, inside: this.insideCentre(fan.group, fan.reachToCentre(xr.fanSide()), xr.fanSide(), head) } : null,
-			keys: wrist?.group.visible && wrist.alpha > 0.5 ? { shown: true, resting: still && !!wrist.settled && !!wrist.pos && wrist.pos.distanceTo(wrist._head) < CHECK.STILL && !(wrist.lost > 0), carried: !!wrist.reach, inside: this.insideCentre(wrist.group, wrist.reachToCentre(-xr.fanSide()), -xr.fanSide(), head) } : null,
+			keys: wrist?.group.visible && wrist.alpha > 0.5 ? { shown: true, resting: still && !!wrist.settled && !!wrist.pos && wrist.pos.distanceTo(wrist._head) < CHECK.STILL && !(wrist.lost > 0 && !wrist.edgeLost), carried: !!wrist.reach, inside: this.insideCentre(wrist.group, wrist.reachToCentre(-xr.fanSide()), -xr.fanSide(), head) } : null,
 			card: null };
 		// The card at the scale model stays where it was put (I12), but in a switch or when the plinth moves (a recentre).
 		const panel = xr.mode === 'dollhouse' ? xr.ui.menu : null;

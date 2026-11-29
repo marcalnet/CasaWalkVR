@@ -238,7 +238,7 @@ export class XRExperience {
 		s.toolsArriving = !!fan?.arriving;
 		s.keysArriving = !!fan?.keysWaiting;
 		s.fanGone = !fan?.pos || (fan.lost ?? 0) >= TOOLS.LOST_HOLD;
-		s.mainGone = !wrist?.holder || wrist.lost >= KEYS.LOST_HOLD;
+		s.mainGone = !wrist?.pos || (wrist.lost >= KEYS.LOST_HOLD && !wrist.edgeLost); // (P6: with their hand gone they fade out, then wait at the edge, present)
 		s.held = !!held;
 		s.heldGone = !!held?.faded;
 		s.heldUse = held?.mode === 'use';

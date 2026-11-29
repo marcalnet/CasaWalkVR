@@ -4187,3 +4187,39 @@ test('P7, the scale plate (presence.md §8): its middle 0.30 m from the plinth\'
 	for (let n = 0; n < 72 * 6 && (n < 30 || x.handSwitch.busy || d.plateAlpha < 1); n++) frame();
 	assert.ok(p.position.x < 0 && d.plateAlpha === 1, 'and back');
 });
+
+test('P6 (presence.md §2.7a): with the main hand gone ← Back and Settings stay 1 s where it was, live; fade out there, inert; then fade in at the centre\'s edge on their side, live from half, at the height it was last seen; Y on the other controller goes back from there; the hand back, they glide over it, never snapping', async () => {
+	const { innerYaw, angleDiff } = await import('../js/zones.js');
+	const { x, frame, hands, press, go, arrive } = await setup();
+	const w = x.ui.wrist, L = hands.left, R = hands.right;
+	L.grip.visible = R.grip.visible = true;
+	L.grip.position.set(-0.55, 1.2, -0.05); R.grip.position.set(0.55, 1.15, -0.05); R.ray.position.copy(R.grip.position);
+	go('in'); arrive(); // (inside: ← Back goes back to the scale model, not out of VR)
+	for (let i = 0; i < 200; i++) frame();
+	assert.ok(w.holder === R && x.live('keys'), '(the keys over the right hand, live)');
+	const was = w.group.position.clone(), src = R.source;
+	R.source = null; // (the main controller put down)
+	for (let i = 0; i < 60; i++) frame(); // (0.83 s)
+	assert.ok(x.live('keys') && w.group.position.distanceTo(was) < 1e-6, 'within 1 s: where the hand was, live for the other hand');
+	for (let i = 0; i < 16; i++) frame(); // (1.06 s: presence reads it the next frame)
+	assert.ok(!x.live('keys'), 'fading out there: inert from its first frame');
+	let seenAt = null;
+	for (let i = 0; i < 72 && !x.live('keys'); i++) { frame(); if (w.group.visible && w.edgeLost && !seenAt) seenAt = w.group.position.clone(); }
+	assert.ok(w.edgeLost && x.live('keys') && w.mode === 'edge', `then at the edge, live (${x.present.keys.why})`);
+	assert.ok(seenAt && seenAt.distanceTo(w.group.position) < 1e-3, 'they appear where they wait: no glide from the lost place');
+	const head = x.headWorld(), c = x.areas.centre, at = THREE.MathUtils.radToDeg(angleDiff(c.right, innerYaw(head, w.group.position, w.reachToCentre(-1), -1)));
+	assert.ok(Math.abs(at) < 0.5, `← Back's inner edge on the centre's edge (${at.toFixed(2)}°)`);
+	// Y on the left controller, held 1 s: ← Back.
+	for (let i = 0; i < 30; i++) frame(); // (fully in)
+	press('left', 'b'); for (let i = 0; i < 80 && !x.layerFx; i++) frame(); press('left', 'b', false);
+	assert.ok(x.layerFx, 'Y held 1 s on the other controller: ← Back goes (to the scale model)');
+	for (let i = 0; i < 400 && x.layerFx; i++) frame();
+	for (let i = 0; i < 360 && !(w.group.visible && w.alpha >= 1); i++) frame(); // (at the scale model, the keys at the edge again: their hand still gone)
+	assert.ok(w.edgeLost && w.group.visible, 'after the move, their hand still gone: at the edge');
+	// The hand back: from the edge to over it on the spring (measured in the rig, while drawn).
+	R.source = src;
+	let step = 0, last = x.rig.worldToLocal(w.group.position.clone());
+	for (let i = 0; i < 120; i++) { R.grip.position.set(0.55, 1.15, -0.05 + (i % 2) * 0.002); R.ray.position.copy(R.grip.position); frame(); const now = x.rig.worldToLocal(w.group.position.clone()); if (w.group.visible) step = Math.max(step, now.distanceTo(last)); last.copy(now); }
+	assert.ok(!w.edgeLost && w.holder === R, 'their hand back');
+	assert.ok(step < 0.05, `no snap on the way back (${(step * 100).toFixed(1)} cm in a frame at most)`);
+});
