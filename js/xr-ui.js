@@ -402,11 +402,11 @@ export class XRUI {
 		let { action } = this.wrist.update(dt);
 		if (action) xr.rules?.acted('keys', 'press'); // (strict presence's watch, I-vis: development only)
 		if (this.menu) { // (the Close key first: its touch and its laser, D4; inert while the card travels in the main-hand switch)
-			const { action: close } = this.closePad.update(dt, { active: !this.xr.handSwitch?.moving });
+			const { action: close } = this.closePad.update(dt, { active: !this.xr.handSwitch?.moving && xr.live('close') });
 			if (close?.id === 'close') { xr.rules?.acted('close', 'press'); this.closeMenu(); return { action }; }
 		}
 		const active = input.pointers(); // (proved real: a controller seen again points at nothing until it moves or a button changes, §12.1)
-		let panels = this.xr.handSwitch?.moving ? [] : this.openPanels(); // (the card on its way in the main-hand switch: inert, build 247's B10)
+		let panels = this.xr.handSwitch?.moving || (this.menu && !xr.live('card')) ? [] : this.openPanels(); // (the card on its way in the main-hand switch: inert, build 247's B10)
 		let closable = panels.length > 0;
 		for (const c of active) {
 			// (A pull that closed the wings is used up: never also an aim or a click, until let go.)

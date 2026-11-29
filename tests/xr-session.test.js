@@ -51,6 +51,7 @@ async function setup({ nomerge = false, file = FILE } = {}) {
 		x.input.hands[hand] = c;
 	}
 	x.setMode('dollhouse', { measure: false });
+	x.stepPresence(10); // (the pretend session is already running: the place's own things fully in, as after Enter VR's move; js/presence.js)
 	const BUTTON = { trigger: 0, grip: 1, stick: 3, a: 4, b: 5 };
 	const press = (hand, name, v = true) => { pads[hand].buttons[BUTTON[name]].pressed = v; };
 	const frame = (dt = 1 / 72) => x.update(dt);
@@ -3926,7 +3927,7 @@ test('strict presence, P1 (the scan of §4.7, 1): every interface root carries a
 	assert.ok(x.boardOpen, '(the card open)');
 	step(10);
 	assert.ok(x.present.tools.seen && !x.present.tools.live && x.present.tools.why === 'under the card', 'presence: the tools under the card');
-	assert.ok(x.rules.liveToday('tools'), 'today: still live under the card (a finding for P3)');
+	assert.ok(!x.rules.liveToday('tools'), 'P3: inert under the card too (they read presence)');
 	assert.ok(x.present.card.live && x.present.close.live && x.rules.liveToday('card'), 'the card and Close: live, both ways');
 });
 
@@ -4100,4 +4101,27 @@ test('build 345\'s E6: after a bare-hand return to the scale model, the left han
 	const c = x.areas.centre, at = deg(angleDiff(c.ahead, yawTo(x.headWorld(), fan.group.getWorldPosition(new THREE.Vector3()))));
 	assert.ok(fan.mode === 'edge' && at > 50, `the tools wait on the left, ${at.toFixed(1)}° from ahead (${fan.mode})`);
 	x.input.updateTouch = own; for (const c of [L, R]) { c.isHand = false; c.isController = true; }
+});
+
+test('strict presence, P3: every pad and hit test reads presence. Under the open card a controller\'s laser on the model raises no "stand here" marker (F9); the doors are live only from half their fade in as the card closes (F14); the tools take no touch under the card', async () => {
+	const { x, frame, hands } = await setup();
+	const d = x.modes.dollhouse, R = hands.right;
+	hands.left.grip.visible = R.grip.visible = true;
+	for (let i = 0; i < 30; i++) frame();
+	let wob = 0; const aimAt = (p) => { wob = (wob + 1) % 2; R.grip.position.set(0.1, 1.3, -0.1 - wob * 0.004); R.ray.position.set(0.1, 1.3, -0.1 - wob * 0.004); R.ray.updateMatrixWorld(true); R.ray.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, -1), x.rig.worldToLocal(p.clone()).sub(R.ray.position).normalize()); R.ray.updateMatrixWorld(true); };
+	const box = d.modelBox(new THREE.Box3()), mid = box.getCenter(new THREE.Vector3()).setY(box.min.y + 0.01);
+	aimAt(mid);
+	for (let i = 0; i < 10; i++) { aimAt(mid); frame(); }
+	assert.ok(d.markers[R.index]?.visible, `card closed: the laser on the model shows the marker (${JSON.stringify({ ptr: x.input.pointers().includes(R), free: R.claim.trigger, live: x.live('model'), why: x.present.model.why, hit: x.raycaster.intersectObjects(x.targets().pointable, false).length })})`);
+	x.ui.openMenu();
+	for (let i = 0; i < 10; i++) { aimAt(mid); frame(); }
+	assert.ok(!x.live('model') && !d.markers[R.index]?.visible, `the card open: the model is under it, no marker (F9) (model ${x.present.model.why})`);
+	// The card closes: the doors fade in over 0.15 s, live from half of it, never on the first frame.
+	x.ui.closeMenu();
+	frame();
+	assert.ok(!d.doorsLive && !x.live('doors'), 'the first frame after the card closes: the doors not live yet (F14)');
+	let n = 1;
+	while (!d.doorsLive && n < 40) { frame(); n++; }
+	assert.ok(n * (1 / 72) >= 0.06 && n * (1 / 72) <= 0.12, `live at half their fade (${(n / 72).toFixed(3)} s)`);
+	assert.ok(x.present.doors.p >= 0.5, 'presence p past its live line');
 });

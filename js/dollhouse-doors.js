@@ -263,7 +263,7 @@ export const doorsPart = {
 	 * the main hand's keys). (Until build 215's C8 they also faded to 30% while
 	 * the wrist arc was open: the arc went with the orb.)
 	 */
-	get doorsLive() { return !this.xr.boardOpen; },
+	get doorsLive() { return !this.xr.boardOpen && this.xr.live('doors'); }, // (presence decides too: live at half their fade in, inert from a move's first frame, P3)
 
 	/**
 	 * While the settings board is open, the doors fade out (and take no

@@ -99,7 +99,7 @@ export const aimPart = {
 	handMoves(dt, spots) {
 		const xr = this.xr, ui = xr.ui, input = xr.input;
 		const box = this.modelBox(this._box2 ??= new THREE.Box3()), p = this._p2 ??= new THREE.Vector3();
-		const busy = xr.boardOpen;
+		const busy = xr.boardOpen || !xr.live('model'); // (under the card, the switch's flight: presence, P3)
 		let jump = null;
 		for (const c of input.gestureHands()) {
 			const palm = this.holdPoint(c, p);

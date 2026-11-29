@@ -53,7 +53,7 @@ function fakeXR(r, tip) {
 	return {
 		rig: new THREE.Object3D(), camera,
 		eyes(z) { camera.position.z = z; camera.updateMatrix(); },
-		mode: 'walk', solid: false, scene: r.scene, modes: { walk: { fade: null } }, layerFx: null,
+		mode: 'walk', solid: false, scene: r.scene, modes: { walk: { fade: null } }, layerFx: null, live: () => true,
 		input: { controllers: [c] }, c, played, buzzed, block: null,
 		aimBlock() { return this.block; },
 		sound: { play: (n) => played.push(n) },
@@ -162,4 +162,20 @@ test('both hands open their own portal; a third touch has none to open; the arc 
 	assert.equal(p.holes().length, 2);
 	tipA.z = 0.4; run(p, xr, 0.5);
 	assert.equal(a.w, 0, 'the first closes when its hand leaves'); assert.equal(b.w, PORTAL.HAND_R, 'the second stays');
+});
+
+test('strict presence, P3 (F3): with the walls not live (a move between places, its pause) no portal opens, by a fingertip or the eyes, and an open one shuts', () => {
+	const r = room(), xr = fakeXR(r, V(0.5, 1.3, 0.01)), p = new Portals();
+	p.setModel(r.layers);
+	let walls = true;
+	xr.live = (id) => id !== 'walls' || walls;
+	xr.eyes(0.2);
+	run(p, xr, 0.5);
+	assert.ok(p.uniforms.cwPortalEye.value.w > 0 && p.hands.some((h) => h.radius > 0), 'live: the eye and hand portals open');
+	walls = false; xr.layerFx = { dir: 'out' };
+	p.update(xr, DT);
+	assert.ok(p.uniforms.cwPortalEye.value.w === 0 && !p.hands.some((h) => h.radius || h.c), 'a move\'s first frame: both shut at once');
+	xr.layerFx = null; // (the pause's dark, the move's reveal: still not live)
+	run(p, xr, 0.5);
+	assert.ok(p.uniforms.cwPortalEye.value.w === 0 && !p.hands.some((h) => h.radius || h.c), 'not live: none opens');
 });

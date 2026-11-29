@@ -289,9 +289,9 @@ export class Portals {
 		this.prepare(xr.seeThrough);
 		// A jump (the teleport's fade, a layer change): the hand portal shuts at
 		// once; the eye portal is set for the new head position behind the fade.
-		if (xr.modes.walk?.fade || xr.layerFx) { if (this.hands.some((h) => h.radius || h.c)) this.resetHand(); }
+		if (xr.modes.walk?.fade || xr.layerFx || !xr.live('walls')) { if (this.hands.some((h) => h.radius || h.c)) this.resetHand(); }
 		else this.updateHand(xr, dt);
-		this.updateEye(xr);
+		if (xr.live('walls') || xr.modes.walk?.fade) this.updateEye(xr); else this.uniforms.cwPortalEye.value.w = 0; // (the walls inert in a move: shut, F3; behind a teleport's blink it is set for the new head)
 	}
 
 	updateHand(xr, dt) {

@@ -203,6 +203,12 @@ export class XRExperience {
 		for (const o of objects) { this.photoHidden.add(o); o.traverse((c) => c.layers.set(INTERFACE_LAYER)); }
 	}
 
+	/**
+	 * Strict presence (P3): true if element id is live this frame (js/presence.js). Every pad and hit test asks it: a hidden,
+	 * fading, arriving or covered thing takes no touch, laser, grip, aim or shortcut (live ⇒ seen).
+	 */
+	live(id) { return !!this.present?.[id]?.live; }
+
 	/** Strict presence: drawn roots carry their element's id (userData.presence, in js/presence.js's table), kept by id. */
 	tagPresence(id, ...objects) {
 		const roots = this.presenceRoots.get(id) ?? [];
@@ -940,7 +946,7 @@ export class XRExperience {
 		this.guardPinches(dt); // (a pinch beside a waiting tool aims only once held 0.25 s, never on the way to a closed hand: ladder rule 5)
 		for (const v of this.handViews) v.near = false; // (a key or the board near a fingertip lights it up again this frame)
 		this.ui.showHandsNote(); // bare hands: "Pick up your controllers" (their pinches are never read)
-		this.stepPresence(dt); // (strict presence: who is seen and live this frame, js/presence.js; P1: watched, not yet read)
+		this.stepPresence(dt); // (strict presence: who is seen and live this frame, js/presence.js; every pad and hit test reads it: live(id), P3)
 		const tools = !isOff('tools'); // (?off=tools: no fan, no held tools: js/dev.js)
 		if (tools) this.tools.claim(); // a held tool's buttons are its own, before the menu and the mode
 		this.ui.claimGrips(); // (the open card owns the grips: a grip closes it, spent; the ladder's rung 2, before the fan's 5)

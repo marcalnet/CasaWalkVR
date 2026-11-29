@@ -422,7 +422,7 @@ export class Walk {
 
 		// Teleport: push the right stick forward, or hold a trigger, and aim;
 		// release to go.
-		if (!this.tele && !xr.boardOpen && !this.fade) {
+		if (!this.tele && !xr.boardOpen && !this.fade && xr.live('floor')) {
 			const rs = right?.state.stick;
 			if (rs && isFresh(right) && rs.y < -0.6 && Math.abs(rs.y) > Math.abs(rs.x)) this.tele = { c: right, via: 'stick' }; // (a fresh controller only: §12.1)
 			else {

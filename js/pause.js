@@ -737,7 +737,7 @@ export class Pause {
 		const xr = this.xr, on = p.t >= PAUSE.SKIP_AFTER && !p.ending;
 		if (on && !this.skipGroup.visible) { this.skipGroup.visible = true; this.skipFlash = true; }
 		this.setSkipAlpha(on ? Math.min(1, this.skipAlpha + dt / PAUSE.SKIP.fade) : this.skipAlpha);
-		const { action } = this.skipPad.update(dt, { active: on && this.skipAlpha > 0 });
+		const { action } = this.skipPad.update(dt, { active: on && xr.live('skip') }); // (live from half its fade in, F12)
 		if (this.skipFlash && this.skipKey.ring) { this.skipFlash = false; this.skipKey.ring.flash(0.3); } // (its ring flashes once as it arrives, to draw the eye)
 		for (const c of xr.input.pointers()) xr.input.setLaser(c, !!(on && this.skipPad.hover[c.index]?.k)); // (a laser only on Skip)
 		if (action?.id !== 'skip') return false;

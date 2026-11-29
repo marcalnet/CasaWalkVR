@@ -275,7 +275,7 @@ export class ToolFan {
 				if (track.slot !== i) { track.slot = i; track.path.reset(); }
 				track.t += dt;
 				track.path.push(track.t, xr.rig.worldToLocal((this._at3 ??= new THREE.Vector3()).copy(tool))); // (in the room: a stick walk or turn moves nothing)
-				const m = magnetStep(held.magnet ??= { armed: false }, held.mode, tool.distanceTo(place), { rests: !!this.rested && !this.flight && this.alpha >= 0.5, still: track.path.still() }); // (no magnet while the tools are hidden or under half faded in: D11) // (only the person brings it home: js/hold.js)
+				const m = magnetStep(held.magnet ??= { armed: false }, held.mode, tool.distanceTo(place), { rests: !!this.rested && !this.flight && this.alpha >= 0.5 && xr.live('tools'), still: track.path.still() }); // (no magnet while the tools are hidden or under half faded in: D11) // (only the person brings it home: js/hold.js)
 				this.slots[i].outline.visible = OUTLINE_SHOWN && m.outline;
 				this.slots[i].ghostOn = m.outline;
 				if (m.fire) { if (held.c.isController) xr.haptics.play(held.c, 'putBack'); xr.tools.putBack(); if (xr.soundLevel !== 'off') xr.sound.play('tick', 0.6); } // (you brought it home: build 326's D10; an answer, D4)
@@ -350,7 +350,7 @@ export class ToolFan {
 	}
 
 	/** D11a: slot s may be touched, selected or taken (scaled in past TOOLS_POP.LIVE). */
-	live(s) { return (s.popAt === undefined || s.popAt === null) || this.popOf(s) >= TOOLS_POP.LIVE; }
+	live(s) { return this.xr.live('tools') && ((s.popAt === undefined || s.popAt === null) || this.popOf(s) >= TOOLS_POP.LIVE); } // (presence first: not under the card, in flight, a move or their hand gone, P3)
 
 	/**
 	 * True while the tools are still where they rest (C5.3): arrived over the
@@ -369,7 +369,7 @@ export class ToolFan {
 	 */
 	mayTake() {
 		const xr = this.xr;
-		return this.alpha >= 0.5 && this.still && !xr.layerFx && !xr.hidden && !xr.boardOpen;
+		return this.alpha >= 0.5 && this.still && !xr.layerFx && !xr.hidden && !xr.boardOpen && xr.live('tools');
 	}
 
 	/**

@@ -244,10 +244,10 @@ export class Dollhouse {
 		}
 		const { pointable } = xr.targets();
 		let jumpTo = null;
-		const spots = [];
+		const spots = [], modelLive = xr.live('model'); // (presence: the place is under the card, and in the switch's flight, §7)
 		for (const c of input.pointers()) { // (proved real: a controller seen again draws no laser, points, aims or grabs until it moves or a button changes, §12.1)
 			input.setLaser(c, !laserYields(c)); // (a hand holding a tool has no laser, nor one whose tip selects a tool)
-			if (isFree(c, 'trigger')) { // (the gate: no rung above owns it; rung 7, the room aim)
+			if (modelLive && isFree(c, 'trigger')) { // (the gate: no rung above owns it; rung 7, the room aim; never under the card or in its flight, F9)
 				input.setRaycaster(c, xr.raycaster);
 				const modelHit = xr.raycaster.intersectObjects(pointable, false)[0];
 				if (modelHit) {
@@ -263,7 +263,7 @@ export class Dollhouse {
 			}
 
 			// Grip: hold the model (anywhere; no aiming needed).
-			if (c.state.down.grip && !this.grab && claim(c, 'grip', 'model')) this.startGrab(c); // (the gate: rung 6, only a grip no one above owns)
+			if (modelLive && c.state.down.grip && !this.grab && claim(c, 'grip', 'model')) this.startGrab(c); // (the gate: rung 6, only a grip no one above owns)
 			if (this.grab?.c === c && c.state.up.grip) this.release();
 		}
 		// Bare hands: hold with a closed hand, step inside with the teleport gesture.
