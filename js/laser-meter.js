@@ -37,6 +37,7 @@ import { COLOURS, FONT } from './theme.js';
 import { RAMP, CAP, pxFor } from './type-ramp.js';
 import { storeyOf } from './optimise.js';
 import { isOff } from './dev.js';
+import { FADE } from './marker-tool.js';
 
 const REACH = 20; // metres: the laser's reach (in the world)
 /**
@@ -125,7 +126,8 @@ export class LaserMeter {
 		this.m.units = readSetting('meterUnits') ?? defaultUnits(globalThis.navigator?.languages?.[0] ?? ''); // (remembered; at first from the browser's region)
 		this.held = null;
 		this.hitDistance = null;
-		this.marks = []; // per line: { a, b, text, snap, storey } (model space)
+		this.marks = []; // per line: { a, b, text, snap, storey, place ('inside' | 'scale'), age } (model space; parallel to this.m.lines)
+		this.practiceMat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true }); // (the scale model's practice lines: each fades by its vertices' alpha, one draw call: D12)
 		this.lineMat = new THREE.MeshBasicMaterial({ color: LINE });
 		this.labels = new LabelLayer();
 		xr.tagPresence?.('measure-labels', this.labels.mesh); // (presence: inside only, D2; in photos, as the lines)
@@ -197,9 +199,8 @@ export class LaserMeter {
 	/** Second button: press = undo, hold = clear all. */
 	secondary(c, phase) {
 		const xr = this.xr;
-		const went = phase === 'hold' ? (this.clear() ? 'all' : null) : this.m.undo();
+		const went = phase === 'hold' ? (this.clear() ? 'all' : null) : this.undo();
 		if (went) this.reading = null; // (undo: back to "nothing measured" on the screen, D2)
-		if (went === 'line') this.removeLast();
 		if (went === 'point') this.pendingMark.visible = false;
 		if (xr.soundLevel !== 'off') xr.sound.play(went ? 'release' : 'deny');
 	}
@@ -221,7 +222,7 @@ export class LaserMeter {
 
 	/** A measured line on `storey`: drawn with the others in one mesh, its label with the others in one mesh. n: the surface it lies on (its normal, model space), or null. */
 	addLine(line, storey = 0, n = null) {
-		this.marks.push({ a: new THREE.Vector3(line.a.x, line.a.y, line.a.z), b: new THREE.Vector3(line.b.x, line.b.y, line.b.z), text: line.label, snap: !!line.snap, storey, n });
+		this.marks.push({ a: new THREE.Vector3(line.a.x, line.a.y, line.a.z), b: new THREE.Vector3(line.b.x, line.b.y, line.b.z), text: line.label, snap: !!line.snap, storey, n, place: this.placeNow(), age: 0, alpha: 1 });
 		this.redraw();
 	}
 
@@ -231,9 +232,28 @@ export class LaserMeter {
 		return xr.mode !== 'dollhouse' || max === null || max === undefined || storey <= max;
 	}
 
-	removeLast() {
-		if (this.marks.pop()) this.redraw();
+	/**
+	 * Undo (D12): the waiting point; else the last line made in this place that still shows (at the scale model the newest
+	 * practice line, inside the newest of the visit's lines). Returns what went: 'point', 'line' or null.
+	 */
+	undo() {
+		if (this.m.pending) { this.m.pending = null; return 'point'; }
+		const place = this.placeNow();
+		for (let i = this.marks.length - 1; i >= 0; i--) {
+			const k = this.marks[i];
+			if ((k.place ?? 'inside') !== place || !this.markShown(k)) continue;
+			this.marks.splice(i, 1); this.m.lines.splice(i, 1);
+			this.redraw();
+			return 'line';
+		}
+		return null;
 	}
+
+	/** Where a line measured now belongs: 'inside', or 'scale' (the scale model's practice lines: D12). */
+	placeNow() { return this.xr.mode === 'dollhouse' ? 'scale' : 'inside'; }
+
+	/** True if mark k shows now: the visit's lines in both places (not on a storey the level keys hide); practice lines only at the scale model (D12). */
+	markShown(k) { return (k.place !== 'scale' || this.xr.mode === 'dollhouse') && this.storeyShown(k.storey ?? 0); }
 
 	/** Forgets every measurement (the clear-all hold, leaving VR, another model). */
 	clear() {
@@ -255,22 +275,41 @@ export class LaserMeter {
 		const xr = this.xr, a = xr.tools.annotations, s = 1 / Math.max(1e-6, xr.anchor.scale.x);
 		this.drawnScale = xr.anchor.scale.x;
 		this.drawnStoreys = this.storeysKey();
-		if (this.linesMesh) { this.linesMesh.removeFromParent(); this.linesMesh.geometry.dispose(); this.linesMesh = null; }
-		const shown = this.marks.filter((k) => this.storeyShown(k.storey ?? 0));
-		if (shown.length) {
+		for (const key of ['linesMesh', 'practiceMesh']) if (this[key]) { this[key].removeFromParent(); this[key].geometry.dispose(); this[key] = null; }
+		const shown = this.marks.filter((k) => this.markShown(k)), visit = shown.filter((k) => k.place !== 'scale'), practice = shown.filter((k) => k.place === 'scale');
+		const build = (marks, colour) => {
+			if (!marks.length) return null;
 			const parts = [], up = new THREE.Vector3(0, 1, 0), dir = new THREE.Vector3(), m = new THREE.Matrix4(), q = new THREE.Quaternion();
-			for (const k of shown) {
-				const len = k.a.distanceTo(k.b);
+			for (const k of marks) {
+				const len = k.a.distanceTo(k.b), from = parts.length;
 				q.setFromUnitVectors(up, dir.subVectors(k.b, k.a).normalize());
 				parts.push(new THREE.CylinderGeometry(LINE_R * s, LINE_R * s, len, 8, 1, true).applyMatrix4(m.compose(k.a.clone().add(k.b).multiplyScalar(0.5), q, new THREE.Vector3(1, 1, 1))));
 				for (const [p, big] of [[k.a, false], [k.b, k.snap]]) parts.push(new THREE.SphereGeometry(LINE_R * s * (big ? 3 : 2), 10, 6).translate(p.x, p.y, p.z));
+				k.parts = [from, parts.length]; // (its pieces in the merged mesh: its vertices' alpha, D12)
 			}
-			const geo = mergeGeometries(parts.map((g) => { const n = g.toNonIndexed(); g.dispose(); n.deleteAttribute('uv'); return n; }), false);
-			this.linesMesh = new THREE.Mesh(geo, this.lineMat);
-			this.linesMesh.name = 'measurements';
-			a.add(this.linesMesh);
+			const flat = parts.map((g) => { const n = g.toNonIndexed(); g.dispose(); n.deleteAttribute('uv'); return n; });
+			if (colour) { // (RGBA per vertex: each practice line fades on its own, one draw call)
+				const c = new THREE.Color(LINE);
+				for (const k of marks) {
+					let at = 0;
+					for (let i = 0; i < k.parts[0]; i++) at += flat[i].attributes.position.count;
+					let n = 0;
+					for (let i = k.parts[0]; i < k.parts[1]; i++) n += flat[i].attributes.position.count;
+					k.range = [at, n];
+				}
+				for (const g of flat) { const n = g.attributes.position.count, col = new Float32Array(n * 4); for (let i = 0; i < n; i++) col.set([c.r, c.g, c.b, 1], i * 4); g.setAttribute('color', new THREE.BufferAttribute(col, 4)); }
+			}
+			return mergeGeometries(flat, false);
+		};
+		const geo = build(visit, false);
+		if (geo) { this.linesMesh = new THREE.Mesh(geo, this.lineMat); this.linesMesh.name = 'measurements'; a.add(this.linesMesh); }
+		const pgeo = build(practice, true);
+		if (pgeo) {
+			this.practiceMesh = new THREE.Mesh(pgeo, this.practiceMat); this.practiceMesh.name = 'practice-measurements';
+			for (const k of practice) this.fadeMark(k, k.alpha ?? 1, true);
+			a.add(this.practiceMesh);
 		}
-		this.labels.set(xr.mode === 'dollhouse' ? [] : shown.map((k) => ({ text: k.text, at: k.a.clone().add(k.b).multiplyScalar(0.5), n: k.n ?? null, mark: k }))); // (mark: keeps its probe's finding, LABEL_PROBE. At the scale model no labels, only the lines: build 345's D2, the user's)
+		this.labels.set(xr.mode === 'dollhouse' ? [] : visit.map((k) => ({ text: k.text, at: k.a.clone().add(k.b).multiplyScalar(0.5), n: k.n ?? null, mark: k }))); // (mark: keeps its probe's finding, LABEL_PROBE. At the scale model no labels, only the lines: build 345's D2, the user's)
 		this.labels.mesh.visible = xr.mode !== 'dollhouse';
 		if (this.labels.mesh.parent !== a) a.add(this.labels.mesh);
 	}
@@ -278,9 +317,37 @@ export class LaserMeter {
 	/** The place and the levels shown, as a key: a change redraws (lines on a hidden storey go with it). */
 	storeysKey() { return `${this.xr.mode}|${this.xr.maxStorey ?? ''}`; }
 
-	/** Each frame: rebuilt if the zoom or the levels shown changed; the labels turned to you, the same size to the eye. */
-	fit() {
+	/** Practice line k's alpha in the practice mesh (its vertices); force: write even if unchanged. */
+	fadeMark(k, alpha, force = false) {
+		if (!force && alpha === k.alpha) return;
+		k.alpha = alpha;
+		const m = this.practiceMesh;
+		if (!m || !k.range) return;
+		const col = m.geometry.attributes.color;
+		for (let i = k.range[0], end = k.range[0] + k.range[1]; i < end; i++) col.array[i * 4 + 3] = alpha;
+		col.needsUpdate = true;
+	}
+
+	/**
+	 * Each frame: the scale model's practice lines stay FADE.KEEP after they were made, then fade over FADE.OUT, the oldest
+	 * first, with the doodles' timing (D12: one meaning, one timing); gone, each leaves its measurement too (the screen
+	 * keeps its length, as a real meter keeps its last reading). Rebuilt if the zoom or the levels shown changed; the
+	 * labels turned to you, the same size to the eye.
+	 */
+	fit(dt = 0) {
 		const xr = this.xr;
+		let gone = false;
+		for (const k of this.marks) {
+			if (k.place !== 'scale') continue;
+			k.age += dt;
+			const alpha = 1 - THREE.MathUtils.clamp((k.age - FADE.KEEP) / FADE.OUT, 0, 1);
+			if (alpha <= 0) { k.gone = gone = true; continue; }
+			this.fadeMark(k, alpha);
+		}
+		if (gone) {
+			for (let i = this.marks.length - 1; i >= 0; i--) if (this.marks[i].gone) { this.marks.splice(i, 1); this.m.lines.splice(i, 1); }
+			this.redraw();
+		}
 		if (this.marks.length && (Math.abs(xr.anchor.scale.x - this.drawnScale) > this.drawnScale * 0.01 || this.storeysKey() !== this.drawnStoreys)) this.redraw();
 		if (this.m.pending && this.pendingMark.visible !== this.storeyShown(this.pendingStorey ?? 0)) this.pendingMark.visible = !this.pendingMark.visible;
 		this.labels.face(xr, 1 / Math.max(1e-6, xr.anchor.scale.x));
@@ -309,7 +376,9 @@ export class LaserMeter {
 		this.ray.far = REACH;
 		this._hits.length = 0;
 		this.ray.intersectObjects(xr.targets().pointable, false, this._hits);
-		const hit = this._hits[0];
+		let hit = this._hits[0];
+		const block = xr.mode === 'dollhouse' ? this.blockedAt() : Infinity; // (D12: the model's surfaces only)
+		if (hit && block < hit.distance - BLOCK_SLACK) hit = null;
 		this.hit = hit ? (this._hit ??= new THREE.Vector3()).copy(hit.point) : null;
 		this.hitStorey = hit ? storeyOf(hit.object) : null;
 		this.hitNormal = hit?.face ? (this._hn ??= new THREE.Vector3()).copy(hit.face.normal).transformDirection(hit.object.matrixWorld) : null; // (world; the side the beam came from)
@@ -321,7 +390,7 @@ export class LaserMeter {
 		while (hist.length > 1 && this.clock - hist[0].t > 0.15) hist.shift();
 		const dist = hit ? hit.distance / Math.max(1e-6, xr.anchor.scale.x) : null; // (real metres, in the scale model too)
 		// Never within EYE_CLEAR of the eyes (E1): the drawn beam kept outside that sphere, its dot only if the beam reaches it (not inside the sphere).
-		const len = hit ? hit.distance : REACH, run = beamOutside(o, d, len, xr.headWorld(this._eye ??= new THREE.Vector3()), EYE_CLEAR);
+		const len = hit ? hit.distance : Math.min(REACH, block), run = beamOutside(o, d, len, xr.headWorld(this._eye ??= new THREE.Vector3()), EYE_CLEAR);
 		this.beam.visible = !!run && run.to - run.from > 1e-3 && !isOff('beam'); // (?off=beam: neither drawn, build 345's E1 isolation)
 		if (run) {
 			this.beam.position.copy(o).addScaledVector(d, run.from);
@@ -342,6 +411,23 @@ export class LaserMeter {
 }
 
 const Z = new THREE.Vector3(0, 0, 1);
+const BLOCK_SLACK = 0.005; // (m, in the world) a model surface this close behind the plinth's top still counts: the model stands on it
+
+/**
+ * At the scale model, how far along the beam the first thing it may not measure is (the plinth, the doors and level keys,
+ * the scale plate, an open card; D12): the beam stops there, with no dot. Infinity if none.
+ */
+LaserMeter.prototype.blockedAt = function blockedAt() {
+	const xr = this.xr, doll = xr.modes?.dollhouse, list = this._blockers ??= [], hits = this._bhits ??= [];
+	list.length = 0; hits.length = 0;
+	if (xr.pedestal?.visible) list.push(xr.pedestal);
+	if (doll?.doorGroup?.visible) list.push(doll.doorGroup);
+	for (const p of xr.ui?.openPanels?.() ?? []) list.push(p.mesh);
+	if (!list.length) return Infinity;
+	this.ray.intersectObjects(list, true, hits); // (the plate is on the plinth: under it)
+	for (const h of hits) if (h.object.visible) return h.distance;
+	return Infinity;
+};
 
 /**
  * (LaserMeter) The dashed line while a measurement is half made: from the

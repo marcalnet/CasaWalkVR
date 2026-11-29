@@ -282,7 +282,7 @@ export class ToolFan {
 			}
 		} else if (this._mag) this._mag.slot = -1; // (no tool placed: the next one starts afresh)
 		for (const s of this.slots) s.ghostA = ghostStep(s, dt); // (where it goes, from the take: 20%, 35% once the magnet arms; at once gone with its tool back in place or swapped)
-		this.meter.fit(); // (the measured lines keep their size to the eye whatever the zoom)
+		this.meter.fit(dt); // (the measured lines keep their size to the eye whatever the zoom; the scale model's practice lines fade: D12)
 		this.marker.fit(dt); // (the scale model's strokes never show inside, and fade away: build 247's A1 and B6)
 	}
 

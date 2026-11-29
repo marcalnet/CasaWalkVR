@@ -1991,10 +1991,10 @@ test('the laser meter: two triggers measure a line in model space; A undoes, hol
 	assert.equal(meter.m.lines.length, 1);
 	assert.equal(meter.m.lines[0].label, '1.60 m', 'real metres, whatever the zoom');
 	assert.ok(s < 0.2, 'the scale model is small');
-	assert.ok(x.tools.annotations.getObjectByName('measurements'), 'drawn in model space');
+	assert.ok(x.tools.annotations.getObjectByName('practice-measurements'), 'drawn in model space (at the scale model: a practice line, D12)');
 	{ // (build 247's B5: the measured line twice as wide, 8 mm to the eye, its snapped end's dot 3x its radius; the dashes 4 mm, 2 cm on, 2 cm off)
 		const { LINE_R, DASH } = await import('../js/laser-meter.js');
-		const box = new THREE.Box3().setFromBufferAttribute(x.tools.annotations.getObjectByName('measurements').geometry.attributes.position);
+		const box = new THREE.Box3().setFromBufferAttribute(x.tools.annotations.getObjectByName('practice-measurements').geometry.attributes.position);
 		assert.ok(LINE_R === 0.004 && Math.abs((box.max.z - box.min.z) * s / (6 * LINE_R) - 1) < 0.08, `the line 8 mm thick to the eye (its end dot, 10 sides round ${((box.max.z - box.min.z) * s * 1000).toFixed(1)} mm)`);
 		assert.ok(DASH.r === 0.002 && DASH.on === 0.02 && DASH.off === 0.02 && meter.dashes.geometry.parameters.radiusTop === DASH.r, 'the dashes: 4 mm, 2 cm on, 2 cm off');
 	}
@@ -2022,7 +2022,7 @@ test('measurements: walls and floors hide the labels; at the scale model a hidde
 	meter.hit = at(2); meter.hitStorey = 0; meter.trigger(c, 'down');
 	meter.hit = at(3); meter.hitStorey = 1; meter.trigger(c, 'down');
 	assert.deepEqual(meter.marks.map((k) => k.storey), [0, 1], 'a line\'s storey: the higher of its two points\'');
-	const lines = () => meter.linesMesh ? meter.linesMesh.geometry.attributes.position.count : 0;
+	const lines = () => meter.practiceMesh ? meter.practiceMesh.geometry.attributes.position.count : 0; // (made at the scale model: practice lines, D12)
 	assert.ok(meter.labels.items.length === 0 && !meter.labels.mesh.visible, 'at the scale model: the lines, no labels (D2)');
 	const both = lines();
 	x.maxStorey = 0; meter.fit();
@@ -2031,7 +2031,11 @@ test('measurements: walls and floors hide the labels; at the scale model a hidde
 	x.maxStorey = null; meter.fit();
 	assert.equal(lines(), both, 'shown again');
 	go('in'); frame();
-	assert.ok(meter.labels.items.length === 2 && meter.labels.mesh.visible, 'inside: each line with its label');
+	assert.ok(meter.labels.items.length === 0 && !meter.practiceMesh, 'inside: the scale model\'s practice lines are not there (D12)');
+	meter.hit = at(0); meter.hitStorey = 0; meter.trigger(c, 'down');
+	meter.hit = at(1); meter.hitStorey = 0; meter.trigger(c, 'down');
+	frame();
+	assert.ok(meter.labels.items.length === 1 && meter.labels.mesh.visible, 'inside: a line measured there, with its label');
 	meter.clear();
 	x.tools.putBack();
 });
@@ -4047,7 +4051,10 @@ test('build 345\'s D2, the meter\'s screen (the Designer\'s ruling, both places)
 	go('back'); for (let i = 0; i < 10; i++) frame();
 	assert.ok(x.tools.held?.tool === meter && Math.abs(meter.reading - 1.7) < 1e-6, 'held through a move: still 1.70 m at the model');
 	meter.secondary(c, 'press');
-	assert.equal(meter.reading, null, 'undo: nothing measured');
+	assert.ok(Math.abs(meter.reading - 1.7) < 1e-6 && meter.m.lines.length === 1, 'undo at the model: only a line made there goes (D12); none, so nothing changes');
+	go('in'); for (let i = 0; i < 10; i++) frame();
+	meter.secondary(c, 'press');
+	assert.equal(meter.reading, null, 'undo inside: the line goes, nothing measured');
 	meter.reading = 3; x.tools.putBack();
 	assert.equal(meter.reading, null, 'put back: cleared');
 });
@@ -4222,4 +4229,41 @@ test('P6 (presence.md §2.7a): with the main hand gone ← Back and Settings sta
 	for (let i = 0; i < 120; i++) { R.grip.position.set(0.55, 1.15, -0.05 + (i % 2) * 0.002); R.ray.position.copy(R.grip.position); frame(); const now = x.rig.worldToLocal(w.group.position.clone()); if (w.group.visible) step = Math.max(step, now.distanceTo(last)); last.copy(now); }
 	assert.ok(!w.edgeLost && w.holder === R, 'their hand back');
 	assert.ok(step < 0.05, `no snap on the way back (${(step * 100).toFixed(1)} cm in a frame at most)`);
+});
+
+test('D12, the meter at the scale model: a line measured there reads the home\'s real length, is a practice line (shown at the model only, no label), fades with the doodles\' timing (gone after 11 s, the screen keeping its length); undo there takes only a practice line; the beam stops at the plinth, with no dot, and a press is denied', async () => {
+	const { FADE } = await import('../js/marker-tool.js');
+	const { x, frame, go } = await setup();
+	const meter = x.fan.meter, c = x.input.hands.right;
+	x.tools.take(meter, c); frame();
+	const at = (mx) => x.centerer.localToWorld(new THREE.Vector3(mx, 0.75, 0));
+	meter.hit = at(0); meter.trigger(c, 'down'); meter.hit = at(2.5); meter.trigger(c, 'down');
+	assert.ok(Math.abs(meter.m.lines[0].length - 2.5) < 1e-6 && meter.marks[0].place === 'scale', 'the real 2.50 m, a practice line');
+	assert.ok(meter.practiceMesh?.visible !== false && !meter.linesMesh && meter.labels.items.length === 0, 'drawn as a practice line, no label');
+	for (let t = 0; t < FADE.KEEP + 0.5; t += 0.1) meter.fit(0.1);
+	const k = meter.marks[0], a = meter.practiceMesh.geometry.attributes.color.array[k.range[0] * 4 + 3];
+	assert.ok(a > 0.3 && a < 0.7, `fading after FADE.KEEP (alpha ${a.toFixed(2)})`);
+	for (let t = 0; t < 1; t += 0.1) meter.fit(0.1);
+	assert.ok(meter.marks.length === 0 && meter.m.lines.length === 0 && !meter.practiceMesh, 'gone after 11 s, its measurement with it');
+	assert.ok(Math.abs(meter.reading - 2.5) < 1e-6, 'the screen keeps its length');
+	// Undo at the model: a practice line, never the visit's.
+	go('in'); for (let i = 0; i < 10; i++) frame();
+	meter.hit = at(0); meter.trigger(c, 'down'); meter.hit = at(1); meter.trigger(c, 'down');
+	go('back'); for (let i = 0; i < 10; i++) frame();
+	meter.hit = at(0); meter.trigger(c, 'down'); meter.hit = at(2); meter.trigger(c, 'down');
+	assert.deepEqual(meter.marks.map((m) => m.place), ['inside', 'scale']);
+	meter.secondary(c, 'press');
+	assert.deepEqual(meter.marks.map((m) => m.place), ['inside'], 'undo at the model: the practice line');
+	meter.secondary(c, 'press');
+	assert.deepEqual(meter.marks.map((m) => m.place), ['inside'], 'again: nothing (the visit\'s line was made inside)');
+	go('in'); for (let i = 0; i < 10; i++) frame();
+	assert.ok(meter.linesMesh && meter.labels.items.length === 1, 'inside: the visit\'s line, with its label');
+	go('back'); for (let i = 0; i < 10; i++) frame();
+	// The beam at the plinth's front face: it stops there, no dot, and a press is denied.
+	const box = new THREE.Box3().setFromObject(x.pedestal), face = new THREE.Vector3((box.min.x + box.max.x) / 2, box.min.y + 0.3, box.max.z);
+	const from = face.clone().add(new THREE.Vector3(0, 0.05, 0.5));
+	meter.ray.set(from, face.clone().sub(from).normalize()); meter.ray.far = 5;
+	const b = meter.blockedAt();
+	assert.ok(Number.isFinite(b) && Math.abs(b - from.distanceTo(face)) < 0.06, `the plinth stops the beam (${b.toFixed(3)} m)`);
+	x.tools.putBack();
 });
