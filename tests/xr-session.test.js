@@ -4108,3 +4108,31 @@ test('build 345\'s D2, the meter\'s screen (the Designer\'s ruling, both places)
 	meter.reading = 3; x.tools.putBack();
 	assert.equal(meter.reading, null, 'put back: cleared');
 });
+
+test('build 345\'s D5: Skip\'s bar fills with the tip\'s time (from the tip fully shown, at a steady pace), full as the time is up; full with the place not ready, it breathes 95% ↔ 55%; it lies inside the key, its lower edge 8 mm over the key\'s', async () => {
+	const { PAUSE } = await import('../js/pause.js');
+	const { x, frame } = await setup();
+	const P = x.pause;
+	P.tipsOn = true;
+	x.menuAction('in');
+	for (let i = 0; i < 400 && !(P.fx?.pause?.tip && P.skipAlpha > 0); i++) frame();
+	const p = P.fx.pause;
+	assert.ok(p.tip && P.skipAlpha > 0, 'Skip shown');
+	assert.ok(Math.abs(P.barFill.scale.x - p.shown / p.shownFor) < 0.02, `when Skip appears: ${(P.barFill.scale.x * 100).toFixed(0)}% (${p.shown.toFixed(2)} of ${p.shownFor.toFixed(2)} s)`);
+	let last = P.barFill.scale.x, steady = true;
+	while (P.fx?.pause && !P.fx.pause.ending) { frame(); const k = P.barFill.scale.x; if (k + 1e-9 < last) steady = false; last = k; }
+	assert.ok(steady && last > 0.98, `filling steadily to full as the time is up (${(last * 100).toFixed(1)}%)`);
+	// Full with the place not ready: it breathes (the pause's own call, the place held not ready).
+	const q = { shown: 7, shownFor: 6.5 };
+	const ks = [];
+	for (let t = 0; t < 1; t += 0.05) { q.shown = 6.5 + t; P.runBar(q, false); ks.push(P.barK); }
+	assert.ok(Math.abs(Math.max(...ks) - 0.95) < 0.01 && Math.abs(Math.min(...ks) - 0.55) < 0.01, `breathing 95% ↔ 55% once a second (${Math.min(...ks).toFixed(2)}-${Math.max(...ks).toFixed(2)})`);
+	P.runBar(q, true); assert.equal(P.barK, 0.95, 'ready: steady');
+	// In the key: 0.17 m x 6 mm, its lower edge 8 mm over the key's, inside its rounded ends.
+	const k = P.skipKey;
+	P.barTrack.geometry.computeBoundingBox();
+	const lo = P.barTrack.geometry.boundingBox.min.clone().add(P.barTrack.position), hi = P.barTrack.geometry.boundingBox.max.clone().add(P.barTrack.position); // (in the key's own frame: the bar is its child)
+	const [w, h] = PAUSE.SKIP.size;
+	assert.ok(Math.abs(Math.min(lo.y, hi.y) - (-h / 2 + 0.008)) < 0.001 && Math.abs(Math.abs(hi.x - lo.x) - 0.17) < 0.002 && Math.abs(Math.abs(hi.y - lo.y) - 0.006) < 0.001 && Math.max(Math.abs(lo.x), Math.abs(hi.x)) < w / 2 - 0.01, 'its size and place in the key');
+	assert.ok(k.spec.wordUp === 0.005, 'the word 5 mm up');
+});

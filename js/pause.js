@@ -80,6 +80,9 @@ export const PAUSE = {
 	// Skip (build 326's D2, the Designer's): one blue bar key, the same key as Walk in → ("Skip →": it takes you on into the place),
 	// centred on the line ahead, 0.50 m from the eyes at 35° below, tilted 70° towards you; it fades in over 0.3 s at SKIP_AFTER.
 	SKIP: { size: [0.20, 0.09], dist: 0.5, below: 35, tilt: 70, fade: 0.3, type: DOOR_TYPE }, // (its word drawn as Walk in →'s, the same bar: the Designer, after D2)
+	// Skip's bar (build 345's D5): the tip's time, filling left to right at a steady pace from the tip fully shown; full and the
+	// place not ready, it breathes. 0.17 m x 6 mm, its lower edge 8 mm over the key's, 1 mm before the face; the word up 5 mm.
+	BAR: { size: [0.17, 0.006], above: 0.008, before: 0.001, track: 0.3, fill: 0.95, breathe: 0.55, wordUp: 0.005 },
 	OVER_VEIL: 1003, // (build 326's D3: what is drawn over the pause's dark, the veil being 1002: js/veil.js)
 	RINGS: [[0.75, 0.25]], // the floor rings round you: radius (m), opacity
 	OUTER: 0.1, // the outer floor ring's opacity: it lies where the demonstration lands (demoReach), so the demo lands on a ring you can see
@@ -198,7 +201,17 @@ export class Pause {
 		// Skip (D2): the pause's own key, at the gate as 'pause'; never in photos.
 		this.skipPad = new KeyPad(xr, 'pause-skip', PAUSE.SKIP.type, 'pause');
 		this.skipKey = this.skipPad.add('skip', ...PAUSE.SKIP.size);
-		this.skipPad.setSpec('skip', { id: 'skip', look: 'filled', label: 'Skip \u2192' });
+		this.skipPad.setSpec('skip', { id: 'skip', look: 'filled', label: 'Skip \u2192', wordUp: PAUSE.BAR.wordUp });
+		// Its bar (D5): a track and a fill, flat, in the key (they tilt and move with it); the fill scaled along its length.
+		const B = PAUSE.BAR, bar = (opacity) => new THREE.Mesh(roundBar(B.size[0], B.size[1]), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity, depthWrite: false, toneMapped: false }));
+		this.barTrack = bar(0); this.barFill = bar(0);
+		this.barTrack.name = 'skip-bar'; this.barFill.name = 'skip-bar-fill';
+		const y = -PAUSE.SKIP.size[1] / 2 + B.above + B.size[1] / 2, z = this.skipKey.face.position.z + B.before;
+		this.barTrack.position.set(0, y, z);
+		this.barFill.position.set(-B.size[0] / 2, y, z + 0.0002);
+		this.barFill.geometry.translate(B.size[0] / 2, 0, 0); // (its left end at its origin: it grows rightwards)
+		for (const m of [this.barTrack, this.barFill]) { m.raycast = () => {}; m.renderOrder = 1; this.skipKey.group.add(m); }
+		this.barFill.scale.x = 1e-3; this.barK = B.fill;
 		this.skipGroup = new THREE.Group();
 		this.skipGroup.name = 'pause-skip';
 		this.skipGroup.rotation.order = 'YXZ';
@@ -565,6 +578,7 @@ export class Pause {
 		if (a >= 1) p.shown += dt;
 		this.follow(dt);
 		if (this.runSkip(dt, p)) return; // (D2: the one way to skip, before the practice, so a trigger on Skip is Skip's)
+		this.runBar(p, ready);
 		this.practise(dt);
 		if (p.ending) return;
 		if (p.shown >= p.shownFor && ready) { this.endTip(false); return; }
@@ -732,18 +746,39 @@ export class Pause {
 		return true;
 	}
 
-	/** Skip's strength (0..1): its face and base faded together. */
+	/**
+	 * Skip's bar (build 345's D5): the share of the tip's time gone (the pause's own count, from the tip fully shown), at a
+	 * steady pace; full with the place not ready, it breathes 95% ↔ 55% once a second. It stops where it is when the tip ends
+	 * (this isn't called then) and fades with the key (setSkipAlpha).
+	 */
+	runBar(p, ready) {
+		const B = PAUSE.BAR, k = Math.min(1, p.shownFor > 0 ? p.shown / p.shownFor : 1);
+		this.barFill.scale.x = Math.max(1e-3, k);
+		this.barK = k >= 1 && !ready ? (B.fill + B.breathe) / 2 + (B.fill - B.breathe) / 2 * Math.cos(2 * Math.PI * (p.shown - p.shownFor)) : B.fill;
+		this.setSkipAlpha(this.skipAlpha);
+	}
+
+	/** Skip's strength (0..1): its face and base faded together, its bar with them. */
 	setSkipAlpha(a) {
 		this.skipAlpha = a;
 		const k = this.skipKey;
 		for (const m of [k.face.material, k.base.material]) { m.transparent = true; m.opacity = a; }
+		this.barTrack.material.opacity = PAUSE.BAR.track * a; this.barFill.material.opacity = (this.barK ?? PAUSE.BAR.fill) * a;
 		this.skipGroup.visible = a > 0.001 || (this.skipGroup.visible && a > 0);
 		if (a <= 0) this.skipGroup.visible = false;
 	}
 
 	/** Skip put away (the pause ends, or the session). */
-	hideSkip() { this.setSkipAlpha(0); this.skipFlash = false; for (const c of this.xr.input?.controllers ?? []) if (this.skipPad.hover[c.index]) this.skipPad.hover[c.index].k = null; }
+	hideSkip() { this.barFill.scale.x = 1e-3; this.barK = PAUSE.BAR.fill; this.setSkipAlpha(0); this.skipFlash = false; for (const c of this.xr.input?.controllers ?? []) if (this.skipPad.hover[c.index]) this.skipPad.hover[c.index].k = null; }
 
+}
+
+/** A flat bar w x h (m) with fully rounded ends, centred at its origin, facing +Z (Skip's bar, D5). */
+function roundBar(w, h) {
+	const r = h / 2, s = new THREE.Shape();
+	s.moveTo(-w / 2 + r, -r); s.lineTo(w / 2 - r, -r); s.absarc(w / 2 - r, 0, r, -Math.PI / 2, Math.PI / 2, false);
+	s.lineTo(-w / 2 + r, r); s.absarc(-w / 2 + r, 0, r, Math.PI / 2, Math.PI * 1.5, false);
+	return new THREE.ShapeGeometry(s, 8);
 }
 
 /**

@@ -413,6 +413,7 @@ function drawKey(k, s, atlas) {
 			captionY = flat ? 168 : 206;
 		}
 		if (icon) ctx.drawImage(atlas, col * n, row * n, n, n, (w - size) / 2, iconY, size, size);
+		labelY -= (s.wordUp ?? 0) * (h / k.h); // (a word raised over something drawn in the key: Skip's bar, build 345's D5)
 		ctx.font = font.replace('%', k.labelPx);
 		ctx.fillText(word.text, w / 2, labelY);
 		if (hasText) {
