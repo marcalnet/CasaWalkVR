@@ -99,6 +99,8 @@ test('every invariant (§14): a snapshot that keeps it, and one that breaks it',
 		I17: { covered: { drawn: ['a laser'] } },
 		I18: { keyCover: { what: 'the camera over the level1 key', for: 0.5 } },
 		I19: { doubled: { side: 'left', for: 0.5 } },
+		I20: { hands: [hand({ posedAt: 0.12 })] },
+		I21: { fanStep: { step: 0.32, allowed: 0.052 } },
 	};
 	assert.deepEqual(Object.keys(bad).sort(), Object.keys(INVARIANTS).sort(), 'a breaking snapshot for every invariant');
 	for (const [id, change] of Object.entries(bad)) assert.deepEqual(breaches({ ...good, ...change }).map((b) => b.id), [id], `${id} breaks alone`);
@@ -107,6 +109,10 @@ test('every invariant (§14): a snapshot that keeps it, and one that breaks it',
 	assert.deepEqual(breaches({ ...good, phase: 'switch', fan: { shown: true, resting: true, area: 'right', mainSide: 'right' } }), [], 'I5: in the main-hand switch the main side changes at the press, the tools fly after it');
 	assert.deepEqual(breaches({ ...good, fan: { shown: true, resting: true, carried: true, area: 'right', mainSide: 'right' } }), [], 'I5: over the tool hand, held out to the reaching main hand (the reach lock)');
 	assert.deepEqual(breaches({ ...good, hands: [hand({ state: 'absent', drawnFor: 0.2 })] }), [], 'I1: a lost hand may fade out');
+	assert.deepEqual(breaches({ ...good, hands: [hand({ posedAt: 0.16 })] }), [], 'I20: a hand posed 16 cm from the eyes, out of the face shell');
+	assert.deepEqual(breaches({ ...good, fanStep: { step: 0.04, allowed: 0.052 } }), [], 'I21: the tools carried 4 cm by their hand in a frame');
+	assert.deepEqual(breaches({ ...good, fanStep: null }), [], 'I21: a place change (no step measured)');
+	assert.deepEqual(breaches({ ...good, hands: [hand({ posedAt: null })] }), [], 'I20: not posed this frame (fading out where it was last posed)');
 	assert.deepEqual(breaches({ ...good, placed: [{ what: 'the meter', d: 0.1, deg: 0, held: true, fixed: false }] }), [], 'I2: a held tool may come to the eye');
 	assert.deepEqual(breaches({ ...good, phase: 'moving', placed: [{ what: 'the in key', d: 0.5, deg: -65, held: false, fixed: true }] }), [], 'I11: Walk in\'s zoom carries the doors with the plinth (nothing takes a press in a move)');
 	// Under the veil at full strength (the pause's dark) nothing is seen: I11 waits; the first frame it lets anything through, I11 holds.
@@ -134,13 +140,39 @@ test('freshness: a controller put down rests after REST.AFTER, only while a bare
 	assert.equal(restStep(r, false, true, 5 + REST.AFTER + 0.01), true, 'and the count starts again');
 });
 
+// S12 (build 326's B1, B2): a bare hand reported in the wrong place is Arriving again till consistent.
+test('freshness: a wrist that jumps further than a hand can (20 cm a frame, or 5 m/s over a long one), or is inside the face shell (15 cm), is Arriving again until consistent for 0.15 s (S12)', async () => {
+	const { HAND_JUMP, jumpStep, freshJump } = await import('../js/interaction.js');
+	const THREE = await import('three'), V = (x, y, z) => new THREE.Vector3(x, y, z);
+	assert.deepEqual(HAND_JUMP, { MOVE: 0.2, SPEED: 5, FACE: 0.15, AFTER: 0.15 });
+	const r = freshJump(), f = 1 / 72;
+	let t = 10;
+	assert.equal(jumpStep(r, V(-0.3, 1.1, -0.3), 0.5, t), true, 'first seen: consistent at once (the frozen check has its own say)');
+	t += f; assert.equal(jumpStep(r, V(-0.25, 1.1, -0.3), 0.5, t), true, 'a fast real move (5 cm in a frame): still consistent');
+	t += f; assert.equal(jumpStep(r, V(0.15, 1.1, -0.3), 0.5, t), false, 'the left hand reported 40 cm away in one frame (where the right is): Arriving');
+	for (let i = 0; i < 9; i++) { t += f; assert.equal(jumpStep(r, V(0.15 + i * 0.001, 1.1, -0.3), 0.5, t), false, `consistent for ${((i + 1) * f).toFixed(3)} s: still Arriving`); }
+	t += 0.15; assert.equal(jumpStep(r, V(0.16, 1.1, -0.3), 0.5, t), true, 'consistent 0.15 s there: fresh again');
+	t += f; assert.equal(jumpStep(r, V(-0.25, 1.1, -0.3), 0.5, t), false, 'back to its real place, another jump: Arriving again for 0.15 s');
+	t += 0.16; assert.equal(jumpStep(r, V(-0.25, 1.1, -0.3), 0.5, t), true);
+	// A long frame (a stall): 5 m/s allows more.
+	t += 0.1; assert.equal(jumpStep(r, V(0.1, 1.1, -0.3), 0.5, t), true, 'a 0.1 s frame, 35 cm: within 5 m/s (50 cm), no jump');
+	// The face shell.
+	t += f; assert.equal(jumpStep(r, V(0.1, 1.15, -0.25), 0.14, t), false, '14 cm from the eyes: Arriving');
+	t += 1; assert.equal(jumpStep(r, V(0.1, 1.15, -0.25), 0.14, t), false, 'still in the face shell 1 s later: never fresh there');
+	t += f; assert.equal(jumpStep(r, V(0.1, 1.15, -0.27), 0.16, t), false, 'just out of the shell: Arriving till consistent');
+	t += 0.15; assert.equal(jumpStep(r, V(0.1, 1.15, -0.27), 0.16, t), true, 'out of it 0.15 s: fresh');
+	t += f; assert.equal(jumpStep(r, V(0.1, 1.15, -0.27), null, t), true, 'no head this frame: the shell isn\'t checked');
+	// Not seen, then seen elsewhere: no jump (a hand coming back into view).
+	r.at = null; t += 2; assert.equal(jumpStep(r, V(-0.5, 0.9, 0.1), 0.6, t), true, 'reappearing far away after not being seen: no jump');
+});
+
 test('freshness lives in the rulebook only: no module but js/interaction.js defines its numbers or steps', async () => {
 	const fs = await import('node:fs'), path = await import('node:path');
 	const dir = path.resolve(import.meta.dirname, '../js'), found = [];
 	for (const f of fs.readdirSync(dir, { recursive: true })) {
 		if (!f.endsWith('.js') || f === 'interaction.js') continue;
 		const src = fs.readFileSync(path.join(dir, f), 'utf8');
-		if (/\b(?:const|let|var|function)\s+(?:STALE|LOST|REST|REST_\w+|staleStep|lostStep|restStep|restStirred|freshStale|freshLost)\b/.test(src)) found.push(f);
+		if (/\b(?:const|let|var|function)\s+(?:STALE|LOST|REST|REST_\w+|HAND_JUMP|staleStep|lostStep|restStep|restStirred|freshStale|freshLost|jumpStep|freshJump)\b/.test(src)) found.push(f);
 	}
 	assert.deepEqual(found, [], 'a freshness rule defined outside the rulebook');
 });

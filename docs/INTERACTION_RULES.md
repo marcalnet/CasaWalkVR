@@ -535,6 +535,8 @@ The recording (section 16.3) has the rest.
 | I17 | Under Meta's menu (the session covered), nothing of ours that follows a hand is drawn: hands, controllers, lasers, the main hand's keys, the tools and what a hand holds | Phases; the user, 27 Nov |
 | I18 | No live door or level key, or the Levels title while its keys are live, stays covered, as seen, by a resting tool for more than 0.4 s. It holds by the areas (build 326's B9): the levels sit on the main hand's side, the centre includes every key, and the tools rest outside it; they never shrink or fade. Not while the main hand selects, a tool is held, the tools fly, or in a move | Build 247's C7d; build 326's B9 (the user: the shrink and fade "doesn't work and adds clutter") |
 | I19 | One hand, one input shown: never a hand model and a controller drawn for the same side, past 0.3 s (a hand fading out as its controller arrives) | S11 |
+| I20 | No bare hand posed (drawn from this frame's joints) with its wrist inside the face shell, under 15 cm from the eyes | S12 |
+| I21 | The tools over a bare hand never snap: following their hand rigidly, they move at most 5 cm in the rig in a frame (further, they glide), or 2 m/s over a long frame; not counted while they glide, at a place change, a teleport, a turn or the lift, the pause, Meta's menu or the main-hand switch's flight | S12 |
 
 ## 15. Numbers
 
@@ -659,7 +661,7 @@ Never in photos; never shown without the switch.
 - A breach saves the seed and the recording, so it replays exactly.
 - **The rules:** random input never presses for more than 30 s; it is biased towards the edges (zone lines, reach limits, hold times); each run also includes slow frames (100–300 ms), to check that time-based thresholds behave the same.
 
-### 16.5 The stale-input cases (S1–S10)
+### 16.5 The stale-input cases (S1–S12)
 
 Each case names what the headset may wrongly report and what the rules do with it. Each has a Node test of the rule and an emulator test of the case.
 
@@ -676,6 +678,7 @@ Each case names what the headset may wrongly report and what the rules do with i
 | S9 | The main-hand switch was interrupted (loss, input switch, ← Back) | Card and tools finish at, or jump to, their end places. Never stranded | Switch watchdog; I10 |
 | S10 | A frozen main hand is near a tool | Only a fresh main hand selects, so nothing spins forever | Selection rule; I13 |
 | S11 | Time runs backwards (or stalls): the page's clock and the session's meet at Enter VR, and a frame time steps back or jumps | A frame's time is held to 0–0.1 s (`frameStep`), so nothing moves or fades the wrong way; a step back is counted, logged in development, and allowed only at a session's first frame | `js/xr.js` frame(); I19 |
+| S12 | A bare hand is in the wrong place: reported where the other hand is, or in front of the eyes, for a few frames (typically while one hand covers the other from the cameras) | A wrist that moves further in one frame than a hand can (20 cm, or 5 m/s over a long frame), or that is inside the face shell (under 15 cm from the eyes), is Arriving again until consistent for 0.15 s: not drawn, owns nothing, carries nothing (`jumpStep`); a model it holds is let go where it is. The tools resting over a bare fan hand never snap to a new place: their hand, or their shift clear of the main hand's keys, moving more than 5 cm in a frame starts the glide. (The emulator test places hands in one frame, as no person can: it runs with `?off=jump`, switching the rule on in its own S12 checks.) | Freshness; I1, I2; the fan's glide |
 
 **Any new way in** (a new tool, gesture or key) must come with its freshness rule, its state transitions and its invariant before it is merged. The Node test of the transition table fails if a new action has no row.
 

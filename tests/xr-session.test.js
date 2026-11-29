@@ -435,6 +435,63 @@ test('the levels out of the laser\'s way to the house (build 247\'s C7b, C7c): f
 	for (let n = 0; n < 72 * 6 && x.handSwitch.busy; n++) frame();
 });
 
+test('S12 (build 326\'s B1): the tools resting over a bare hand never snap when its place jumps (they glide, at most 5 cm a frame, and arrive); a teleport (the rig moved) still carries them at once; over a controller they follow it as before', async () => {
+	const { TOOLS } = await import('../js/zones.js');
+	const { x, frame, hands, go } = await setup();
+	const fan = x.fan, L = hands.left, R = hands.right, V = THREE.Vector3;
+	L.grip.visible = R.grip.visible = true;
+	R.grip.position.set(0.45, 0.9, 0.05);
+	L.grip.position.set(-0.45, 1.2, -0.3);
+	for (let i = 0; i < 60; i++) frame();
+	const at = () => x.rig.worldToLocal(fan.group.getWorldPosition(new V()));
+	// A controller: it is reported where it is, so the tools follow it at once (a 25 cm move here: the test's own jump).
+	let b = at(); L.grip.position.set(-0.45, 1.25, -0.05); frame();
+	assert.ok(!fan.gliding && at().distanceTo(b) > 0.2, `over a controller: carried at once (${(at().distanceTo(b) * 100).toFixed(0)} cm)`);
+	L.grip.position.set(-0.45, 1.2, -0.3); for (let i = 0; i < 30; i++) frame();
+	// The left hand becomes a bare hand (tracked; its wrist where the test puts it).
+	const own = x.input.updateTouch;
+	x.input.updateTouch = function (c) { if (c === L) { c.touch.tracked = true; c.touch.tip.copy(c.wrist.position); return; } return own.call(this, c); };
+	L.isHand = true; L.isController = false; L.wrist.position.set(-0.45, 1.2, -0.3);
+	for (let i = 0; i < 60; i++) frame();
+	assert.equal(fan.mode, 'home', 'resting over the bare left hand');
+	const jumpTo = (p) => {
+		let last = at(), most = 0;
+		L.wrist.position.copy(p);
+		for (let i = 0; i < 72; i++) { frame(); const now = at(); most = Math.max(most, now.distanceTo(last)); last = now; }
+		return most;
+	};
+	const most = jumpTo(new V(-0.45, 1.25, -0.05)); // (25 cm nearer in one frame: still the left area)
+	assert.equal(fan.mode, 'home');
+	assert.ok(most <= TOOLS.JUMP + 1e-6, `glided: at most ${(most * 100).toFixed(1)} cm in a frame`);
+	assert.ok(fan.rested && !fan.gliding, 'arrived over the hand within a second');
+	// A hand moving fast but really (4 cm a frame): carried, no glide.
+	let lag = 0;
+	for (let k = 1; k <= 5; k++) { L.wrist.position.x -= 0.04; frame(); lag = Math.max(lag, fan.gliding ? 1 : 0); }
+	assert.equal(lag, 0, 'a real move under 5 cm a frame: carried rigidly');
+	// Inside, the rig moved (a teleport): the tools go with it at once.
+	go('in'); L.wrist.position.set(-0.3, 1.1, -0.3); for (let i = 0; i < 72; i++) frame();
+	assert.equal(fan.mode, 'home', 'inside: over the left hand');
+	const before = at();
+	x.rig.position.x += 2; x.rig.position.z -= 1; x.rig.updateMatrixWorld(true); frame();
+	assert.ok(!fan.gliding && at().distanceTo(before) < 0.01, `a teleport (the rig 2.2 m away): carried at once, no glide (${(at().distanceTo(before) * 100).toFixed(1)} cm in the rig)`);
+	x.input.updateTouch = own; L.isHand = false; L.isController = true;
+});
+
+test('S12 and the model: a bare hand holding the model lets go once it is no longer fresh (frozen, or reported in the wrong place): the model stays where it was, never carried by a jumped pose', async () => {
+	const { x, frame } = await setup();
+	frame();
+	const d = x.modes.dollhouse, c = x.input.hands.right;
+	d.grab = { c, kind: 'hand', p0: new THREE.Vector3(), qPrev: new THREE.Quaternion(), raw: 0, turn: 0 }; // (as startGrab leaves it, enough for the check)
+	c.isHand = true; c.isController = false;
+	const own = x.input.updateTouch; let fresh = true;
+	x.input.updateTouch = function (e) { if (e === c) { e.touch.tracked = fresh; return; } return own.call(this, e); };
+	const at = d.doll.pos.clone();
+	fresh = false; frame();
+	assert.equal(d.grab, null, 'the hand went Arriving: the grab let go');
+	assert.ok(d.doll.pos.distanceTo(at) < 0.01, 'the model where it was');
+	x.input.updateTouch = own; c.isHand = false; c.isController = true;
+});
+
 test('under the veil the doors catch up with the head, with no glide; they take no laser, touch or press there; I11 waits only while it is fully opaque (the fuzz\'s finding, 28 Nov)', async () => {
 	const { x, frame } = await setup();
 	const { Veil } = await import('../js/veil.js');

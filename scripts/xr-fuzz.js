@@ -10,7 +10,8 @@
 // frame by frame, for one seed: hand and controller moves (biased towards the
 // edges: the tools' reach and selection, the keys, the doors, the model, the
 // plinth's edge), presses (trigger, grip, A, B, the sticks), pinches and closed
-// hands, tracking lost and found (sometimes with a press held through it), a hand frozen, controllers ↔ hands, Meta's
+// hands, tracking lost and found (sometimes with a press held through it), a hand frozen, a hand reported in the wrong
+// place for 1-30 frames (at the other hand's, or before the eyes: S12), controllers ↔ hands, Meta's
 // menu, recentres, presses aimed at Walk in →, the levels, ← Back and the
 // rooms (so the place changes), and slow frames (100-300 ms). No press lasts
 // longer than 30 s. The app's clock runs on fixed steps (1/72 s, or the slow
@@ -120,7 +121,7 @@ await page.addInitScript(({ name, seed, seconds }) => {
 	const glide = (dev, to, dur) => { const p0 = dev.position.clone ? dev.position.clone() : { x: dev.position.x, y: dev.position.y, z: dev.position.z }, q0 = [dev.quaternion.x, dev.quaternion.y, dev.quaternion.z, dev.quaternion.w]; const qa = new Q(...q0); return (k) => { const e = smooth(k); dev.position.set(p0.x + (to.p.x - p0.x) * e, p0.y + (to.p.y - p0.y) * e, p0.z + (to.p.z - p0.z) * e); const q = qa.clone().slerp(to.q, e); dev.quaternion.set(q.x, q.y, q.z, q.w); }; };
 
 	const handAction = (side) => {
-		const x = X, kind = choose({ move: 6, press: 4, act: 2, stick: 1, lose: 1, loseHeld: 1, freeze: 1, rest: 2 });
+		const x = X, kind = choose({ move: 6, press: 4, act: 2, stick: 1, lose: 1, loseHeld: 1, freeze: 1, teleport: 1, rest: 2 });
 		note(`${side} ${kind}`);
 		const dur = kind === 'rest' ? between(0.2, 2) : kind === 'lose' ? pick([between(0.1, 0.5), between(1, 3), between(0.1, 3)]) : kind === 'freeze' ? between(0.2, 2) : between(0.2, 1.5);
 		const head = x.headWorld();
@@ -157,6 +158,17 @@ await page.addInitScript(({ name, seed, seconds }) => {
 		}
 		if (kind === 'lose') { d.controllers[side].connected = false; d.hands[side].connected = false; return { dur, step: () => {}, end: () => { d.controllers[side].connected = true; d.hands[side].connected = true; } }; }
 		if (kind === 'freeze') { frozen[side] = true; return { dur, step: () => {}, end: () => { frozen[side] = false; } }; }
+		if (kind === 'teleport') { // (S12, build 326's B1 and B2: the bare hand reported in the wrong place, at the other hand's or 12 cm before the eyes, for 1-30 frames, then back)
+			const where = choose({ other: 2, face: 1 }), n = Math.round(between(1, 30)), h = d.hands[side], o = d.hands[side === 'left' ? 'right' : 'left'];
+			const saved = { x: h.position.x, y: h.position.y, z: h.position.z }, back = () => h.position.set(saved.x, saved.y, saved.z);
+			note(`teleport ${where} ${n} frames`);
+			let left = n;
+			return { dur: n / 72 + 0.3, step: () => {
+				if (left-- <= 0) return back();
+				if (where === 'other') h.position.set(o.position.x, o.position.y, o.position.z);
+				else { const e = X.headWorld(), a = poseAt(e.clone().add(new V(0, -0.05, -0.12)), e).p; h.position.set(a.x, a.y, a.z); }
+			}, end: back };
+		}
 		return { dur, step: () => {} };
 	};
 	const headAction = () => {

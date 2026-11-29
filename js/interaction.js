@@ -169,6 +169,38 @@ export function staleStep(s, room, head, now) {
 	return s.live;
 }
 
+/**
+ * S12, a bare hand reported in the wrong place (build 326's B1 and B2: the Quest
+ * can report one hand where the other is, or in front of the eyes, for a few
+ * frames, typically while one hand covers the other from its cameras; all
+ * three tools jumped to it, and a hand floated before the eyes). A wrist that
+ * moves further in one frame than a hand can (MOVE m, or SPEED m/s over a long
+ * frame), or that is inside the face shell (under FACE m from the eyes, where
+ * the headset's cameras cannot see a hand), makes the hand Arriving again until
+ * it has been consistent for AFTER s: not drawn, owning nothing, carrying
+ * nothing (its held tool stays where it was).
+ */
+export const HAND_JUMP = { MOVE: 0.2, SPEED: 5, FACE: 0.15, AFTER: 0.15 };
+
+/** A wrong-place record that has seen nothing yet (jumpStep); also after the hand was not seen (reappearing elsewhere is no jump). */
+export function freshJump() { return { at: null, t: 0, since: -Infinity }; }
+
+/**
+ * One frame of a bare hand's wrong-place check (S12). r: its record
+ * (freshJump()); room: the wrist in rig space (real metres); eyes: the wrist's
+ * distance from the eyes (m), or null; now: seconds (the wall clock). Returns
+ * whether the hand is consistent: no jump and not in the face shell for
+ * HAND_JUMP.AFTER.
+ */
+export function jumpStep(r, room, eyes, now) {
+	const dt = r.at ? Math.max(0, now - r.t) : 0;
+	const jumped = !!r.at && r.at.distanceTo(room) > Math.max(HAND_JUMP.MOVE, HAND_JUMP.SPEED * dt);
+	if (jumped || (eyes !== null && eyes < HAND_JUMP.FACE)) r.since = now;
+	if (r.at) r.at.copy(room); else r.at = room.clone();
+	r.t = now;
+	return now - r.since >= HAND_JUMP.AFTER;
+}
+
 /** A lost-controller record that has seen nothing yet (lostStep). */
 export function freshLost() { return { since: null, seen: false }; }
 
@@ -327,7 +359,7 @@ export function pointsAtInterface(c) { return POINTED.has(ownerOf(c, 'trigger'))
 // interface layer, js/photo.js); its test is the photo checks.
 // ---------------------------------------------------------------------------
 
-export const INV = { DRAWN_GRACE: 0.3, FACE: 0.30, FACE_SLACK: 0.002, ABOVE: 10, BELOW: -60, BAND_SLACK: 1, CARD_STILL: 0.002, COVER: 0.4 }; // (s a lost hand may fade out; the face shell, m; the bands and their measuring slack, °; how far the card may drift, m; how long a full-size resting tool may cover a live door or level key, s)
+export const INV = { DRAWN_GRACE: 0.3, FACE: 0.30, FACE_SLACK: 0.002, ABOVE: 10, BELOW: -60, BAND_SLACK: 1, CARD_STILL: 0.002, COVER: 0.4, FAN_SPEED: 2, FAN_SLACK: 0.002 }; // (s a lost hand may fade out; the face shell, m; the bands and their measuring slack, °; how far the card may drift, m; how long a full-size resting tool may cover a live door or level key, s; how fast the tools may glide (m/s) and the measuring slack (m), I21)
 
 export const INVARIANTS = {
 	/** I1: a drawn hand is a fresh hand (no hand model, laser or aim ray from a hand that is absent or arriving, past a short fade). */
@@ -365,6 +397,10 @@ export const INVARIANTS = {
 	I18: (s) => (s.keyCover && s.keyCover.for > INV.COVER ? `${s.keyCover.what} at full size for ${s.keyCover.for.toFixed(1)} s` : null),
 	/** I17: under Meta's menu nothing of ours that follows a hand is drawn. */
 	I17: (s) => (s.covered?.drawn.length ? `drawn while covered: ${s.covered.drawn.join(', ')}` : null),
+	/** I20: no bare hand posed (drawn from this frame's joints) with its wrist inside the face shell, under 15 cm from the eyes (S12, build 326's B2: a mis-tracked hand floated before the eyes). */
+	I20: (s) => { const h = s.hands.find((h) => h.posedAt !== null && h.posedAt !== undefined && h.posedAt < HAND_JUMP.FACE - INV.FACE_SLACK); return h ? `${h.side} posed ${(h.posedAt * 100).toFixed(1)} cm from the eyes` : null; },
+	/** I21: the tools over a bare hand never snap: following their hand rigidly, they move at most as far as a hand may in a frame (5 cm, or 2 m/s over a long frame; further, they glide), but at a place change (S12, build 326's B1: all three jumped 30-50 cm to a hand reported in the wrong place). */
+	I21: (s) => (s.fanStep && s.fanStep.step > s.fanStep.allowed ? `the tools jumped ${(s.fanStep.step * 100).toFixed(1)} cm in a frame${s.fanStep.how ? ` (${s.fanStep.how})` : ''}` : null),
 	/** I19: one hand, one input shown: never a hand model and a controller drawn for the same side (S11), past the moment a hand takes to fade out as its controller arrives. */
 	I19: (s) => (s.doubled && s.doubled.for > INV.DRAWN_GRACE ? `a hand and a controller drawn for the ${s.doubled.side} side for ${s.doubled.for.toFixed(1)} s` : null),
 };

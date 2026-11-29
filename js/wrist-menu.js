@@ -183,11 +183,25 @@ export class WristMenu {
 		if (!this.reach) this.mode = home ? 'home' : 'edge';
 		this.mode ??= 'home';
 		this.pos ??= anchor.clone(); this.vel ??= new THREE.Vector3();
+		// The rig moved since last frame (a teleport, a snap turn, the lift): the place they are at, and their glide, move with it at
+		// once, so waiting at the edge they never fly across the room after a teleport (I21; the emulator run, build 326's fix round).
+		xr.rig.updateWorldMatrix(true, false);
+		const rigNow = xr.rig.matrixWorld;
+		if (this.pos && this._rigWas && !this._rigWas.equals(rigNow)) {
+			const d = (this._rigD ??= new THREE.Matrix4()).copy(this._rigWas).invert().premultiply(rigNow);
+			this.pos.applyMatrix4(d);
+			const sp = this.vel.length(); if (sp > 0) this.vel.transformDirection(d).multiplyScalar(sp); // (the glide's speed turned with the rig)
+		}
+		(this._rigWas ??= new THREE.Matrix4()).copy(rigNow);
 		const target = this._head.copy(anchor);
 		if (this.mode === 'edge') { if (this.reach) target.copy(this.pos); else edgeSpot(head, areas.centre, side, anchor, target); }
 		keepFromEyes(target, head);
 		if (this.mode !== this.was) this.gliding = true;
 		this.was = this.mode;
+		// S12, as the tools (js/tool-fan.js aim): at home, a bare hand's place jumping in one frame (in the rig) glides, never snaps.
+		const here = xr.rig.worldToLocal((this._al ??= new THREE.Vector3()).copy(anchor));
+		if (this.mode === 'home' && holder.isHand && this._alast && here.distanceTo(this._alast) > TOOLS.JUMP) this.gliding = true;
+		(this._alast ??= new THREE.Vector3()).copy(here);
 		if (this.gliding || this.mode === 'edge') {
 			dampTowards(this.pos, this.vel, target, dt);
 			if (this.mode === 'home' && this.pos.distanceTo(target) < 0.01) this.gliding = false;
@@ -221,7 +235,7 @@ export class WristMenu {
 		this.pad.reset();
 		this.holder = null;
 		this.alpha = 0; this.lost = 0; this.reach = false; this.backProgress = 0; this.away = this.wasAway = false;
-		this.pos = this.vel = null; this.mode = this.was = null; this.gliding = false; this.settled = false; this.yieldTo = 0; this.yieldK = 0;
+		this.pos = this.vel = null; this.mode = this.was = null; this.gliding = false; this.settled = false; this.yieldTo = 0; this.yieldK = 0; this._alast = null; this._rigWas = null;
 		for (const k of Object.values(this.keys)) k.group.scale.setScalar(1);
 		this.group.visible = false;
 	}

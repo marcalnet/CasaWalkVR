@@ -36,13 +36,15 @@
 //             portal    the wall portal
 //             keysyield the main hand's keys never make room
 //             tips      the pause's tips (moves are plain fades)
+//             jump      S12's wrong-place rule for bare hands (the emulator test places a hand in one
+//                       frame, as no person can; its own S12 checks switch it back on: input.jumpOn)
 // Pure: devFlags() reads any address, so it runs in Node tests.
 
 /** The report capture's hold (s): the Report key's and the thumbsticks' (js/report.js, js/wrist-menu.js). Here, so a normal session never loads report.js. */
 export const REPORT_HOLD = 1;
 
 /** What ?off= can switch off (an unknown word is ignored). */
-export const OFF = ['tools', 'portal', 'keysyield', 'tips'];
+export const OFF = ['tools', 'portal', 'keysyield', 'tips', 'jump'];
 
 /** The switches in a page address's search part ('?hands&stats', ...). off: a Set of OFF's words. */
 export function devFlags(search = '') {

@@ -94,6 +94,9 @@ export class HandView {
 			this.depthMesh.visible = this.colourMesh.visible = this.tip.visible = this.thumbTip.visible = !want;
 		}
 		if (tracked) this.model ? this.model.userData.pose(c.hand.joints) : this.rebuild();
+		// Where it was last posed (rig space): the rulebook's watch checks a hand is never posed in the face shell (I20, S12).
+		this.posed = tracked;
+		if (tracked) (this.posedWrist ??= new THREE.Vector3()).copy(c.hand.joints.wrist.position);
 		this.alpha = tracked ? 1 : Math.min(1, Math.max(0, this.alpha - Math.max(0, dt) / HAND.fade)); // (a fade only ever goes down: S11)
 		this.group.visible = this.alpha > 0;
 		if (!this.group.visible) return;

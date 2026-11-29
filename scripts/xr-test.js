@@ -508,7 +508,7 @@ const welcome = () => page.evaluate(() => {
 let wl = await welcome();
 check('welcome notes sit under the two cards on the empty page', wl.shown && wl.notes === 2 && wl.layout === 'below' && wl.under && wl.clear && wl.inside && wl.formats, JSON.stringify(wl));
 await shot('welcome');
-await page.goto(`http://localhost:${PORT}/?test&model=${encodeURIComponent(fixture)}${process.env.XR_QUERY ? `&${process.env.XR_QUERY}` : ''}`); // (XR_QUERY=hands: the bare-hand readout in the shots)
+await page.goto(`http://localhost:${PORT}/?test&off=jump&model=${encodeURIComponent(fixture)}${process.env.XR_QUERY ? `&${process.env.XR_QUERY}` : ''}`); // (XR_QUERY=hands: the bare-hand readout in the shots; off=jump: this test places hands in one frame, as no person can, so S12's wrong-place rule is on only in its own checks, s12check)
 check('model loads', await page.evaluate(() => window.__casawalk.ready));
 {
 	await frames(10);
@@ -1031,6 +1031,64 @@ check('B closes the board', (await state()).menu === null);
 		};
 	});
 	const gesture = (side, ...events) => page.evaluate(({ side, events }) => { window.__gq[side].events.push(...events); }, { side, events });
+	/**
+	 * S12 (build 326's B1 and B2; the Tester's repro): the right palm takes the camera (a fist over it), moves 40 cm away, and
+	 * the left hand is reported in the wrong place for 30 frames, first at the right hand's place, then 12 cm before the eyes:
+	 * the tools never jump (at most their hand's 5 cm in a frame, else they glide), the left hand goes Arriving (unposed) at
+	 * the jump, and it is never posed in the face shell. The hands, the tool and the wrappers as they were after.
+	 */
+	const s12check = async (where) => {
+		const rest = await page.evaluate(() => { const d = window.__device, v = (p) => [p.x, p.y, p.z], q = (p) => [p.x, p.y, p.z, p.w]; return [v(d.hands.left.position), q(d.hands.left.quaternion), v(d.hands.right.position), q(d.hands.right.quaternion)]; });
+		await page.evaluate(() => {
+			const x = window.__casawalk.xr, inp = x.input, f = x.fan, ownIn = inp.update, ownFan = f.update, V = x.rig.position.constructor;
+			const s = window.__s12 = { maxStep: 0, over: 0, posedFace: 0, unposed: 0, during: 0 };
+			window.__phantom = null;
+			inp.jumpOn = true; // (S12's wrong-place rule on for this check: the run has it off, ?off=jump)
+			inp.update = function (...a) { // (a mis-tracked left hand: the device reports it at p.to for p.n updates)
+				const p = window.__phantom, h = window.__device.hands.left;
+				if (p) { p.saved ??= [h.position.x, h.position.y, h.position.z]; if (p.n > 0) { h.position.set(...p.to); p.n--; s.during++; } else { h.position.set(...p.saved); window.__phantom = null; } }
+				return ownIn.apply(this, a);
+			};
+			let last = null;
+			f.update = function (dt) {
+				const r = ownFan.call(this, dt), shown = this.group.visible && this.alpha > 0.01;
+				x.rig.updateWorldMatrix(true, false);
+				const at = shown ? x.rig.worldToLocal(this.group.getWorldPosition(new V())) : null;
+				if (at && last) { const d = at.distanceTo(last); s.maxStep = Math.max(s.maxStep, d); s.over = Math.max(s.over, d - Math.max(0.05, 2 * dt)); } // (I21's allowance: 5 cm, or the glide's 2 m/s over a long frame: the emulator's frames are long)
+				last = at;
+				const c = x.input.controllers.find((c) => c.handedness === 'left'), v = x.handViews[c.index];
+				if (window.__phantom && !v?.posed) s.unposed++;
+				if (v?.posed && v.posedWrist && x.rig.localToWorld(v.posedWrist.clone()).distanceTo(x.headWorld()) < 0.15) s.posedFace++;
+				return r;
+			};
+			// The rest pose of the repro: the left hand palm-up under the tools.
+			const d = window.__device; d.hands.left.position.set(-0.45, 1.2, -0.3); d.hands.left.quaternion.set(Math.sin(0.35), 0, 0, Math.cos(0.35));
+		});
+		await frames(30);
+		await page.evaluate(() => { // (the right palm onto the camera, as guard('grab'))
+			const x = window.__casawalk.xr, V = x.rig.position.constructor, d = window.__device;
+			const c = x.input.controllers.find((c) => c.handedness === 'right'), wrist = x.input.joint(c, 'wrist');
+			const tool = x.fan.slots.find((s) => s.name === 'camera').home.getWorldPosition(new V()), palm = x.modes.dollhouse.holdPoint(c, new V());
+			const to = tool.clone().sub(palm.sub(wrist));
+			x.rig.updateMatrixWorld(true);
+			const hp = d.hands.right.position, dev = x.rig.localToWorld(new V(hp.x, hp.y, hp.z)), at = x.rig.worldToLocal(to.clone().sub(wrist.clone().sub(dev)));
+			hp.set(at.x, at.y, at.z);
+		});
+		await frames(8);
+		await gesture('right', { type: 'pinch' }); await frames(2); await gesture('right', { type: 'fist' }); await frames(20);
+		const held = await page.evaluate(() => window.__casawalk.xr.tools.held?.tool.name ?? null);
+		await page.evaluate(() => { window.__device.hands.right.position.x += 0.4; }); await frames(20);
+		const phantomDone = () => page.waitForFunction(() => window.__phantom === null, null, { timeout: 15000, polling: 'raf' }).catch(() => {}); // (30 of the app's frames: a slow emulator needs more real time)
+		await page.evaluate(() => { const h = window.__device.hands.right.position; window.__phantom = { to: [h.x, h.y, h.z], n: 30 }; }); await phantomDone(); await frames(15);
+		await page.evaluate(() => { const x = window.__casawalk.xr, V = x.rig.position.constructor; x.rig.updateMatrixWorld(true); const at = x.rig.worldToLocal(x.headWorld().add(new V(0, -0.05, -0.12))); window.__phantom = { to: at.toArray(), n: 30 }; }); await phantomDone(); await frames(15);
+		await gesture('right', { type: 'pinchEnd' }, { type: 'fistEnd' }); await frames(4);
+		const r = await page.evaluate(() => { const x = window.__casawalk.xr; delete x.input.update; delete x.fan.update; const done = window.__phantom === null; window.__phantom = null; x.input.jumpOn = false; if (x.tools.held) x.tools.putBack(); return { ...window.__s12, done }; });
+		await page.evaluate((rest) => { const d = window.__device; d.hands.left.position.set(...rest[0]); d.hands.left.quaternion.set(...rest[1]); d.hands.right.position.set(...rest[2]); d.hands.right.quaternion.set(...rest[3]); }, rest);
+		await frames(10);
+		await page.waitForFunction(() => { const f = window.__casawalk.xr.fan; return !f.gliding && f.rested; }, null, { timeout: 8000, polling: 'raf' }).catch(() => {}); await frames(5); // (the tools glided back with the left hand: at rest again before the next check takes one)
+		check(`S12 (build 326's B1, B2) ${where}: the left hand reported at the right's place, then before the eyes, while a tool is held: the tools never jump (${(r.maxStep * 100).toFixed(1)} cm at most in a frame, within 5 cm or the glide's 2 m/s), the hand unposed at the jump, never posed in the face shell`,
+			!!held && r.done && r.during >= 8 && r.over <= 0.002 && r.unposed > 0 && r.posedFace === 0, JSON.stringify({ held, ...r }));
+	};
 	/** Puts the right hand where its aim (shoulder through wrist) points at a world point. */
 	const handAimAt = (target) => page.evaluate((t) => {
 		const x = window.__casawalk.xr, V = x.rig.position.constructor, d = window.__device;
@@ -1096,6 +1154,7 @@ check('B closes the board', (await state()).menu === null);
 	await gesture('right', { type: 'open' }); await frames(4);
 	const cancelled = await page.evaluate(() => { const d = window.__casawalk.xr.modes.dollhouse; return !d.handAim && d.handRays.every((l) => !l.visible); });
 	check('bare hands: turning the palm up cancels the aim', cancelled);
+	await s12check('at the scale model');
 	await gesture('right', { type: 'pinch' }); await frames(4); await handAimAt(roomPt); await frames(8);
 	await page.waitForFunction(() => (window.__casawalk.xr.modes.dollhouse.handAim?.age ?? 0) >= 0.35, null, { timeout: 8000, polling: 'raf' }).catch(() => {}); // (B6, as inside: the ray shown 0.3 s)
 	await gesture('right', { type: 'pinchEnd' }); await frames(4); await settled(); await frames(4);
@@ -1155,6 +1214,7 @@ check('B closes the board', (await state()).menu === null);
 	const flat = (a, b) => a && b ? +Math.hypot(a[0] - b[0], a[2] - b[2]).toFixed(2) : null;
 	const landed = { jumped: +jumped.toFixed(2), aimedAt: flat(floorAhead, head0), ringFromAim: flat(ring, floorAhead), endFromAim: flat(after.head, floorAhead), endFromRing: flat(after.head, ring) };
 	check('bare hands walking: opening the pinch on blue teleports, to where it aimed', !after.tele && jumped > 0.5 && landed.endFromRing !== null && landed.endFromRing < 0.05 && landed.endFromAim <= HOTSPOT_SNAP, JSON.stringify(landed));
+	await s12check('inside');
 	{ // Ladder rule 5's fist guard (the Designer, 28 Nov): the tools claim grips and closed hands, never a pinch; a pinch within
 		// 15 cm of a waiting tool aims once held 0.25 s in all, and a hand closing on a tool never shows the arc. (No jump here: each
 		// arc is cancelled by the palm turned to the eyes, so the steady replay's landings stay the baseline's; the original order
@@ -1352,6 +1412,7 @@ check('B closes the board', (await state()).menu === null);
 	{
 		await page.evaluate(() => { const d = window.__device; d.hands.left.position.set(-0.45, 1.2, -0.3); });
 		await page.waitForFunction(() => window.__casawalk.xr.fan.alpha === 1, null, { timeout: 10000, polling: 'raf' }).catch(() => {});
+		await page.waitForFunction(() => { const f = window.__casawalk.xr.fan; return !f.gliding && f.rested; }, null, { timeout: 8000, polling: 'raf' }).catch(() => {}); // (the left hand was placed in one frame: over a bare hand the tools glide there, S12; a take waits for them to rest)
 		const placeOf = (name) => page.evaluate((name) => { const f = window.__casawalk.xr.fan; return f.restWorld(f.slots.findIndex((s) => s.name === name)).toArray(); }, name);
 		await tipPath('hand', 'right', [await placeOf('camera')]);
 		await gesture('right', { type: 'fist' }); await frames(6);
@@ -2744,6 +2805,8 @@ fs.writeFileSync(path.join(out, `xr-fingerprint-${DEVICE}.json`), JSON.stringify
 		check('one gesture, one owner: no hand holding, aiming or grabbing two at once, all run long', !!broken && both.length === 0, both.slice(0, 3).join(' | '));
 	}
 	check('I19 (S11): never a hand model and a controller drawn for the same side, all run long', !broken?.some((l) => /\bI19\b/.test(l)), broken?.filter((l) => /\bI19\b/.test(l)).slice(0, 3).join(' | '));
+	check('I21 (S12, build 326\'s B1): the tools never jump (more than their hand\'s 5 cm or the glide in a frame) but at a place change, all run long', !broken?.some((l) => /\bI21\b/.test(l)), broken?.filter((l) => /\bI21\b/.test(l)).slice(0, 3).join(' | '));
+	check('I20 (S12, build 326\'s B2): never a bare hand posed inside the face shell (under 15 cm from the eyes), all run long', !broken?.some((l) => /\bI20\b/.test(l)), broken?.filter((l) => /\bI20\b/.test(l)).slice(0, 3).join(' | '));
 	// (A report, not a check, while it only watches (the invariants' breaches too): each finding is a place where today's app and the rulebook differ, for steps 6-7 to settle; all of them in xr-rules-<device>.json.)
 	console.log(`RULEBOOK (watching): ${broken?.length ?? 0} findings${broken?.length ? `: ${[...new Set(broken.map((l) => l.replace(/^[0-9.]+ s  /, '').replace(/[0-9.]+ (s|cm)/g, 'n $1')))].join(' | ')}` : ''}`);
 }

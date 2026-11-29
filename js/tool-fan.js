@@ -188,7 +188,13 @@ export class ToolFan {
 			outward.copy(xr.viewAxes().right).multiplyScalar(xr.toolFan === 'right' ? 1 : -1);
 			anchor.copy(wrist).addScaledVector(outward, OUT);
 			anchor.y += ABOVE;
+			const pre = (this._pre ??= new THREE.Vector3()).copy(anchor);
 			this.clearOfKeys(anchor, outward);
+			// (Clear of the main hand's keys: that shift changes at once when they hide or show again, as the card closes; over a
+			// bare hand a change past TOOLS.JUMP glides as a jump does, S12 and I21.)
+			const shift = (this._shift ??= new THREE.Vector3()).subVectors(anchor, pre);
+			this.shiftJumped = !!this._shiftLast && shift.distanceTo(this._shiftLast) > TOOLS.JUMP;
+			(this._shiftLast ??= new THREE.Vector3()).copy(shift);
 			this.aim(fan, take, anchor, wrist, head, dt);
 			if (this.flight) this.fly(this.flight);
 		} else this.lost = (this.lost ?? 0) + dt;
@@ -399,6 +405,16 @@ export class ToolFan {
 		if (!this.lock) this.mode = home ? 'home' : 'edge';
 		this.mode ??= 'home';
 		this.pos ??= anchor.clone(); this.vel ??= new THREE.Vector3();
+		// The rig moved since last frame (a teleport, a snap turn, the lift): the place they are at, and their glide, move with it at
+		// once, so waiting at the edge they never fly across the room after a teleport (I21; the emulator run, build 326's fix round).
+		xr.rig.updateWorldMatrix(true, false);
+		const rigNow = xr.rig.matrixWorld;
+		if (this.pos && this._rigWas && !this._rigWas.equals(rigNow)) {
+			const d = (this._rigD ??= new THREE.Matrix4()).copy(this._rigWas).invert().premultiply(rigNow);
+			this.pos.applyMatrix4(d);
+			const sp = this.vel.length(); if (sp > 0) this.vel.transformDirection(d).multiplyScalar(sp); // (the glide's speed turned with the rig)
+		}
+		(this._rigWas ??= new THREE.Matrix4()).copy(rigNow);
 		const target = this._tt ??= new THREE.Vector3();
 		if (this.mode === 'home') target.copy(anchor);
 		else if (this.lock) target.copy(this.pos); // (waiting, with a hand reaching for them: they stay put)
@@ -406,6 +422,13 @@ export class ToolFan {
 		keepFromEyes(target, head); // (never at the face: pushed out, never hidden)
 		if (this.mode !== this.was) this.gliding = true;
 		this.was = this.mode;
+		// S12 (build 326's B1): at home, a bare fan hand's wrist jumping in one frame (a hand reported in the wrong place, or found
+		// again elsewhere) glides there: all three tools never snap 30-50 cm with one bad pose. Measured in the rig, so a teleport,
+		// a turn or the lift (which move the rig, not the hand) still carry them at once. (Bare hands only: the Quest reports a
+		// controller where it is, and a controller held still and moved by hand never jumps.)
+		const here = xr.rig.worldToLocal((this._al ??= new THREE.Vector3()).copy(wrist));
+		if (this.mode === 'home' && fan.isHand && ((this._alast && here.distanceTo(this._alast) > TOOLS.JUMP) || this.shiftJumped)) this.gliding = true;
+		(this._alast ??= new THREE.Vector3()).copy(here);
 		if (this.gliding || this.mode === 'edge') {
 			dampTowards(this.pos, this.vel, target, dt);
 			if (this.mode === 'home' && this.pos.distanceTo(target) < 0.01) this.gliding = false;
@@ -614,6 +637,7 @@ export class ToolFan {
 		this.target = this.mem = null;
 		this.fanBusy = false;
 		this.pos = this.vel = null; this.mode = this.was = null; this.gliding = false; this.rested = false; this.reach = this.lock = false; this.lost = 0;
+		this._alast = this._shiftLast = null; this._rigWas = null;
 	}
 }
 

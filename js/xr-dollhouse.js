@@ -293,8 +293,9 @@ export class Dollhouse {
 			}
 		});
 
-		// A controller that drops out mid-grab (battery, tracking) lets go; the model stays where it is.
-		if (this.grab && (!this.grab.c.source || (this.grab.kind === 'controller' && !this.grab.c.state.grip))) this.release();
+		// A controller that drops out mid-grab (battery, tracking) lets go; the model stays where it is. So does a bare hand no
+		// longer fresh (frozen, or reported in the wrong place: S12), never carrying the model with a jumped pose (§12.1, 7(g)).
+		if (this.grab && (!this.grab.c.source || (this.grab.kind === 'controller' && !this.grab.c.state.grip) || (this.grab.kind === 'hand' && !this.grab.c.touch?.tracked))) this.release();
 		if (this.grab) this.updateGrab(dt);
 		this.updateFloating(dt);
 

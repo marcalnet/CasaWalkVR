@@ -74,8 +74,9 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { TOUCH } from './touch.js';
 import { KEY } from './theme.js';
 import { HandGestures, JOINTS } from './gestures.js';
+import { isOff } from './dev.js';
 import { loadControllerModel, LOOK } from './controller-model.js';
-import { staleStep, freshStale, lostStep, freshLost, restStep, restStirred, proofStep, isFresh } from './interaction.js'; // (freshness: the rulebook's, §17 step 6)
+import { staleStep, freshStale, jumpStep, freshJump, lostStep, freshLost, restStep, restStirred, proofStep, isFresh } from './interaction.js'; // (freshness: the rulebook's, §17 step 6)
 
 const DEADZONE = 0.2;
 const RAY_LENGTH = 5;
@@ -142,6 +143,7 @@ export class XRInput {
 				c.state = emptyState();
 				c.touch = emptyTouch();
 				c.stale = freshStale(); // (a hand just connected counts once seen moving)
+				c.jump = freshJump(); // (S12: a hand in the wrong place)
 				c.lost = false; c.lostRec = freshLost(); c.mask = {};
 				c.proof = null; c.proved = false; // (a controller connected proves itself anew, whatever it was in an earlier session: the runtime may hand back the same source; §13, Enter VR)
 				c.gesture = c.isHand ? new HandGestures(c.handedness) : null;
@@ -215,9 +217,13 @@ export class XRInput {
 			t.tracked = !!(c.hand.visible && tip?.visible && thumb?.visible && wrist?.visible);
 			if (t.tracked) {
 				// (Rig space is the headset's own: a hand the headset froze holds still here, or with the head.)
-				const atHead = this._headInv ? _w.copy(wrist.position).applyMatrix4(this._headInv) : null;
-				t.tracked = staleStep(c.stale ??= freshStale(), wrist.position, atHead, performance.now() / 1000);
-			}
+				const atHead = this._headInv ? _w.copy(wrist.position).applyMatrix4(this._headInv) : null, now = performance.now() / 1000;
+				const live = staleStep(c.stale ??= freshStale(), wrist.position, atHead, now);
+				// S12 (build 326's B1, B2): a wrist that jumped further than a hand can, or inside the face shell, is Arriving again
+				// till consistent (js/interaction.js jumpStep). Checked every frame it is reported, frozen or not.
+				const steady = isOff('jump') && !this.jumpOn ? true : jumpStep(c.jump ??= freshJump(), wrist.position, atHead ? atHead.length() : null, now); // (?off=jump: the emulator test's own placing; its S12 checks set jumpOn)
+				t.tracked = live && steady;
+			} else if (c.jump) c.jump.at = null; // (not seen: reappearing elsewhere is no jump; nothing allocated per frame)
 			if (t.tracked) {
 				// The wrist anchor follows the wrist joint (its +Y is out of the back of the hand).
 				c.wrist.position.copy(wrist.position);

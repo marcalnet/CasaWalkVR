@@ -14,7 +14,7 @@
 // who owns its point (§16.1). Never in photos.
 
 import * as THREE from 'three';
-import { stepHand, bandOf, shellOf, breaches, pointsAtInterface, isFresh } from './interaction.js';
+import { stepHand, bandOf, shellOf, breaches, pointsAtInterface, isFresh, INV } from './interaction.js';
 import { aimOwner } from './hand-owner.js';
 import { BUTTONS } from './xr-input.js';
 import { areaOf, yawTo, bodyAreaOf, sideOf, TOOLS } from './zones.js';
@@ -38,7 +38,7 @@ export class InteractionCheck {
 		this.t = 0;
 		this.count = 0;
 		this.was = new Set(); // (the invariants broken last frame: a breach is noted once, when it begins)
-		this._p = new THREE.Vector3(); this._q = new THREE.Vector3();
+		this._p = new THREE.Vector3(); this._q = new THREE.Vector3(); this._pw = new THREE.Vector3();
 		this.card = null; // (the open card's place last frame, and the stage's)
 		this.labels = labels ? xr.input.controllers.map(() => { const l = new Label({ height: CHECK.LABEL_H }); l.mesh.name = 'rules-label'; xr.scene.add(l.mesh); return l; }) : [];
 		if (this.labels.length) xr.hideFromPhotos(...this.labels.map((l) => l.mesh));
@@ -75,6 +75,13 @@ export class InteractionCheck {
 		if (atKey) doing.push('pointing');
 		if (!atKey && (doll?.markers[c.index]?.visible || doll?.hover?.c === c)) doing.push('pointing'); // (the laser or aim ray on a room of the model)
 		return { present, fresh, doing, holdsTool: held?.c === c, main: c.handedness === xr.mainHand };
+	}
+
+	/** How far from the eyes (m) bare hand i's model was posed this frame (its wrist), or null if not posed this frame (I20). */
+	posedAt(i, head) {
+		const v = this.xr.handViews?.[i];
+		if (!v?.posed || !v.posedWrist || !v.group.visible || !v.group.parent) return null;
+		return v.group.parent.localToWorld(this._pw.copy(v.posedWrist)).distanceTo(head);
 	}
 
 	/** Whether anything of hand c's is drawn: a bare hand's model, a laser, an aim ray. */
@@ -124,7 +131,7 @@ export class InteractionCheck {
 			for (const k of BUTTONS) { const down = !!gp?.buttons[PAD[k]]?.pressed; through[k] = down && (through[k] || away || back); }
 			const h = { state: r.state, side, area: xr.areas?.hands?.[i] ?? null, band: null, shell: null, owner: null, through,
 				drawnFor: away && this.drawn(c) ? (prev?.drawnFor ?? 0) + dt : 0, atOnce: r.atOnce, selectBreak: r.selectBreak, began: r.began,
-				unblocked: away ? [] : BUTTONS.filter((k) => through[k] && c.state[k]), source: c.source };
+				unblocked: away ? [] : BUTTONS.filter((k) => through[k] && c.state[k]), source: c.source, posedAt: this.posedAt(i, head) };
 			if (!away) {
 				const p = c.isHand ? xr.input.joint(c, 'wrist', this._p) : c.grip.getWorldPosition(this._p);
 				if (p) {
@@ -141,6 +148,26 @@ export class InteractionCheck {
 		this.hands = hands;
 		this.checkInvariants(this.snapshot(phase, head));
 		this.drawLabels(head);
+	}
+
+	/**
+	 * I21 (S12, build 326's B1): how far the drawn tools moved in the rig this frame, and how far they may: at most
+	 * TOOLS.JUMP (their hand's own move; more glides), or the glide's INV.FAN_SPEED over a long frame. Null where a jump is
+	 * allowed: not shown last frame, a move between places, the pause, Meta's menu, the main-hand switch's flight, or the
+	 * rig moved or turned this frame (a teleport, a snap turn, the lift: the hand did not move).
+	 */
+	fanStep(phase) {
+		const xr = this.xr, fan = xr.fan, last = this._fan;
+		const bare = !!fan?.hands?.().fan?.isHand; // (S12 is a bare hand's: a controller is reported where it is, and the tests move one at once)
+		const shown = bare && !!fan?.group.visible && fan.alpha > 0.01 && (phase === 'normal' || phase === 'card') && !fan.flight;
+		if (!shown) { this._fan = null; return null; }
+		xr.rig.updateWorldMatrix(true, false);
+		const at = xr.rig.worldToLocal(fan.group.getWorldPosition(new THREE.Vector3())), rig = xr.rig.matrixWorld.clone();
+		const moved = !last || !last.rig.equals(rig);
+		this._fan = { at, rig, moved };
+		if (moved || last.moved) return null; // (the rig moved this frame or the last: the fan placed itself before the move, and catches up the frame after)
+		if (fan.gliding || fan.mode !== 'home') return null; // (a glide is the spring's own smooth motion, however fast it catches up on a long frame: I21 is about a snap, the tools following their hand rigidly)
+		return { step: at.distanceTo(last.at), allowed: Math.max(TOOLS.JUMP, INV.FAN_SPEED * (this.dt ?? 0)) + INV.FAN_SLACK, how: `${fan.mode}${fan.gliding ? ', gliding' : ''}${fan.lock ? ', lock' : ''}${fan.shiftJumped ? ', shift' : ''}` }; // (how: for the finding's words)
 	}
 
 	/**
@@ -188,7 +215,7 @@ export class InteractionCheck {
 	/** One frame's snapshot for the invariants (js/interaction.js INVARIANTS). */
 	snapshot(phase, head) {
 		const xr = this.xr, fan = xr.fan;
-		const snap = { phase, veiled: !!xr.veil?.opaque(), hands: this.hands, placed: this.placed(head), covered: null, keyCover: this.keyCover(head), doubled: this.doubled(),
+		const snap = { phase, veiled: !!xr.veil?.opaque(), hands: this.hands, placed: this.placed(head), covered: null, keyCover: this.keyCover(head), doubled: this.doubled(), fanStep: this.fanStep(phase),
 			pressed: xr.mode === 'dollhouse' && xr.modes.dollhouse.doorPress ? ['doors'] : [], // (I11's press exception: the door and level keys, one group, while a key of theirs is pressed)
 			tools: (fan?.slots ?? []).map((s) => ({ name: s.name, slot: !s.held, hand: xr.tools.held?.tool === s.tool })),
 			fan: fan?.group.visible && fan.alpha > 0.5 ? { shown: true, resting: !!fan.rested && !fan.flight && !(fan.lost > 0 && fan.lost < TOOLS.LOST_HOLD + TOOLS.LOST_FADE + CHECK.LOST_SLACK), carried: !!fan.lock, area: this.areaAt(fan.group.getWorldPosition(this._q), head), mainSide: xr.mainHand } : null,

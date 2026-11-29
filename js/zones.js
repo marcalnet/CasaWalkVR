@@ -31,7 +31,7 @@
 // else they wait at the left edge of the centre, 3° inside the left area, at
 // the left hand's height and distance clamped to 10-35° below eye level and
 // 0.40-0.60 m from the eyes; they glide between on a critically damped spring
-// of 0.25 s. Never within 0.30 m of the eyes: pushed out along the line from
+// of 0.25 s, and glide too when their hand's place jumps (S12: never a snap). Never within 0.30 m of the eyes: pushed out along the line from
 // the eyes, never hidden.
 // Pure: angles in radians (positive turns left, as the rig's yaw), points in
 // the world. Runs in Node tests.
@@ -72,6 +72,7 @@ export const TOOLS = {
 	EYES: 0.3, // never nearer the eyes than this (the clip distance): pushed out
 	REACH: 0.25, REACH_CLEAR: 0.35, // the other hand's tip this close to a tool: within reach, until this far
 	LOST_HOLD: 1, LOST_FADE: 0.2, // tracking lost: they stay 1 s, then fade
+	JUMP: 0.05, // (m) at home, their anchor moving further than this in one frame (in the rig: a teleport moves the rig, not this) glides there, never snaps (build 326's B1, S12)
 };
 
 /** The shortest signed angle from a to b. */
