@@ -206,3 +206,15 @@ test('build 345\'s D4, the scan: every tick (a sound or a vibration) in the app 
 	walk(dir);
 	assert.deepEqual(bad, [], 'each tick: a notice, or marked "(an answer" or "(a state"');
 });
+
+test('build 345\'s E1: the meter\'s beam is never drawn within 15 cm of the eyes: starting by the face it begins where it leaves that sphere; crossing it further on, it ends where it enters (and its dot is not drawn)', async () => {
+	const { beamOutside, EYE_CLEAR } = await import('../js/laser-meter.js');
+	assert.equal(EYE_CLEAR, 0.15);
+	const V = THREE.Vector3, head = new V(0, 1.6, 0), r = EYE_CLEAR;
+	assert.deepEqual(beamOutside(new V(0.4, 1.2, -0.4), new V(0, 0, -1), 5, head, r), { from: 0, to: 5 }, 'pointing away from the face: all of it');
+	const a = beamOutside(new V(-0.1, 1.6, -0.05), new V(1, 0, 0), 3, head, r);
+	assert.ok(a && a.from > 0.2 && a.to === 3, `the meter by the face, pointing across it: from where it leaves the sphere (${a?.from.toFixed(3)} m)`);
+	const b = beamOutside(new V(0, 1.6, -0.5), new V(0, 0, 1), 3, head, r);
+	assert.ok(b && b.from === 0 && Math.abs(b.to - (0.5 - r)) < 1e-9, `pointed back at the face: it stops ${r * 100} cm short of it (${b?.to.toFixed(3)} m)`);
+	assert.equal(beamOutside(new V(0, 1.6, -0.05), new V(0, 0, 1), 0.1, head, r), null, 'all of it inside: none');
+});

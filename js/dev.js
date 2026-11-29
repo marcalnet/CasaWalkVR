@@ -36,6 +36,9 @@
 //             portal    the wall portal
 //             keysyield the main hand's keys never make room
 //             tips      the pause's tips (moves are plain fades)
+//             beam      the meter's beam and dot (it still measures) (build 345's E1: which part of
+//             screen    the meter's screen redrawn: it stays as first drawn   the meter in use makes
+//             fade      a held tool's controller faded: at full opacity     the left eye's patch?)
 //   ?tools=<s> the tools appear this many seconds after a move's place is lit (0-3; js/zones.js TOOLS_ARRIVE, build 326's D11)
 //             jump      S12's wrong-place rule for bare hands (the emulator test places a hand in one
 //                       frame, as no person can; its own S12 checks switch it back on: input.jumpOn)
@@ -45,7 +48,7 @@
 export const REPORT_HOLD = 1;
 
 /** What ?off= can switch off (an unknown word is ignored). */
-export const OFF = ['tools', 'portal', 'keysyield', 'tips', 'jump'];
+export const OFF = ['tools', 'portal', 'keysyield', 'tips', 'jump', 'beam', 'screen', 'fade'];
 
 /** The switches in a page address's search part ('?hands&stats', ...). off: a Set of OFF's words. */
 export function devFlags(search = '') {

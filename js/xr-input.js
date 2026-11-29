@@ -461,7 +461,7 @@ export class XRInput {
 			}
 			c.nubEnd.visible = !c.resting; // (put down: the bare hand is drawn instead)
 			const held = holder === c;
-			m.setLook(c.resting ? 0 : held ? LOOK.FADED : 1, held ? buttons : []);
+			m.setLook(c.resting ? 0 : held && !isOff('fade') ? LOOK.FADED : 1, held ? buttons : []); // (?off=fade: never faded, build 345's E1 isolation)
 			m.update(dt);
 		}
 	}

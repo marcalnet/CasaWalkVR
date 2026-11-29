@@ -4167,3 +4167,9 @@ test('build 345\'s D5: Skip\'s bar fills with the tip\'s time (from the tip full
 	assert.ok(Math.abs(Math.min(lo.y, hi.y) - (-h / 2 + 0.008)) < 0.001 && Math.abs(Math.abs(hi.x - lo.x) - 0.17) < 0.002 && Math.abs(Math.abs(hi.y - lo.y) - 0.006) < 0.001 && Math.max(Math.abs(lo.x), Math.abs(hi.x)) < w / 2 - 0.01, 'its size and place in the key');
 	assert.ok(k.spec.wordUp === 0.005, 'the word 5 mm up');
 });
+
+test('build 345\'s E1, the isolation switches: ?off=beam (no beam or dot), ?off=screen (the meter\'s screen as first drawn), ?off=fade (a held tool\'s controller at full opacity)', () => {
+	const f = devFlags('?off=beam,screen&off=fade');
+	assert.ok(f.off.has('beam') && f.off.has('screen') && f.off.has('fade'), [...f.off].join());
+	assert.ok(!devFlags('?off=nonsense').off.size, 'an unknown word is ignored');
+});

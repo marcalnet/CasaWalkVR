@@ -36,8 +36,29 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { COLOURS, FONT } from './theme.js';
 import { RAMP, CAP, pxFor } from './type-ramp.js';
 import { storeyOf } from './optimise.js';
+import { isOff } from './dev.js';
 
 const REACH = 20; // metres: the laser's reach (in the world)
+/**
+ * Build 345's E1: the beam and its dot are never drawn within EYE_CLEAR (m) of the eyes (a sphere about the head's middle: the
+ * eyes are 3.2 cm either side). Waved near the face, a beam passing a few centimetres before one eye was cut by the near plane in
+ * that eye only, an irregular patch over half its view. Starting near the face, the beam begins where it leaves that sphere;
+ * crossing it further on, it ends where it enters it, and its dot isn't drawn. The measuring itself is unchanged.
+ */
+export const EYE_CLEAR = 0.15;
+
+/**
+ * Where the drawn beam runs along a ray from o (unit direction d) of length len, kept outside a sphere of radius r about c:
+ * { from, to } (distances along the ray), or null if none of it is outside. Pure.
+ */
+export function beamOutside(o, d, len, c, r) {
+	const ox = c.x - o.x, oy = c.y - o.y, oz = c.z - o.z, tca = ox * d.x + oy * d.y + oz * d.z, d2 = ox * ox + oy * oy + oz * oz - tca * tca;
+	if (d2 >= r * r) return { from: 0, to: len }; // (the line never comes within r)
+	const thc = Math.sqrt(r * r - d2), t0 = tca - thc, t1 = tca + thc;
+	if (t1 <= 0 || t0 >= len) return { from: 0, to: len }; // (the sphere behind the start, or past the end)
+	if (t0 <= 0) return t1 >= len ? null : { from: t1, to: len }; // (it starts inside: from where it leaves)
+	return { from: 0, to: t0 }; // (it crosses further on: up to where it enters)
+}
 export const LINE_R = 0.004; // metres, to the eye: a measured line's radius (build 247's B5: twice as wide, 2 mm before; its end dots and the first point's mark with it)
 // The screen (build 247's C1, the Designer; C4's 3.2 x 6 cm overhung the rounded back like a card lying on it): lit,
 // 3.1 x 1.9 cm in the meter's bezel, 320 x 196 px (about 10 px a mm), read from about 0.45 m. The value bold, as large as
@@ -297,11 +318,15 @@ export class LaserMeter {
 		hist.push({ t: this.clock, hit: this.hit?.clone() ?? null, storey: this.hitStorey, normal: this.hitNormal?.clone() ?? null });
 		while (hist.length > 1 && this.clock - hist[0].t > 0.15) hist.shift();
 		const dist = hit ? hit.distance / Math.max(1e-6, xr.anchor.scale.x) : null; // (real metres, in the scale model too)
-		this.beam.visible = true;
-		this.beam.position.copy(o);
-		this.beam.quaternion.setFromUnitVectors(Z, d);
-		this.beam.scale.set(1, 1, hit ? hit.distance : REACH);
-		this.dot.visible = !!hit;
+		// Never within EYE_CLEAR of the eyes (E1): the drawn beam kept outside that sphere, its dot only if the beam reaches it.
+		const len = hit ? hit.distance : REACH, run = beamOutside(o, d, len, xr.headWorld(this._eye ??= new THREE.Vector3()), EYE_CLEAR);
+		this.beam.visible = !!run && run.to - run.from > 1e-3 && !isOff('beam'); // (?off=beam: neither drawn, build 345's E1 isolation)
+		if (run) {
+			this.beam.position.copy(o).addScaledVector(d, run.from);
+			this.beam.quaternion.setFromUnitVectors(Z, d);
+			this.beam.scale.set(1, 1, Math.max(1e-3, run.to - run.from));
+		}
+		this.dot.visible = !!hit && !!run && run.to >= len - 1e-6 && !isOff('beam');
 		if (hit) this.dot.position.copy(hit.point);
 		let toPending = null;
 		if (this.m.pending && hit) { // (the length from the first point to the dot as it would be measured, snapping included: D2)
@@ -492,7 +517,7 @@ function makeScreen() {
 		set({ value, unit }) {
 			this.lit = !!value; // (off in the dock: dark, nothing drawn)
 			const key = value + '|' + unit;
-			if (!canvas || key === last) return;
+			if (!canvas || key === last || (last && isOff('screen'))) return; // (?off=screen: drawn once, never again: build 345's E1 isolation)
 			last = key;
 			const ctx = canvas.getContext('2d');
 			ctx.fillStyle = '#20262c'; ctx.fillRect(0, 0, W, H);
