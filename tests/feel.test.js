@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { ease, arcPoint, Tweens, FEEDBACK_MAX } from '../js/tween.js';
 import { PATTERNS, BUZZ, Haptics } from '../js/haptics.js';
-import { RECIPES, LEVELS, envelopeAt, recipeLength, Sound } from '../js/sound.js';
+import { RECIPES, LEVELS, envelopeAt, recipeLength, Sound, NOTICE_GAP } from '../js/sound.js';
 
 test('easing curves start at 0 and end exactly at 1', () => {
 	for (const [name, f] of Object.entries(ease)) {
@@ -166,4 +166,13 @@ test('Sound can be made without a browser and does nothing until unlocked', () =
 	assert.equal(s.level, 'effects');
 	s.setLevel('loud');
 	assert.equal(s.level, 'all', 'an unknown level is the default');
+});
+
+test('the user\'s D4 (build 345): one meaning\'s feedback at most once every NOTICE_GAP (1.5 s), whatever sound it uses; other meanings unaffected', () => {
+	const s = new Sound();
+	assert.ok(NOTICE_GAP >= 1 && NOTICE_GAP <= 2, 'the user said 1-2 s');
+	let n = 0;
+	for (let i = 0; i < 4 * 72; i++) { if (s.once('arc-place', 'tick')) n++; s.update(1 / 72); } // (asked every frame for 4 s)
+	assert.equal(n, 3, 'at 0, 1.5 and 3.0 s');
+	assert.ok(s.once('something else', 'tick'), 'another meaning sounds at once');
 });

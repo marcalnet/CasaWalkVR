@@ -165,6 +165,7 @@ export class Walk {
 		this.arc.hide();
 		this.discs.visible = false;
 		this.spotLabel.set('');
+		this.lastSnap = this.lastTicked = null; // (the next aim snaps afresh)
 	}
 
 	/** The model's hotspots (model space), worked out once per model. */
@@ -200,7 +201,7 @@ export class Walk {
 		};
 		const snap = (p) => {
 			const m = xr.centerer.worldToLocal(p.clone());
-			snappedTo = snapTo(spots, m, head, (s) => clear(p, s));
+			snappedTo = snapTo(spots, m, head, (s) => clear(p, s), this.lastSnap ?? null); // (it keeps its hotspot till you point well away: E4)
 			return snappedTo ? xr.centerer.localToWorld(new THREE.Vector3(snappedTo.x, snappedTo.y, snappedTo.z)) : null;
 		};
 		// The arc stays low enough to pass through doorways (ARC_CEILING above your feet).
@@ -225,7 +226,7 @@ export class Walk {
 			this.spotLabel.mesh.position.copy(r.point).y += 1.2;
 			this.spotLabel.mesh.lookAt(xr.headWorld());
 		}
-		if (snappedTo && (!this.lastSnap || this.lastSnap !== snappedTo)) xr.sound.play('tick');
+		if (snappedTo && snappedTo !== this.lastTicked) { this.lastTicked = snappedTo; xr.sound.once('arc-place', 'tick'); } // (a new room's spot: a notice, at most once every NOTICE_GAP s (js/sound.js), the user's D4; build 345's E4)
 		this.lastSnap = snappedTo;
 		return r;
 	}

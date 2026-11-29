@@ -10,6 +10,7 @@ import { roomLanding, roomAt } from './rooms.js';
 export const HOTSPOT = {
 	DOOR_GAP: 0.4, // a doorway's hotspots: this far from the door, on each side
 	SNAP: 0.5, // the ring snaps to a hotspot within this distance of where you point
+	KEEP: 0.65, LEAD: 0.15, // ... and keeps it until you point this far from it, or another is this much nearer (hysteresis: a tremor at the edge never flips it on and off; build 345's E4, the Designer's numbers)
 	REACH: 4, // ... if the hotspot is within this distance of you
 	SHOW: 6, // hotspots within this distance show as faint discs while aiming
 	LEVEL: 0.3, // a hotspot is on your floor if within this height of where you point
@@ -43,9 +44,15 @@ export function hotspots(plan, isClear = () => true) {
  * The hotspot the ring snaps to, or null: the nearest one within SNAP of the
  * pointed floor point p ({ x, y, z }), on its floor, and within REACH of you
  * (from { x, z }); ok(spot), if given, can refuse one (a wall in between).
+ * kept: the hotspot snapped to last frame, kept while p is within KEEP of it (and
+ * still allowed), unless another is LEAD nearer to p than it.
  */
-export function snapTo(spots, p, from, ok = null) {
+export function snapTo(spots, p, from, ok = null, kept = null) {
 	let best = null, bestD = HOTSPOT.SNAP;
+	if (kept && spots.includes(kept) && Math.abs(kept.y - p.y) <= HOTSPOT.LEVEL && Math.hypot(kept.x - from.x, kept.z - from.z) <= HOTSPOT.REACH) {
+		const d = Math.hypot(kept.x - p.x, kept.z - p.z);
+		if (d < HOTSPOT.KEEP && (!ok || ok(kept))) { best = kept; bestD = Math.min(d - HOTSPOT.LEAD, HOTSPOT.SNAP); }
+	}
 	for (const s of spots) {
 		if (Math.abs(s.y - p.y) > HOTSPOT.LEVEL) continue;
 		if (Math.hypot(s.x - from.x, s.z - from.z) > HOTSPOT.REACH) continue;

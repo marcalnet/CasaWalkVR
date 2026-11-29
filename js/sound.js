@@ -18,6 +18,8 @@
 
 export const LEVELS = ['off', 'effects', 'all'];
 const IDLE = 3; // seconds without a sound before the audio context pauses
+/** The user's D4 (build 345): a notice (the arc snapping to a place, say) at most once per meaning in this many seconds (they said 1-2 s). */
+export const NOTICE_GAP = 1.5;
 
 export const RECIPES = {
 	// A light tick: touching a tool, a menu-like click.
@@ -187,6 +189,8 @@ export class Sound {
 		this.master = this.effects = this.ambience = null;
 		this.ambient = false; // the ambience is playing (milestone H): never pause
 		this.quiet = 0; // seconds since the last effect
+		this.clock = 0; // seconds of frames (the repeat rule's clock: once())
+		this.lastBy = {}; // when each meaning last sounded (once())
 		this.paused = false; // suspended (or being suspended) by us
 	}
 
@@ -209,6 +213,7 @@ export class Sound {
 
 	/** Once a frame: pauses the audio context after IDLE quiet seconds. */
 	update(dt) {
+		this.clock += dt;
 		if (!this.ctx || this.paused || this.ambient) return;
 		this.quiet += dt;
 		if (this.quiet > IDLE) this.suspend();
@@ -241,6 +246,17 @@ export class Sound {
 
 	/** Plays a named effect now (silently does nothing before unlock, or with sound off). */
 	/** Plays effect `name` at gain; pan (-1 left .. +1 right) places it between the ears (the Settings card's side, build 247's B9). */
+	/**
+	 * The user's D4 (build 345): repeated feedback at most once every `every` seconds per meaning (the arc's room tick, say),
+	 * whatever sound it uses. Plays `name` and returns true if this meaning has not sounded within `every`; else nothing.
+	 */
+	once(meaning, name, gain = 1, pan = 0, every = NOTICE_GAP) {
+		if (this.clock - (this.lastBy[meaning] ?? -Infinity) < every) return false;
+		this.lastBy[meaning] = this.clock;
+		this.play(name, gain, pan);
+		return true;
+	}
+
 	play(name, gain = 1, pan = 0) {
 		const recipe = RECIPES[name];
 		if (!recipe || !this.ctx || this.level === 'off' || this.ctx.state === 'closed') return;

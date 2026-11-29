@@ -35,3 +35,21 @@ test('the ring snaps to a hotspot near where you point, on your floor, within re
 	assert.equal(snapTo(s, { x: door.x, y: 0, z: door.z }, { x: door.x + 5, z: 1.5 }), null, 'more than 4 m from you');
 	assert.equal(snapTo(s, { x: door.x + 0.3, y: 0, z: door.z }, { x: 3, z: 1.5 }, () => false), null, 'a wall in between: no snap');
 });
+
+test('build 345\'s E4: a snapped hotspot is kept until you point 0.65 m away (a tremor at the edge never flips it on and off), unless another is 0.15 m nearer', () => {
+	const s = hotspots(plan);
+	const door = s.find((h) => h.kind === 'door' && h.x > 4), from = { x: 3, z: 1.5 };
+	assert.deepEqual([HOTSPOT.KEEP, HOTSPOT.LEAD], [0.65, 0.15]);
+	const at = (dz) => ({ x: door.x, y: 0, z: door.z + dz }); // (along the door: away from the rooms' own hotspots)
+	assert.equal(snapTo(s, at(0.55), from), null, 'not snapped: 0.55 m is past SNAP');
+	assert.equal(snapTo(s, at(0.55), from, null, door), door, 'snapped last frame: kept at 0.55 m');
+	assert.equal(snapTo(s, at(0.64), from, null, door), door, 'kept to 0.65 m');
+	assert.equal(snapTo(s, at(0.66), from, null, door), null, 'let go past it');
+	assert.equal(snapTo(s, at(0.6), from, () => false, door), null, 'a wall in between: not kept');
+	// A tremor across the edge (0.45 m to 0.6 m and back, many times): one hotspot throughout, never null.
+	let kept = null, flips = 0;
+	for (let i = 0; i < 40; i++) { const now = snapTo(s, at(i % 2 ? 0.6 : 0.45), from, null, kept); if (now !== kept) flips++; kept = now; }
+	assert.equal(flips, 1, 'snapped once, then kept');
+	const other = s.find((h) => h !== door && h.kind === 'door');
+	assert.equal(snapTo(s, { x: other.x + 0.1, y: 0, z: other.z }, from, null, door), other, 'another hotspot nearer where you point: it takes over');
+});
