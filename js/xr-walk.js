@@ -65,7 +65,7 @@ export class Walk {
 		xr.scene.add(this.discs);
 		this.spotLabel = new Label({ height: 0.12 });
 		xr.scene.add(this.spotLabel.mesh);
-		xr.hideFromPhotos(this.arc.dots, this.arc.ring, this.discs, this.spotLabel.mesh);
+		xr.hideFromPhotos('teleport', this.arc.dots, this.arc.ring, this.discs, this.spotLabel.mesh);
 	}
 
 	/** Walk in at the Sweet Home 3D observer camera (or the model's centre). */

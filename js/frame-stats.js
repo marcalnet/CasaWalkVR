@@ -27,7 +27,7 @@ export class FrameStats {
 		this.label.mesh.position.set(0, -0.22, -0.7); // (below the middle of your view, where it does not cover the home)
 		this.label.mesh.renderOrder = 1003;
 		xr.camera.add(this.label.mesh);
-		xr.hideFromPhotos(this.label.mesh);
+		xr.hideFromPhotos('dev', this.label.mesh);
 		this.reset();
 	}
 

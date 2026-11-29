@@ -91,7 +91,7 @@ export class TipDemo {
 		this.group.add(this.ring, this.ripple, this.door, this.arcLine, this.disc);
 		for (const o of [this.ring, this.ripple, this.door, this.arcLine, this.disc]) { o.raycast = () => {}; o.renderOrder = DEMO.ORDER; }
 		xr.scene.add(this.group);
-		xr.hideFromPhotos(this.group);
+		xr.hideFromPhotos('pause', this.group);
 		this._a = new THREE.Vector3(); this._b = new THREE.Vector3(); this._c = new THREE.Vector3();
 	}
 

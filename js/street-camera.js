@@ -118,7 +118,7 @@ export class StreetCamera {
 		const m = new THREE.Mesh(new THREE.PlaneGeometry(...PRINT.size), new THREE.MeshBasicMaterial({ map: texture, color: texture ? 0xffffff : TOOL_COLOURS.paper, toneMapped: false, side: THREE.DoubleSide }));
 		m.name = 'print';
 		m.raycast = () => {};
-		this.xr.hideFromPhotos(m);
+		this.xr.hideFromPhotos('print', m);
 		this.object.add(m);
 		const p = { m, t: 0, canvas, texture, bmp: null, words: null, error: false };
 		this.prints.push(p);

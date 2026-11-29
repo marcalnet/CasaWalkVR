@@ -87,7 +87,7 @@ export class Dollhouse {
 		// The room's name above each marker: in the world, so it stays readable at any zoom.
 		this.labels = this.markers.map(() => new Label());
 		for (const l of this.labels) xr.scene.add(l.mesh);
-		xr.hideFromPhotos(...this.markers, ...this.labels.map((l) => l.mesh));
+		xr.hideFromPhotos('room-aim', ...this.markers, ...this.labels.map((l) => l.mesh));
 		this.initDoors(xr); // the doors and levels (js/dollhouse-doors.js)
 		this.clearRay = new THREE.Raycaster();
 		this.clearRay.firstHitOnly = true;
@@ -235,6 +235,7 @@ export class Dollhouse {
 		// deliberate push from the front (DELIBERATE); a laser only when the door is in
 		// front of the model, pressed and let go over it.
 		const door = this.doors.update(dt, { active: this.doorsLive, rules: DELIBERATE, blockers: xr.targets().pointable, laserOnRelease: true });
+		if (door.action) xr.rules?.acted('doors', 'press'); // (strict presence's watch, I-vis: development only)
 		this.followDoors(door, dt);
 		let action = point.action ?? door.action;
 		if (action?.id?.startsWith('level:')) { // a level key: show the home up to that level (the chosen one does nothing)

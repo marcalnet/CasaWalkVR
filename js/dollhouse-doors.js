@@ -109,7 +109,7 @@ export const doorsPart = {
 		this.levelTitle.set('Levels');
 		this.doorGroup.add(this.levelTitle.mesh);
 		xr.stage.add(this.doorGroup);
-		xr.hideFromPhotos(this.doorGroup);
+		xr.hideFromPhotos('doors', this.doorGroup);
 		this.doorAlpha = 1; // 0 while the settings board is open (the Quest 2 design's item 7)
 		this.placeDoors();
 	},

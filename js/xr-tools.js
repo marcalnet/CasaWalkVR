@@ -50,7 +50,7 @@ export class ToolSystem {
 	/** Adds a tool to the fan (milestone C). */
 	add(tool) {
 		this.tools.push(tool);
-		if (tool.object) this.xr.hideFromPhotos(tool.object);
+		if (tool.object) this.xr.hideFromPhotos('tool', tool.object);
 	}
 
 	/**
@@ -147,14 +147,14 @@ export class ToolSystem {
 		if (c.isHand) {
 			for (const e of c.gestures ?? []) if (e.type === 'lost') tool.gesture?.(c, e);
 			const sel = c.touch.select;
-			if (use && sel.down && !inert) { h.pressed = true; tool.trigger?.(c, 'down'); }
+			if (use && sel.down && !inert) { h.pressed = true; tool.trigger?.(c, 'down'); this.xr.rules?.acted('held', 'pinch'); }
 			if (h.pressed && (sel.up || sel.lost || !c.touch.tracked)) { h.pressed = false; tool.trigger?.(c, 'up'); }
 			tool.update?.(dt, c);
 			return;
 		}
 		if (!c.source) return;
 		if (c.lost) { if (h.pressed) { h.pressed = false; tool.trigger?.(c, 'up'); } tool.update?.(dt, c); return; } // (out of sight: a stroke ends, nothing new starts; the stale-input checks, S5)
-		if (use && s.down.trigger && !inert) { h.pressed = true; tool.trigger?.(c, 'down'); }
+		if (use && s.down.trigger && !inert) { h.pressed = true; tool.trigger?.(c, 'down'); this.xr.rules?.acted('held', 'trigger'); }
 		if (h.pressed && s.up.trigger) { h.pressed = false; tool.trigger?.(c, 'up'); }
 		if (s.down[key]) { h.hold = 0; h.fired = false; }
 		if (s[key] && !h.fired) {

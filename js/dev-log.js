@@ -82,7 +82,7 @@ export class DevLog {
 		this.mesh.renderOrder = 1003;
 		this.mesh.visible = false;
 		xr.camera.add(this.mesh);
-		xr.hideFromPhotos(this.mesh);
+		xr.hideFromPhotos('dev', this.mesh);
 		for (const level of ['warn', 'error']) {
 			const own = console[level].bind(console);
 			console[level] = (...a) => { own(...a); try { this.add(`${level === 'warn' ? 'warning' : 'error'}: ${logText(a)}`); } catch { /* (the call itself has completed, and the log never throws in an error path) */ } };

@@ -464,6 +464,6 @@ function makeRing(xr) {
 	ring.renderOrder = 42;
 	ring.visible = false;
 	ring.name = 'touch-ring';
-	xr.hideFromPhotos(ring);
+	xr.hideFromPhotos('key-ring', ring);
 	return ring;
 }

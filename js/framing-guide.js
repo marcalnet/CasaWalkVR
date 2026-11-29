@@ -43,7 +43,7 @@ export class FramingGuide {
 			new THREE.MeshBasicMaterial({ color: colour, transparent: true, opacity: FRAME.opacity, depthTest: false, depthWrite: false, side: THREE.DoubleSide }));
 		for (const m of [this.outline]) { m.frustumCulled = false; m.renderOrder = 44; m.raycast = () => {}; this.group.add(m); }
 		xr.scene.add(this.group);
-		xr.hideFromPhotos(this.group);
+		xr.hideFromPhotos('framing', this.group);
 		this.alpha = 0;
 		this.hideT = 0;
 		this.dist = null;

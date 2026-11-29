@@ -707,3 +707,46 @@ Each step leaves the app working, ends with one commit, and is proven by its tes
 1. **The lost-hand limit:** a held tool goes home after its hand has been Absent for 60 s.
 2. **The copyable log:** it shows on the page after leaving VR, in development only.
 3. **The boundary:** if crossing it reports as covered, input pauses there. That is accepted. The headset check stays, to confirm what the Quest reports.
+
+## 19. Presence: visible ⇔ interactive (being built, steps P1–P7)
+
+**The user's rules (29 Nov):**
+- Every element has an exact rule for when it is present, and **visible ⇔ interactive**. Nothing that isn't shown can be triggered by any means: touch, laser, pinch, hold, grip or a shortcut.
+- The pause's content never appears outside the pause.
+- **R1:** every move between places cancels every ongoing action. Nothing completes behind the dark. A held tool is a state, not an action, and stays held.
+
+**One presence function** (`js/presence.js`, pure) decides, each frame, for every element:
+- **on:** its rule says it is present;
+- **p:** how far it is drawn (0–1), moving towards on at its fade times;
+- **seen:** p > 0 and its layer not covered (the place layer is covered while a move's veil is fully opaque);
+- **live:** on, not inert (under the open card, in flight, in a move), seen, and past its live line. Coming in, that is half its fade, or 0.8 of its scale for what pops in (the tools and the main hand's keys). Going out, it is inert from the first frame its rule turns off, while it still fades.
+
+So **live ⇒ seen, always.** Three states are seen but inert, each with a visible cue: **going** (fading out), **in flight** (the main-hand switch, the tools flying), and **under the open card**. Everything else seen is live or display only (labels, prints, the plate, the tip).
+
+**Layers:** the place (the scale-model room or the home), the pause (only during it), yours (hands, controllers, what they hold), the system (the safety card, the hands note) and development (the overlays).
+
+Every drawn root of the interface carries its element's id (`XRExperience.hideFromPhotos('id', ...)`; the plate by `tagPresence`). A Node test fails if a root is added without one.
+
+### 19.1 The checks (counters in P1; zero checks from P3–P5)
+
+| Id | Must be true |
+|---|---|
+| I-vis | Every action reaches a live element only: a take, a key's press, every frame of B or Y held, the doors, Skip, the card and Close, a held tool's press. The parts report each one (`xr.rules.acted`) |
+| I-drawn | What the scene really shows equals what presence says, both ways: nothing drawn that presence says is unseen (a leak); nothing live per presence and not drawn (a hidden live key). Allowed to differ for 0.35 s (a fade's own timing) |
+| I-honest | Feedback (the room aim's marker, the model's hold feedback, the teleport arc, the meter's beam, the camera's frame, the marker's dot) is drawn only while its owner is live |
+| I-sync | Today's code and presence agree on live, to 0.05 s |
+| I-cancel, I-leak, I-arrive, I-hold | With P2–P5 (the pause's own group, the live targets, the shortcuts through their owners, R1's cancel) |
+
+### 19.2 The steps
+
+| Step | What | Visible change |
+|---|---|---|
+| P1 | `js/presence.js` and its table, **watching only**: computed every frame next to today's code (`xr.present`); the rulebook's watch (`?rules`, `?log`, `?test`) counts every disagreement, and the emulator and the fuzz print them (`xr-presence-<device>.json`). Every drawn root has its id | None |
+| P2 | The pause's content in its own group, attached only in the pause; the arrival title moved to the place; the first-target ring removed | The ring is gone |
+| P3 | One list of live targets; every pad and hit test reads it | The findings' fixes: one live line, the portal, the marker under the card |
+| P4 | Shortcuts and actions through their owners at the gate; the place under the card during the switch's flight | B and Y follow ← Back and Close everywhere; no grab or walk in mid-flight |
+| P5 | Actions cancelled when their owner goes (R1 through the clean-up hub); each part's own visibility and liveness flags removed | None |
+| P6 | The main hand's keys wait at the centre's edge with their hand gone | Yes |
+| P7 | The scale plate nearer the middle, the waiting tools above it, its fade at the main-hand switch | Yes |
+
+**What P1's watch found in its first runs** (to fix in P3–P5): the main hand's keys stay drawn, frozen, through Walk in's zoom (presence: going with the move); the resting tools still take a touch under the open card (presence: seen and inert, §1.2's "under the card").

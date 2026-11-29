@@ -113,7 +113,7 @@ export class LaserMeter {
 		this.beam.visible = this.dot.visible = false;
 		this.beam.name = 'meter-beam'; this.dot.name = 'meter-dot';
 		xr.scene.add(this.beam, this.dot);
-		xr.hideFromPhotos(this.beam, this.dot);
+		xr.hideFromPhotos('meter-beam', this.beam, this.dot);
 		// The waiting first point.
 		this.pendingMark = new THREE.Mesh(new THREE.SphereGeometry(1, 10, 6), new THREE.MeshBasicMaterial({ color: LINE }));
 		this.pendingMark.visible = false;
@@ -130,7 +130,7 @@ export class LaserMeter {
 		this.dashes.frustumCulled = false;
 		this.dashes.visible = false;
 		xr.scene.add(this.dashes);
-		xr.hideFromPhotos(this.dashes);
+		xr.hideFromPhotos('meter-beam', this.dashes);
 		this.ray = new THREE.Raycaster();
 		this.ray.firstHitOnly = true;
 		this.ray.layers.enableAll(); // (it names what it may hit)

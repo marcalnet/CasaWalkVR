@@ -137,7 +137,7 @@ export class ToolFan {
 		];
 		for (const s of this.slots) { s.object.scale.setScalar(s.object.userData.fanScale); s.ghost.scale.setScalar(s.object.userData.fanScale); tiltRest(s); }
 		xr.scene.add(this.group);
-		xr.hideFromPhotos(this.group, ...this.slots.map((s) => s.object));
+		xr.hideFromPhotos('tools', this.group); xr.hideFromPhotos('tool', ...this.slots.map((s) => s.object));
 		this.selected = null; // the tool a grip would take (it turns): { slot, rival, since }
 		this.arriving = null; this.arrivedAt = null; // (D11: hidden and inert after a move till they arrive; when the arrival fade began)
 		this.laserOff = null; // (the controller whose laser stands aside while its tip selects a tool: claim())
@@ -266,6 +266,7 @@ export class ToolFan {
 				this.takes.push(t); if (this.takes.length > 20) this.takes.shift();
 				this.taken.all++; if (!t.still || (!t.swap && t.name !== t.selected)) this.taken.wrong++; // (C5.3's zero check: a take of a tool not selected, or while they move)
 				this.tookNow = { c: take, selected: !!rule && t.name === t.selected }; // (the rulebook's watch: a selection and its take in one frame, free → selecting → holding)
+				xr.rules?.acted('tools', 'take'); // (strict presence's watch, I-vis: development only)
 				xr.tools.take(aim.tool, take);
 			} else if (grab && held?.c === take && take.isController && (may || !on)) { // (a grip on a tool that may not be taken is spent: it puts nothing back either)
 				// A squeeze away from the fan puts the held tool back (a soft falling pair: you did it, build 326's D10).

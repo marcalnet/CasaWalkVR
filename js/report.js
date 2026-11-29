@@ -85,7 +85,7 @@ export class Reporter {
 			this.label.mesh.name = 'report-note';
 			this.label.mesh.position.set(0, -0.12, -0.6);
 			xr.camera.add(this.label.mesh);
-			xr.hideFromPhotos?.(this.label.mesh);
+			xr.hideFromPhotos?.('dev', this.label.mesh);
 		}
 		this.note = text;
 		this.noteFor = text ? seconds : 0;

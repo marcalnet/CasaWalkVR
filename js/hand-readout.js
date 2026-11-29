@@ -68,7 +68,7 @@ export class HandReadout {
 		};
 		this.labels = xr.input.controllers.map(card);
 		this.keysLabel = card(); // (over the main hand, above its own card)
-		xr.hideFromPhotos(...this.labels.map((l) => l.mesh), this.keysLabel.mesh);
+		xr.hideFromPhotos('dev', ...this.labels.map((l) => l.mesh), this.keysLabel.mesh);
 	}
 
 	/** Once a frame, after the modes. */

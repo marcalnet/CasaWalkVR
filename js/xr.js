@@ -55,7 +55,7 @@ import { Portals } from './portal.js';
 import { Pause } from './pause.js';
 import { SessionStore } from './session-store.js';
 import { aimOwner, handGuard, OWNER } from './hand-owner.js';
-import { scaleCentre, walkCentre, followBody, areaOf, bodyAreaOf, sideOf, yawTo, SIGHT } from './zones.js';
+import { scaleCentre, walkCentre, followBody, areaOf, bodyAreaOf, sideOf, yawTo, SIGHT, TOOLS } from './zones.js';
 import { takePhoto, photoName, saveFile, INTERFACE_LAYER } from './photo.js';
 import { readSetting, forgetRetired } from './settings.js';
 import { buildShowroom, buildStage, fitPlinth, placePlate, buildWalkSky, recolourSphere, PLINTH_HEIGHT } from './xr-scene.js';
@@ -74,6 +74,8 @@ import { Tweens } from './tween.js';
 import { Haptics } from './haptics.js';
 import { Sound } from './sound.js';
 import { GESTURE } from './gestures.js';
+import { newPresence, newSnapshot, stepPresence } from './presence.js';
+import { KEYS } from './wrist-menu.js';
 
 // Clip planes for the headset, set explicitly: left alone they come from how
 // the 2D page framed the model, which can clip things held near the face.
@@ -115,6 +117,9 @@ export class XRExperience {
 		this.pendingRecentre = false;
 		this.photoPending = false;
 		this.photoHidden = new Set(); // never in a photo: see hideFromPhotos()
+		this.presenceRoots = new Map(); // presence id → its drawn roots (tagPresence: the rulebook's watch reads them, I-drawn)
+		this.present = newPresence(); // strict presence, this frame: every element's { on, p, seen, live, why } (js/presence.js; step P1: watched only)
+		this.presenceSnap = newSnapshot(); // (the frame's snapshot it is stepped from, one object reused)
 		camera.layers.enable(INTERFACE_LAYER); // (the headset shows the interface; photos don't: js/photo.js)
 		this.raycaster = new THREE.Raycaster();
 		this.raycaster.firstHitOnly = true;
@@ -123,7 +128,7 @@ export class XRExperience {
 		this.floorRay.layers.enableAll();
 		this.input = new XRInput(renderer, rig);
 		this.input.setVisible(false);
-		this.hideFromPhotos(...this.input.controllers.flatMap((c) => [c.ray, c.grip, c.wrist])); // lasers, controllers, and what they carry (tools)
+		this.hideFromPhotos('controller', ...this.input.controllers.flatMap((c) => [c.ray, c.grip, c.wrist])); // lasers, controllers, and what they carry (tools)
 		this.handViews = this.input.controllers.map((c) => new HandView(c)); // bare hands, drawn (milestone C0.2)
 		this.readout = DEV.hands ? new HandReadout(this) : null; // (?hands: the bare-hand tuning readout, for development)
 		this.frameStats = DEV.stats ? new FrameStats(this) : null; // (?stats: fps and draw calls in the headset, for measuring)
@@ -145,20 +150,21 @@ export class XRExperience {
 			critical: () => !!this.layerFx, // (an error halfway through a move between places: end cleanly rather than leave a half state)
 		});
 		this.hidden = false; // the session is covered by Meta's menu (visibilityState not 'visible'): input and sound pause
-		this.hideFromPhotos(...this.handViews.map((v) => v.group));
+		this.hideFromPhotos('hand', ...this.handViews.map((v) => v.group));
 		// Scenery: the gallery and its sky, the stage with the plinth, the walk sky.
 		Object.assign(this, buildShowroom(scene)); // showroom, showroomSky
 		Object.assign(this, buildStage(scene)); // stage, gallery, pedestal, plinthMaterials
 		this.plate = new ScalePlate(); // the model's true scale, on the plinth (SPEC.md B2)
+		this.tagPresence('plate', this.plate.mesh); // (in photos: part of the scene, but an element with its presence)
 		this.plinthH = PLINTH_HEIGHT; // the plinth's height (one for both inputs since 26 Nov 2026; never changes)
 		this.setPlinth(1.2, 0.9);
 		this.walkSky = buildWalkSky(camera);
 		Object.assign(this, buildMenus(rig)); // menus: the settings wing, one per place
-		this.hideFromPhotos(...Object.values(this.menus).map((p) => p.mesh));
+		this.hideFromPhotos('card', ...Object.values(this.menus).map((p) => p.mesh));
 		// The one sphere round the eyes (js/veil.js): the teleport fade, the move between places
 		// (dark for in and back, white for leaving VR) and the photo flash.
 		this.veil = new Veil(camera);
-		this.hideFromPhotos(this.veil.mesh);
+		this.hideFromPhotos('veil', this.veil.mesh);
 		this.modes = { dollhouse: new Dollhouse(this), walk: new Walk(this) };
 		this.ui = new XRUI(this);
 		this.tools = new ToolSystem(this);
@@ -190,7 +196,45 @@ export class XRExperience {
 	 * by markInterface(), run before every photo and viewfinder frame.
 	 */
 	hideFromPhotos(...objects) {
+		if (typeof objects[0] === 'string') this.tagPresence(objects.shift(), ...objects); // (the elements' presence id first: js/presence.js)
 		for (const o of objects) { this.photoHidden.add(o); o.traverse((c) => c.layers.set(INTERFACE_LAYER)); }
+	}
+
+	/** Strict presence: drawn roots carry their element's id (userData.presence, in js/presence.js's table), kept by id. */
+	tagPresence(id, ...objects) {
+		const roots = this.presenceRoots.get(id) ?? [];
+		this.presenceRoots.set(id, roots);
+		for (const o of objects) { o.userData.presence = id; if (!roots.includes(o)) roots.push(o); }
+	}
+
+	/**
+	 * Strict presence, once a frame (after the input is read, before any claim): this frame's snapshot (js/presence.js),
+	 * filled in place, and every element stepped into this.present. Step P1: only the rulebook's watch reads it.
+	 */
+	stepPresence(dt) {
+		const s = this.presenceSnap, fx = this.layerFx, p = fx?.pause ?? null, fan = this.fan, wrist = this.ui?.wrist, held = this.tools?.held ?? null;
+		s.session = !!this.session && !!this.model;
+		s.covered = !!this.hidden;
+		s.pause = !!p;
+		s.moving = !!fx && !p;
+		s.reveal = s.moving && !!fx.done && fx.dir !== 'out';
+		s.veilFull = !!this.veil?.opaque();
+		s.pauseT = p?.t ?? 0;
+		s.tip = !!p?.tip;
+		s.ending = !!p?.ending;
+		s.place = this.mode === 'dollhouse' ? 'model' : this.mode === 'walk' ? 'inside' : null;
+		s.card = this.boardOpen;
+		s.flight = !!this.handSwitch?.moving;
+		s.away = !!wrist?.away;
+		s.toolsArriving = !!fan?.arriving;
+		s.keysArriving = !!fan?.keysWaiting;
+		s.fanGone = !fan?.pos || (fan.lost ?? 0) >= TOOLS.LOST_HOLD;
+		s.mainGone = !wrist?.holder || wrist.lost >= KEYS.LOST_HOLD;
+		s.held = !!held;
+		s.heldGone = !!held?.faded;
+		s.heldUse = held?.mode === 'use';
+		s.heldBare = !!held?.c?.isHand;
+		stepPresence(this.present, s, dt);
 	}
 
 	/** Every object under the interface's roots on the interface layer (cheap: a few hundred objects). */
@@ -396,6 +440,7 @@ export class XRExperience {
 		this.pendingRecentre = false;
 		this.body = null; this.areas = null; this.headLive = false;
 		this.photoPending = false;
+		this.present = newPresence(); // (presence starts fresh at the next Enter VR, as every hand state: the shared headset)
 		this.shadowsBusy = false; // (its tween goes below: the switch would read "Shadows …" and ignore presses: the audit's C2)
 		if (this.player && !this.player.done) this.player.finish(); // (a replay cut short: the headset's own input back)
 		this.player = null;
@@ -893,6 +938,7 @@ export class XRExperience {
 		this.guardPinches(dt); // (a pinch beside a waiting tool aims only once held 0.25 s, never on the way to a closed hand: ladder rule 5)
 		for (const v of this.handViews) v.near = false; // (a key or the board near a fingertip lights it up again this frame)
 		this.ui.showHandsNote(); // bare hands: "Pick up your controllers" (their pinches are never read)
+		this.stepPresence(dt); // (strict presence: who is seen and live this frame, js/presence.js; P1: watched, not yet read)
 		const tools = !isOff('tools'); // (?off=tools: no fan, no held tools: js/dev.js)
 		if (tools) this.tools.claim(); // a held tool's buttons are its own, before the menu and the mode
 		this.ui.claimGrips(); // (the open card owns the grips: a grip closes it, spent; the ladder's rung 2, before the fan's 5)

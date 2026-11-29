@@ -28,7 +28,7 @@ export const aimPart = {
 			xr.scene.add(l);
 			return l;
 		});
-		xr.hideFromPhotos(...this.handRays);
+		xr.hideFromPhotos('room-aim', ...this.handRays);
 	},
 
 	/**

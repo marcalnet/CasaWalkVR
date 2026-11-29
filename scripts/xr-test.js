@@ -2831,6 +2831,12 @@ fs.writeFileSync(path.join(out, `xr-fingerprint-${DEVICE}.json`), JSON.stringify
 	const broken = await page.evaluate(() => window.__casawalk.xr.rules?.broken ?? null);
 	fs.writeFileSync(path.join(out, `xr-rules-${DEVICE}.json`), JSON.stringify({ broken, steps: await page.evaluate(() => window.__casawalk.xr.rules?.steps ?? null), breaches: await page.evaluate(() => window.__casawalk.xr.rules?.breaches ?? null) }, null, 1)); // (all of it, to read)
 	check('the rulebook watched the whole run', Array.isArray(broken));
+	{ // Strict presence's watch (step P1: watching only): what today's code draws and lets act, against js/presence.js. Counted
+		// and written out to read (xr-presence-<device>.json), not yet a check: the disagreements are the design's findings.
+		const pr = await page.evaluate(() => { const p = window.__casawalk.xr.rules?.presence; return p ? { counts: p.counts, acted: p.acted, lines: p.lines } : null; });
+		fs.writeFileSync(path.join(out, `xr-presence-${DEVICE}.json`), JSON.stringify(pr, null, 1));
+		console.log(`PRESENCE (P1, watching only): ${pr ? `${pr.acted} actions reported; ${JSON.stringify(pr.counts)}` : 'no watch'}`);
+	}
 	{ // S11, time running backwards: a frame time stepped back is held at 0, and only where the clocks meet (Enter VR).
 		const clock = await page.evaluate(() => window.__casawalk.xr.clock);
 		console.log(`CLOCK: frame times held: ${JSON.stringify(clock)}`);

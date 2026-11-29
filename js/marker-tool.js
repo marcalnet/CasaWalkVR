@@ -112,7 +112,7 @@ export class MarkerTool {
 			this.aimDot.name = 'marker-aim';
 			this.aimDot.raycast = () => {};
 			xr.scene.add(this.aimDot);
-			xr.hideFromPhotos(this.aimDot);
+			xr.hideFromPhotos('marker-dot', this.aimDot);
 			this._ray = new THREE.Raycaster(); this._hits = [];
 		}
 		let hit = null;

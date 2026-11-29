@@ -3953,3 +3953,35 @@ test('build 326\'s D4: the Settings card\'s Close key, an orange pill under its 
 	assert.ok(!x.ui.menu, 'Close: the card closed');
 	function press(hand, b, v = true) { x.input.hands[hand].source.gamepad.buttons[{ trigger: 0 }[b]].pressed = v; }
 });
+
+test('strict presence, P1 (the scan of §4.7, 1): every interface root carries a presence id from the table, the plate too; and the watch (watching only) finds today\'s disagreements: the main hand\'s keys frozen through Walk in\'s zoom, the tools live under the open card; the pop and the fades agree with today\'s', async () => {
+	const { PRESENCE_BY_ID } = await import('../js/presence.js');
+	const { PAUSE } = await import('../js/pause.js');
+	const { InteractionCheck } = await import('../js/interaction-check.js');
+	const { x, frame, hands, go } = await setup();
+	x.rules = new InteractionCheck(x);
+	hands.left.grip.visible = hands.right.grip.visible = true;
+	hands.left.grip.position.set(-0.1, 1.3, -0.45); hands.right.grip.position.set(0.3, 0.8, 0);
+	const step = (n) => { for (let i = 0; i < n; i++) frame(); };
+	step(30);
+	x.rules.presence.counts = {}; x.rules.presence.lines = []; // (the pretend session starts lit, with no Enter VR under the veil: its first frames' fades are not findings)
+	go('in'); step(30);
+	go('back'); step(30);
+	const missing = [...x.photoHidden].filter((o) => !PRESENCE_BY_ID[o.userData.presence]).map((o) => o.name || o.type);
+	assert.deepEqual(missing, [], 'every root passed to hideFromPhotos has its presence id (a new element without one fails here)');
+	assert.equal(x.plate.mesh.userData.presence, 'plate');
+	for (const [id, roots] of x.presenceRoots) assert.ok(PRESENCE_BY_ID[id] && roots.length, `${id}: in the table`);
+	assert.equal(PAUSE.SKIP_AFTER, 2.0, 'js/presence.js keeps the pause\'s SKIP_AFTER (2.0 s)');
+	// P1 watches only: what it finds today is the presence design's findings, to fix in P3-P5 (counted, not yet zero).
+	const counts = x.rules.presence.counts, lines = x.rules.presence.lines;
+	assert.ok(counts['I-drawn keys'] >= 1 && lines.some((l) => /I-drawn keys: drawn, presence says not seen \(arriving\)/.test(l)), `found: the main hand's keys stay drawn, frozen, through Walk in's zoom (presence: going with the move) (${JSON.stringify(counts)})`);
+	assert.ok(!Object.keys(counts).some((k) => /^I-sync (tools|keys|doors)$/.test(k) && lines.some((l) => l.includes(`${k}: live today, presence: appearing`))), `the pop and the fades agree with today's to a frame or two (${lines.filter((l) => /appearing/.test(l))})`);
+	// Under the open card the tools are seen and inert (§1.2, U): today they still take a touch (a tick, a spin).
+	x.ui.closeAll(); step(5);
+	x.menuAction('settings'); step(10);
+	assert.ok(x.boardOpen, '(the card open)');
+	step(10);
+	assert.ok(x.present.tools.seen && !x.present.tools.live && x.present.tools.why === 'under the card', 'presence: the tools under the card');
+	assert.ok(x.rules.liveToday('tools'), 'today: still live under the card (a finding for P3)');
+	assert.ok(x.present.card.live && x.present.close.live && x.rules.liveToday('card'), 'the card and Close: live, both ways');
+});

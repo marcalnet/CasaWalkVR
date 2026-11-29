@@ -88,7 +88,7 @@ export class XRUI {
 		this.closePad = new KeyPad(xr, 'card-close', CLOSE_KEY.type, 'card');
 		this.closeKey = this.closePad.add('close', ...CLOSE_KEY.size, { pill: true });
 		this.closePad.setSpec('close', { id: 'close', look: 'primary', label: 'Close' });
-		xr.hideFromPhotos(this.handsNote.mesh, this.errorNote.mesh, this.closeKey.group);
+		xr.hideFromPhotos('hands-note', this.handsNote.mesh); xr.hideFromPhotos('safety', this.errorNote.mesh); xr.hideFromPhotos('close', this.closeKey.group);
 	}
 
 	// -----------------------------------------------------------------------
@@ -400,9 +400,10 @@ export class XRUI {
 		const xr = this.xr, input = xr.input, raycaster = xr.raycaster;
 		let hover = null;
 		let { action } = this.wrist.update(dt);
+		if (action) xr.rules?.acted('keys', 'press'); // (strict presence's watch, I-vis: development only)
 		if (this.menu) { // (the Close key first: its touch and its laser, D4; inert while the card travels in the main-hand switch)
 			const { action: close } = this.closePad.update(dt, { active: !this.xr.handSwitch?.moving });
-			if (close?.id === 'close') { this.closeMenu(); return { action }; }
+			if (close?.id === 'close') { xr.rules?.acted('close', 'press'); this.closeMenu(); return { action }; }
 		}
 		const active = input.pointers(); // (proved real: a controller seen again points at nothing until it moves or a button changes, §12.1)
 		let panels = this.xr.handSwitch?.moving ? [] : this.openPanels(); // (the card on its way in the main-hand switch: inert, build 247's B10)
@@ -426,6 +427,7 @@ export class XRUI {
 				if (target && !hover) hover = { ...target, panel };
 				if (c.state.down.trigger) {
 					if (target) {
+						xr.rules?.acted('card', 'laser');
 						action = panel.press(target) ?? action;
 						this.feel(c, 'press', 'click');
 					} else if (panel.disabledAt(menuHit.uv)) this.feel(c, 'deny', 'deny');
@@ -446,6 +448,7 @@ export class XRUI {
 		// Touch keys: fingertips and controller tips press the open board.
 		const touched = this.touchMenu();
 		hover ||= touched.hover;
+		if (touched.action) xr.rules?.acted('card', 'touch');
 		action ||= touched.action;
 		for (const p of panels) p.setHover(hover?.panel === p ? hover : null);
 		return { action };
@@ -519,7 +522,7 @@ export class XRUI {
 		ring.renderOrder = 12;
 		ring.visible = false;
 		ring.name = 'touch-ring';
-		this.xr.hideFromPhotos(ring);
+		this.xr.hideFromPhotos('key-ring', ring);
 		return { s: touchState(), ring, kind: null, last: null, local: new THREE.Vector3(), t: 0, lastClick: -1, lastKey: null };
 	}
 
@@ -533,13 +536,14 @@ export class XRUI {
 	buttons() {
 		const xr = this.xr, dt = xr.frameDt ?? 1 / 72;
 		for (const c of xr.input.active()) {
-			if (c.state.down.b && isFree(c, 'b') && this.anyOpen) { this.closeMenu(); return true; }
+			if (c.state.down.b && isFree(c, 'b') && this.anyOpen) { xr.rules?.acted('close', 'B'); this.closeMenu(); return true; }
 			if (c.state.down.b && isFree(c, 'b') && this.wrist.live) { this.backHold = { c, t: 0 }; xr.haptics.play(c, 'tick'); } // (a light tick on the press: the hold has begun; the UX review's S4. Only while ← Back is shown and live: hidden means no interaction, D11)
 		}
 		const h = this.backHold;
 		if (h && (!h.c.state.b || !h.c.source || !this.wrist.live)) this.backHold = null; // (let go early, or ← Back hidden: it drains back)
 		else if (h) {
 			claim(h.c, 'b', 'hand keys'); // (← Back held on B or Y: the main hand's keys, rung 3, at the gate)
+			xr.rules?.acted('keys', 'B held'); // (every frame of the hold: strict presence's watch, I-vis)
 			h.t += dt;
 			if (h.t >= BACK_HOLD) {
 				this.backHold = null;

@@ -214,7 +214,8 @@ export class Pause {
 		xr.rig.add(this.skipGroup);
 		this.lifted = new Map(); // (D3: the objects drawn over the dark, and what each mesh was)
 		this.liftedMats = new Map(); // (and each material they changed: what it was, and how many lifted meshes use it)
-		xr.hideFromPhotos(this.group, this.floor, this.arc, this.arrival.mesh, this.target, this.skipGroup);
+		xr.hideFromPhotos('pause', this.group); xr.hideFromPhotos('pause-floor', this.floor); xr.hideFromPhotos('practice', this.arc);
+		xr.hideFromPhotos('arrival', this.arrival.mesh); xr.hideFromPhotos('target', this.target); xr.hideFromPhotos('skip', this.skipGroup); // (each with its presence id: js/presence.js)
 		this._v = new THREE.Vector3(); this._w = new THREE.Vector3();
 	}
 
@@ -716,6 +717,7 @@ export class Pause {
 		if (this.skipFlash && this.skipKey.ring) { this.skipFlash = false; this.skipKey.ring.flash(0.3); } // (its ring flashes once as it arrives, to draw the eye)
 		for (const c of xr.input.pointers()) xr.input.setLaser(c, !!(on && this.skipPad.hover[c.index]?.k)); // (a laser only on Skip)
 		if (action?.id !== 'skip') return false;
+		xr.rules?.acted('skip', 'press'); // (strict presence's watch, I-vis: development only)
 		this.endTip(false);
 		return true;
 	}

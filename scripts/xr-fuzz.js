@@ -270,7 +270,7 @@ try {
 	}
 	const res = await page.evaluate(() => {
 		const x = window.__casawalk.xr, r = x.rules, f = window.__fuzz;
-		return { frames: f.frames, events: f.events, zero: f.zero, taken: { ...x.fan.taken, last: x.fan.takes.filter((t) => !t.still || (!t.swap && t.name !== t.selected)).slice(-3) }, breaches: r.breaches.map((b) => ({ t: +b.t.toFixed(2), id: b.id, why: b.why, before: b.before, where: b.where })), broken: [...r.broken], mode: x.mode, clock: x.clock };
+		return { frames: f.frames, events: f.events, zero: f.zero, taken: { ...x.fan.taken, last: x.fan.takes.filter((t) => !t.still || (!t.swap && t.name !== t.selected)).slice(-3) }, breaches: r.breaches.map((b) => ({ t: +b.t.toFixed(2), id: b.id, why: b.why, before: b.before, where: b.where })), broken: [...r.broken], mode: x.mode, clock: x.clock, presence: r.presence ? { counts: r.presence.counts, acted: r.presence.acted, lines: r.presence.lines.slice(0, 40) } : null };
 	});
 	await page.screenshot({ path: path.join(out, `fuzz-${SEED}-last.png`) });
 	recs.push(await page.evaluate(() => { const x = window.__casawalk.xr; x.recorder.end(); return x.recorder.result; }));
@@ -287,6 +287,7 @@ try {
 	const takeBad = res.taken.wrong > 0 || res.broken.some((l) => /[a-z]+ → holding/.test(l) && !/ {2}I[0-9]+ /.test(l)); // (C5.3: a take of a tool not selected, or while the tools move, or a change into holding the table refuses)
 	console.log(`${takeBad ? 'FAIL' : 'Zero'}: ${res.taken.all ? '' : '(no take at this seed: the check proves nothing here) '}of ${res.taken.all} takes, ${res.taken.wrong} of a tool not selected or while the tools moved${res.taken.last.length ? ` (${JSON.stringify(res.taken.last)})` : ''}; refused changes into holding: ${res.broken.filter((l) => /→ holding/.test(l) && !/ {2}I[0-9]+ /.test(l)).length}`);
 	console.log(`${zeroBad ? 'FAIL' : 'Zero'}: the doors' keys ran during a move or the pause ${res.zero.inertRuns} times; the veil cleared at the scale model ${res.zero.cleared} times, the doors gliding or outside the bands on the first visible frame ${res.zero.clearedBad.length} times${res.zero.clearedBad.length ? ` (at ${res.zero.clearedBad.join(', ')} s)` : ''}`);
+	if (res.presence) console.log(`Presence (P1, watching only, not a check): ${res.presence.acted} actions reported; ${JSON.stringify(res.presence.counts)}${res.presence.lines.length ? `; first: ${res.presence.lines.slice(0, 3).join(' | ')}` : ''}`);
 	console.log(`What the input did: ${Object.entries(res.events).sort().map(([k, v]) => `${k} ${v}`).join(', ')}`);
 	const byCause = new Map(); // (a known cause, or the invariant's id for the breaches no known cause fits)
 	for (const b of res.breaches) { const key = knownOf(b) ?? b.id; if (!byCause.has(key)) byCause.set(key, []); byCause.get(key).push(b); }

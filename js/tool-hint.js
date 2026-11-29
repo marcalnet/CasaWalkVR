@@ -47,7 +47,7 @@ export class ToolHint {
 		this.label.mesh.visible = false;
 		this.label.mesh.renderOrder = 1003;
 		xr.scene?.add(this.label.mesh);
-		xr.hideFromPhotos?.(this.label.mesh);
+		xr.hideFromPhotos?.('hint', this.label.mesh);
 		this.show = null; // { tool, t, hold, quiet, ending }
 		this.wasUse = false;
 		this.at = new THREE.Vector3(); this._box = new THREE.Box3(); this._eye = new THREE.Vector3();

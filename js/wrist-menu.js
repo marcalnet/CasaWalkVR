@@ -81,7 +81,7 @@ export class WristMenu {
 		this.keysHot = false;
 		this.backProgress = 0; // B or Y held (xr-ui.js), 0..1
 		xr.scene.add(this.group);
-		xr.hideFromPhotos(this.group);
+		xr.hideFromPhotos('keys', this.group);
 		this._a = new THREE.Vector3(); this._b = new THREE.Vector3(); this._t = new THREE.Vector3(); this._head = new THREE.Vector3();
 		this.setSide();
 	}

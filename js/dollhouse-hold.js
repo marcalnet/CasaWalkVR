@@ -49,7 +49,7 @@ export const holdPart = {
 		this.holdBox.visible = false;
 		xr.stage.add(this.homeRing, this.homeOutline);
 		xr.scene.add(this.dropLine, this.holdBox);
-		xr.hideFromPhotos(this.dropLine, this.homeRing, this.homeOutline, this.holdBox);
+		xr.hideFromPhotos('model-hold', this.dropLine, this.homeRing, this.homeOutline, this.holdBox);
 	},
 
 	/** Where a hand holds (world): a bare hand's palm centre (between the wrist and the middle knuckle), a controller's grip. Null when not tracked. */
