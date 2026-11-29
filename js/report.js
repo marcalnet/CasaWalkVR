@@ -38,11 +38,12 @@ import { zipSync, strToU8 } from 'fflate';
 import { renderView } from './photo.js';
 import { fileParts, FRAME_OVER } from './record.js';
 import { ownership } from './dev-log.js';
-import { REPORT_HOLD } from './dev.js';
+import { REPORT_HOLD, DEV } from './dev.js';
 import { Label } from './panel.js';
 
-export const REPORT = { HOLD: REPORT_HOLD, KEEP: 10, INPUT: 60, BYTES: 60 * 2 ** 20, NOTE: 3, EYE: [1832, 1920] }; // (s held; reports kept; seconds of input; the most kept, pictures and input (a Quest 2's picture is a few MB, a minute of bare hands about 9 MB: five to ten reports); the note's seconds; the eye's size when the session gives none: a Quest 2's)
-export const REPORT_NOTE = { full: 'Reports full: leave VR and download some first', oldest: 'Report kept: the oldest of 10 went' };
+export const REPORT = { HOLD: REPORT_HOLD, KEEP: 10, INPUT: 60, BYTES: 60 * 2 ** 20, NOTE: 3, NOTE_ON: 6, EYE: [1832, 1920] }; // (s held; reports kept; seconds of input; the most kept, pictures and input (a Quest 2's picture is a few MB, a minute of bare hands about 9 MB: five to ten reports); the note's seconds; the eye's size when the session gives none: a Quest 2's)
+export const REPORT_NOTE = { full: 'Reports full: leave VR and download some first', oldest: 'Report kept: the oldest of 10 went', kept: (n) => `Report kept (${n})`, holding: (k) => `Report: keep holding ${'●'.repeat(Math.round(k * 5))}${'○'.repeat(5 - Math.round(k * 5))}`,
+	on: (flags) => `${flags.record ? 'Recording on' : 'Rules on'} · hold both sticks in 1 s: a report` }; // (build 326's B7: the switch shows, and so does the hold)
 
 /** The memory reports hold (bytes): their pictures, and their input's frames counted once each (reports share the recorder's frames). */
 export function reportBytes(reports) {
@@ -67,16 +68,17 @@ export class Reporter {
 		this.busy = false;
 		this.label = null; // (the short note: made on first use)
 		this.noteFor = 0; // (its seconds left)
+		this.speaks = DEV.record || DEV.rules; // (the switch, the hold and a kept report are said only to someone who set ?record or ?rules, never in the tests' ?test: build 326's B7)
 	}
 
 	/** Enter VR: a new session's reports. */
-	begin() { this.reports = []; this.held = 0; this.done = false; this.pending = null; this.say(null); }
+	begin() { this.reports = []; this.held = 0; this.done = false; this.pending = null; this.say(this.speaks ? REPORT_NOTE.on(DEV) : null, REPORT.NOTE_ON); } // (the switch is on: said at every Enter VR, build 326's B7)
 
 	/** Leaving VR: the reports stay, for the page. */
 	end() { this.held = 0; this.done = false; this.pending = null; this.say(null); }
 
 	/** A short note low in the view for REPORT.NOTE seconds (null: hidden). Development only; never in photos. */
-	say(text) {
+	say(text, seconds = REPORT.NOTE) {
 		const xr = this.xr;
 		if (text && !this.label && xr.camera?.add) {
 			this.label = new Label({ height: 0.02 });
@@ -86,7 +88,7 @@ export class Reporter {
 			xr.hideFromPhotos?.(this.label.mesh);
 		}
 		this.note = text;
-		this.noteFor = text ? REPORT.NOTE : 0;
+		this.noteFor = text ? seconds : 0;
 		if (this.label) { if (text) this.label.set(text); this.label.mesh.visible = !!text; }
 	}
 
@@ -94,10 +96,11 @@ export class Reporter {
 	update(dt) {
 		if (this.noteFor > 0 && (this.noteFor -= dt) <= 0) this.say(null);
 		const pads = this.xr.input.controllers.filter((c) => c.isController && !c.lost && !c.resting);
-		if (!(pads.length === 2 && pads.every((c) => c.state.stickPress))) { this.held = 0; this.done = false; return; }
+		if (!(pads.length === 2 && pads.every((c) => c.state.stickPress))) { if (this.held > 0 && !this.done && this.note?.startsWith('Report: keep')) this.say(null); this.held = 0; this.done = false; return; }
 		if (this.done) return;
 		this.held += dt;
 		if (this.held >= REPORT.HOLD) { this.done = true; this.request(pads); }
+		else if (this.speaks) this.say(REPORT_NOTE.holding(this.progress)); // (the hold shows as it fills: build 326's B7)
 	}
 
 	/** The sticks' hold, 0..1 (the Report key's ring shows it). */
@@ -121,11 +124,13 @@ export class Reporter {
 			const rules = rulesState(xr), log = [...(xr.devLog?.all ?? xr.rules?.log ?? [])], input = xr.recorder?.last(REPORT.INPUT) ?? null;
 			for (const c of by) if (c?.isController) xr.haptics?.play(c, 'report');
 			if (xr.soundLevel !== 'off') xr.sound?.play('report');
+			if (this.label) this.label.mesh.visible = false; // (the report's own note is never in its picture: it records what was there before the act)
 			const canvas = await renderView(xr.renderer, xr.scene, camera, width, height);
 			const picture = await new Promise((done, fail) => canvas.toBlob((b) => (b ? done(b) : fail(new Error('The report\'s picture could not be encoded'))), 'image/png'));
 			report = { at, picture, input, rules, log, view: { width, height, projection: [...camera.projectionMatrix.elements], world: [...camera.matrixWorld.elements], layers: camera.layers.mask } };
 			this.reports.push(report);
 			if (this.reports.length > REPORT.KEEP) { this.reports.shift(); this.say(REPORT_NOTE.oldest); }
+			else if (this.speaks) this.say(REPORT_NOTE.kept(this.reports.length));
 		} catch (e) {
 			console.warn('Report failed', e);
 		} finally {

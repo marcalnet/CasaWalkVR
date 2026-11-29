@@ -51,6 +51,18 @@ export function devFlags(search = '') {
 	return { test: p.has('test'), hands: p.has('hands'), stats: p.has('stats'), nomerge: p.has('nomerge'), nofold: p.has('nofold'), sw: p.has('sw'), worker: p.has('worker'), tips: p.has('tips'), log: p.has('log'), rules: p.has('rules'), record: p.has('record'), off }; // (?tipwait went with build 247's C4: nothing waits in the dark)
 }
 
+/**
+ * What the page says while a recording switch is on (build 326's B7: the user
+ * held both sticks and nothing showed; the switch is easy to lose from an
+ * address): one short line each, and how to make a report. Empty with them off.
+ */
+export function devNote(flags) {
+	const on = [flags.record && 'Recording on (?record)', flags.rules && 'Rules on (?rules)', flags.log && !flags.rules && 'Log on (?log)'].filter(Boolean);
+	if (!on.length) return [];
+	const report = flags.record || flags.rules ? ['In VR, hold both thumbsticks pressed in for 1 s, or the Report key over your hand, to keep a report', 'After leaving VR, they are listed under the files card'] : [];
+	return [on.join(' · '), ...report];
+}
+
 /** The switches of this page (all off outside a browser). */
 export const DEV = devFlags(globalThis.location?.search ?? '');
 

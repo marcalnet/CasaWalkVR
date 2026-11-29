@@ -151,3 +151,26 @@ test('a normal session never loads report.js: nothing the page imports staticall
 	assert.ok(seen.size > 30, `the walk reached the page's modules (${seen.size})`);
 	assert.ok(!seen.has(path.join(root, 'js/report.js')), 'report.js is not in the static import graph');
 });
+
+test('build 326\'s B7: the switch shows (on the page and at Enter VR), the hold shows as it fills, and a report says it was kept', async () => {
+	const { devNote } = await import('../js/dev.js');
+	assert.deepEqual(devNote({}), [], 'no switch: nothing on the page');
+	const rec = devNote({ record: true });
+	assert.ok(rec[0] === 'Recording on (?record)' && rec.some((l) => /both thumbsticks/.test(l)) && rec.some((l) => /files card/.test(l)), rec.join(' | '));
+	assert.ok(devNote({ rules: true })[0] === 'Rules on (?rules)' && devNote({ log: true }).length === 1, 'the log alone: no report to make');
+	assert.ok(/^Recording on/.test(REPORT_NOTE.on({ record: true })) && /^Rules on/.test(REPORT_NOTE.on({ rules: true })));
+	const { DEV } = await import('../js/dev.js');
+	const xr = fakeXR(), quiet = new Reporter(xr), dt = 1 / 72;
+	quiet.begin();
+	assert.ok(!quiet.speaks && quiet.note === null, 'no switch the person set (the tests\' ?test): nothing said');
+	DEV.record = true;
+	let r;
+	try { r = new Reporter(xr); r.begin(); } finally { DEV.record = false; }
+	assert.ok(r.speaks && /^Recording on/.test(r.note) && r.noteFor === REPORT.NOTE_ON, 'Enter VR with ?record: the switch is said');
+	xr.L.state.stickPress = xr.R.state.stickPress = true;
+	for (let i = 0; i < 36; i++) r.update(dt);
+	assert.match(r.note, /^Report: keep holding ●+○+$/, 'half held: the hold shows');
+	xr.R.state.stickPress = false; r.update(dt);
+	assert.equal(r.note, null, 'let go early: the note goes');
+	assert.equal(REPORT_NOTE.kept(3), 'Report kept (3)');
+});

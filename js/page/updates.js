@@ -3,7 +3,7 @@
 
 import { BUILD } from '../version.js';
 import { buildLabel, buildNumberIn } from '../build-label.js';
-import { DEV } from '../dev.js';
+import { DEV, devNote } from '../dev.js';
 import { SAMPLES } from '../samples.js';
 
 const $ = (id) => document.getElementById(id);
@@ -18,6 +18,13 @@ export function initBuildLabel(xr) {
 	const el = $('build');
 	el.textContent = buildLabel(BUILD);
 	el.title = 'The build of CasaWalk this page is running';
+	const note = devNote(DEV); // (development: which recording switch is on, and how to make a report: build 326's B7)
+	if (note.length) {
+		const d = document.createElement('div');
+		d.className = 'dev-note';
+		for (const line of note) { const l = document.createElement('div'); l.textContent = line; d.append(l); }
+		el.prepend(d);
+	}
 	const check = async () => {
 		try {
 			const text = await (await fetch('js/version.js', { cache: 'no-store' })).text();
