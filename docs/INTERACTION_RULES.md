@@ -53,18 +53,21 @@ Written for a right main hand; with Main hand: Left, everything mirrors.
 
 | Area | Owner | Allowed | Forbidden |
 |---|---|---|---|
-| **Left** (the tool hand's side) | The tools | The tools rest over the left hand. The main hand may come near, select (the tool spins), take and put back | Nothing covers the tools. The main hand's keys never come here |
-| **Centre** | The scale model (at the plinth) or the view ahead (inside) | Aiming at the model or a room, grabbing the model, pointing, the teleport arc. The tools wait at the centre's left edge when the left hand is here | Keys and cards never cover the model. No tool rests in front of it |
-| **Right** (the main hand's side) | The main hand's keys (← Back, Settings) and the Settings card | Touching or pointing at those keys and the card | The tools never rest here (but under the reach lock: I5) |
+| **Left** (the tool hand's side) | The tools | The tools rest over the left hand when that leaves them all outside the centre, else they wait at the centre's left edge. The main hand may come near, select (the tool spins), take and put back | Nothing covers the tools. The main hand's keys never come here |
+| **Centre** | The scale model (at the plinth) or the view ahead (inside) | Aiming at the model or a room, grabbing the model, pointing, the teleport arc, the door and level keys, Walk in →, the scale plate | Nothing rests in it: no tool, tag or key (I5). Keys and cards never cover the model |
+| **Right** (the main hand's side) | The main hand's keys (← Back, Settings) and the Settings card | Touching or pointing at those keys and the card. The keys rest over the main hand when that leaves them outside the centre, else they wait at its right edge; they are gone while a tool is held or the card is open | The tools never rest here (but under the reach lock: I5) |
 
-How a hand's area is decided:
+**One rule for both places** (presence.md §10, the user's "one rule for the scale model and inside", 29 Nov; P9):
 
-| | At the scale model | Inside |
-|---|---|---|
-| Measured by | The angle from your eyes to the hand | The distance from your body's centre line (a hand is "left" more than 15 cm to the left, "right" more than 12 cm to the right) |
-| Hysteresis | Entering the centre at its edge, leaving 5° outside it | Entering the tools' side at 15 cm, leaving it inside 10 cm; the main hand's side at 12 and 8 cm |
-| The centre's width | The model's span plus 5°, 20–40° on the main hand's side, 25–50° on the tools' side; the doors and the levels stack widen it on their side, never past 47° by themselves (build 247's C7b) | 20° on the main hand's side, 25° on the tools' side, about the body's direction. The tools' side 25% wider than build 326's (the user, 29 Nov: the tools stay on the left; the main hand's side unchanged, so its keys stay over a hand resting ready) |
-| Height | Doesn't matter | Doesn't matter |
+| | Both places |
+|---|---|
+| The centre | 50° each side of ahead (`?centre=` to try 30–55°). Ahead: to the plinth's middle at the scale model, the body's direction inside (it follows the head only after 2 s past 25°, never more than 90° behind, and holds while a hand is at the tools or the keys: build 345's D7) |
+| Obstacles | A place's things that must stay clear move the edge on their side to 3° beyond themselves, 55° at most. At the scale model: Walk in →, the levels stack and its title, the scale plate. Inside: none. The model and its plinth are not obstacles |
+| A hand's area | By the angle from your eyes to the hand (its wrist or grip); entering the centre at its edge, leaving 5° outside it. A wrist almost under the eyes (within 12 cm, seen from above) keeps the area it had |
+| A group's place | Over its hand (15 cm above it) if its inner edge as drawn is then outside the centre (it starts riding 5° outside, stops at the edge); else waiting with its inner edge on the centre's edge, 0.5 m from the eyes along the floor, at its place over the hand's height held to 10–35° below the eyes (so every bearing is the same at every height: ← Back 54°, the camera 66°, the marker 79°) |
+| Height | Doesn't matter for the area |
+
+(Replaced by this: build 215's C7 areas by the body inside, build 326's 25% wider tools' side (`WIDER`), B9's rule 1 and its amendment, the ruling before A2 (the keys lifted over the levels stack), the keys' make-room rule and the tools' shift clear of the keys.)
 
 ### 2.2 Above and below
 
@@ -87,8 +90,8 @@ How a hand's area is decided:
 
 | Thing | Distance | Shell |
 |---|---|---|
-| The tools resting over the left hand, or waiting at the centre's edge | 0.40–0.60 m (pushed out to at least 0.30 m) | Touch |
-| The main hand's keys (← Back, Settings) | Over the main hand, about 0.40–0.60 m | Touch |
+| The tools resting over the left hand, or waiting at the centre's edge | Over the hand: where the hand is (pushed out to at least 0.30 m). Waiting: 0.51–0.61 m (0.5 m along the floor) | Touch |
+| The main hand's keys (← Back, Settings) | Over the main hand, where it is; waiting, 0.51–0.61 m (0.5 m along the floor) | Touch |
 | The Settings card, bare hands | 0.55 m | Touch |
 | The Settings card, controllers | 0.65 m | Touch, past fingertip reach: it works by laser and by a controller's tip (as it does) |
 | The door and level keys on the plinth | About 0.64–0.75 m (Walk in → 0.64 m, 51° below the eyes, in the middle; the levels on the main hand's side since build 326's B9, outside the corridor to the house; build 247's C7–C7c; leaning in, they rise just enough that no key goes into the plinth). The level keys never in the line from a hand to the house; Walk in → may be, as its dot shows | Touch, past fingertip reach: they also take the laser |
@@ -104,7 +107,7 @@ The handbook's caution about 0.5–0.8 m (too far to touch comfortably, near for
 | Area | Owner | Allowed | Forbidden |
 |---|---|---|---|
 | **The model** (the house on the plinth) | The model | Grab and turn, point at a room, walk in, draw, measure | A key or card covering it |
-| **The plinth's front edge** | The doors and level keys | Pressing those keys (a deliberate push: a hand resting on the table never presses). No resting tool is ever in front of one, as seen: the levels sit on the main hand's side and the tools rest outside the centre (build 326's B9; they no longer make room) | A hand at rest pressing anything |
+| **The plinth's front edge** | The doors and level keys | Pressing those keys (a deliberate push: a hand resting on the table never presses). No resting tool or key is ever in front of one, as seen: they are obstacles in the centre, and nothing rests in the centre (§2.1; nothing makes room) | A hand at rest pressing anything |
 | **The Settings place** (60° to the main-hand side) | The Settings card | Using the card | The card moving with your head or body |
 | **Everything else in the gallery** | No one | Looking | The teleport (there is nowhere to go at the scale model) |
 
@@ -520,7 +523,7 @@ The recording (section 16.3) has the rest.
 | I2 | Nothing within 0.30 m of the eyes except a held tool (the camera to the eye) and the hand holding it | The face shell |
 | I3 | Each tool is in exactly one of: slot, hand, glide, lost-hold | Ownership |
 | I4 | Each hand holds at most one thing, and is in exactly one state | Ownership |
-| I5 | Resting tools are in the tool hand's area, or at the centre's left edge. Never in the right area, never following the main hand's side, except while the reach lock holds (the main hand Free and within reach, 0.25 m in / 0.35 m out): over the tool hand, or still where they waited (the tools never slide from under a reaching hand). Once it ends, the usual rule: in the main area they go to the centre's edge. A main hand busy elsewhere (on the card, the main hand's keys or a key) isn't reaching: the lock lets go. A hand holding a tool keeps it (bringing it back, or a swap in the dock) | The regression "tools following the user's side". Resting: arrived where they go (not gliding there, not flying, not in the main-hand switch, whose main side changes at the press, and not left where the tool hand was lost or put down: they stay 1 s, then fade). The reach lock: the Designer, 28 Nov. The tools' lost-hold (1 s, then the fade) is not resting; past it they count again |
+| I5 | Nothing rests in the centre (presence.md §10.8): every resting tool with its tag, and the main hand's keys, have their inner edge as drawn on or outside the centre's edge on their own side, within 0.5°. Not while the reach lock holds (the main hand Free and within reach, 0.25 m in / 0.35 m out: the tools stay over their hand or where they waited, never sliding from under a reaching hand; a main hand busy on the card, the keys or a key isn't reaching), nor K1's hold of the keys (a tip coming, at a key, or a laser resting: 3 s at most without a contact) | Resting: within 3 mm of where it goes and the centre still for 0.5 s (not gliding, flying, in the main-hand switch, or left where its hand was lost). One line for both groups and both places since P9; before, the tools' side by area. The reach lock: the Designer, 28 Nov |
 | I6 | A key touched from the front (contact, from hover, within the angle) is owned by that fingertip, whatever tool is within reach | The orb regression |
 | I7 | For each key that takes both, the touch path and the laser path reach the same action | "Pointer fails where touch works" |
 | I8 | A portal never appears in the ladder's answer: a hand in a portal can still aim | "Teleport fails in a portal" |
@@ -533,7 +536,7 @@ The recording (section 16.3) has the rest.
 | I15 | Nothing in the interface layer appears in a photo or the viewfinder | Photos |
 | I16 | One closing hand, one result: a fist or grip starts at most one take or grab per frame, and every rule reads the same distance (measured once, in the rulebook) | The double take |
 | I17 | Under Meta's menu (the session covered), nothing of ours that follows a hand is drawn: hands, controllers, lasers, the main hand's keys, the tools and what a hand holds | Phases; the user, 27 Nov |
-| I18 | No live door or level key, or the Levels title while its keys are live, stays covered, as seen, by a resting tool for more than 0.4 s. It holds by the areas (build 326's B9): the levels sit on the main hand's side, the centre includes every key, and the tools rest outside it; they never shrink or fade. Not while the main hand selects, a tool is held, the tools fly, or in a move | Build 247's C7d; build 326's B9 (the user: the shrink and fade "doesn't work and adds clutter") |
+| I18 | No live door or level key, or the Levels title while its keys are live, stays covered, as seen, by a resting tool for more than 0.4 s. It holds by I5: every key at the plinth is an obstacle inside the centre, and nothing rests in the centre; nothing shrinks or fades. Not while the main hand selects, a tool is held, the tools fly, or in a move | Build 247's C7d; build 326's B9; P9 (presence.md §10.8) |
 | I19 | One hand, one input shown: never a hand model and a controller drawn for the same side, past 0.3 s (a hand fading out as its controller arrives) | S11 |
 | I20 | No bare hand posed (drawn from this frame's joints) with its wrist inside the face shell, under 15 cm from the eyes | S12 |
 | I21 | The tools over a bare hand never snap: following their hand rigidly, they move at most 5 cm in the rig in a frame (further, they glide), or 2 m/s over a long frame; not counted while they glide, at a place change, a teleport, a turn or the lift, the pause, Meta's menu or the main-hand switch's flight | S12 |
@@ -548,8 +551,9 @@ All times are seconds; all lengths metres. Most exist today; new ones are marked
 | A controller put down | Still within 2 mm and 1.5° for 1.5 s while a bare hand is tracked | `interaction.js` `REST`, `restStep` (step 6) |
 | A controller out of sight | Its position only estimated for 0.25 s | `interaction.js` `LOST`, `lostStep` (step 6) |
 | A controller seen again (Arriving) | Proved real once it moves 0.01 mm, or a button is down or changes, or a stick is pushed; until then drawn, with no laser, and it touches, points, aims and grabs nothing; in a move or the pause, what it pointed at or aimed goes with it | `interaction.js` `PROOF`, `proofStep`, `isFresh` (7(g)) |
-| Area hysteresis (scale model) | 5° | `zones.js` |
-| Area hysteresis (inside) | The tools' side 15 cm in, 10 cm out; the main hand's 12 and 8 cm | `zones.js` (`WIDER`) |
+| The centre | 50° each side of ahead, obstacles to 3° beyond themselves, 55° at most; 5° of hysteresis, both places | `zones.js` `AREAS`, `centreOf` (P9) |
+| A group waiting | Its inner edge on the centre's edge; 0.5 m from the eyes along the floor (0.51–0.61 m from the eyes); 10–35° below the eyes; no hand: its last height, else 25° below | `zones.js` `restPlace` (P9) |
+| Ahead inside | Follows the head after 2 s past 25° (0.8 s pull), never 90° behind, held while a hand is at the tools or keys | `zones.js` `followBody` (D7) |
 | Tools' reach | 0.25 in, 0.35 out | `zones.js` |
 | Selection (spin) | Within 12.5 cm; another tool 2 cm nearer for 0.15 s | build 247 C5 |
 | Dock / use | Within 15 cm / beyond 25 cm | `hold.js` |
