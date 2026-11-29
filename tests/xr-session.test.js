@@ -4079,3 +4079,20 @@ test('build 345\'s E1, the isolation switches: ?off=beam (no beam or dot), ?off=
 	assert.ok(f.off.has('beam') && f.off.has('screen') && f.off.has('fade'), [...f.off].join());
 	assert.ok(!devFlags('?off=nonsense').off.size, 'an unknown word is ignored');
 });
+
+test('build 345\'s E6: after a bare-hand return to the scale model, the left hand crossed to the right (0.25, 1.15, -0.3): the tools wait at the centre\'s left edge, never on the right (one areas model, presence.md §10)', async () => {
+	const { x, frame, hands, go } = await setup();
+	const { yawTo, angleDiff } = await import('../js/zones.js');
+	const fan = x.fan, L = hands.left, R = hands.right, deg = THREE.MathUtils.radToDeg;
+	const own = x.input.updateTouch;
+	x.input.updateTouch = function (c) { if (c === L || c === R) { c.touch.tracked = true; c.touch.tip.copy(c.wrist.getWorldPosition(new THREE.Vector3())); return; } return own.call(this, c); };
+	for (const c of [L, R]) { c.isHand = true; c.isController = false; }
+	L.wrist.position.set(-0.55, 1.2, -0.05); R.wrist.position.set(0.45, 0.9, 0.05);
+	go('in'); for (let i = 0; i < 60; i++) frame();
+	go('back'); // (the return)
+	L.wrist.position.set(0.25, 1.15, -0.3); // (crossed to the right, as the Tester's repro)
+	for (let i = 0; i < 120; i++) frame();
+	const c = x.areas.centre, at = deg(angleDiff(c.ahead, yawTo(x.headWorld(), fan.group.getWorldPosition(new THREE.Vector3()))));
+	assert.ok(fan.mode === 'edge' && at > 50, `the tools wait on the left, ${at.toFixed(1)}° from ahead (${fan.mode})`);
+	x.input.updateTouch = own; for (const c of [L, R]) { c.isHand = false; c.isController = true; }
+});
